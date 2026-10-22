@@ -1206,3 +1206,14 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   held-out train pair vs 2/8 otherwise). So the next harness arm is not "ask for a program after the answer" again;
   it is **hidden-pair-verified program → decide which outputs get a second attempt** (precision gate), measured at
   Kaggle's ~1 attempt per reached output. Program-first framing stays off (50% test precision, shorter reasoning).
+- 19:17 CT — **GCS model cache for the arc2-jobs boxes** (user: "use my gcp storage to save time, then do 75 min panels").
+  Spot restarts were costing ~20–25 min each (env, 125 GB hybrid download, prune, requant, boot); 25 preemptions over
+  two days, ~$36 of $64 billed on cancelled jobs. New: bucket `gs://arc2026-fnx-cache` (project
+  arc-challenge-research-409722, US multi-region), bucket-scoped service account `fnx-cache-rw` (objectAdmin on the
+  bucket only; 1-h tokens via `gcloud auth print-access-token --impersonate-service-account=...`),
+  `flashnext_vllm/arc2vllm/gcs_cache.py` (fetch/push with google-cloud-storage transfer_manager, size manifest written
+  last; zone gate: only us-/northamerica- boxes fetch, Europe pays ~8 c/GB so it falls back to the HF path),
+  hooked into fnx_acc.py main (cache hit → skip dl + prep) and run_arm (FNX_GCS_PUSH=1 seeds after requant8).
+  Self-test against the bucket passed. Seed job fnxacc-024 = Marlin control replicate (TP4, 12 lanes, 4096 batched,
+  75-min window) + push of the INT8 model dir (~56 GB). Once the probe reports the boxes' VM service account, grant it
+  objectViewer so no token is needed at all.

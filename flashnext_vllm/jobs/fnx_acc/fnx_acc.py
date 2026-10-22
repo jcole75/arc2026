@@ -21,7 +21,8 @@ os.environ.setdefault("FNX_DP2_MASK", "keep384_jack.json")
 os.environ.setdefault("FNX_DP2_INDEXER", "bf16")
 os.environ.setdefault("FNX_DP2_MODES", "dp")
 import fnx_boot as fb  # noqa: E402
-import fnx_dp2 as d  # noqa: E402
+import fnx_dp2 as d
+import gcs_cache as gc  # noqa: E402
 
 LANES = int(os.environ.get("FNX_ACC_LANES", "30"))
 # v2 (10-21): fnxacc-001 on Son's stack as published gave 27/30 'length', 0 solved on the 30 smallest eval120 outputs
@@ -84,6 +85,9 @@ def run_arm(arm):
         if not (model_dir / "REQUANT_RECEIPT.json").exists():
             fb.event("arm_server_failed", arm=arm, reason="requant8")
             return
+    if model_kind == "QUANT8" and os.environ.get("FNX_GCS_PUSH") == "1" and not (model_dir / gc.MANIFEST).exists():
+        if gc.push(d.QUANT + "8", model_dir, event=fb.event):
+            (model_dir / gc.MANIFEST).write_text("pushed\n")
     out = OUT / arm
     if (out / "score.json").exists():
         fb.event("arm_done_before", arm=arm)
@@ -199,17 +203,26 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     fb.event("start", job="fnx_acc", keep=d.KEEP, mask=d.MASK, lanes=LANES, cap=CAP, indexer=os.environ["FNX_DP2_INDEXER"],
              budget=fb.BUDGET)
-    for name, fn in (("env", fb.phase_env), ("dl", fb.phase_dl)):
-        if not fb.done(name):
-            fb.event("phase_start", phase=name)
-            fn()
-            fb.event("phase_end", phase=name)
+    if not fb.done("env"):
+        fb.event("phase_start", phase="env")
+        fb.phase_env()
+        fb.event("phase_end", phase="env")
     d.phase_entry()
     d.set_keep(384, "keep384_jack.json", False)
-    if not (fb.done(d.prep_marker()) and (fb.MODELS / d.QUANT / "REQUANT_RECEIPT.json").exists()):
-        fb.event("phase_start", phase="prep")
-        d.phase_prep()
-        fb.event("phase_end", phase="prep")
+    # GCS model cache (Jack's bucket, FNX_GCS_BUCKET): a US box fetches the finished INT8-dense model directory in a
+    # few minutes instead of hybrid download (7-8 min) + prune + requant; a miss (or a European zone) falls back.
+    fb.event("gcs_probe", **gc.probe())
+    q8 = fb.MODELS / (d.QUANT + "8")
+    cached = all(a[2] == "QUANT8" for a in (ARMS[x] for x in ARM_ORDER)) and gc.fetch(d.QUANT + "8", q8, event=fb.event)
+    if not cached:
+        if not fb.done("dl"):
+            fb.event("phase_start", phase="dl")
+            fb.phase_dl()
+            fb.event("phase_end", phase="dl")
+        if not (fb.done(d.prep_marker()) and (fb.MODELS / d.QUANT / "REQUANT_RECEIPT.json").exists()):
+            fb.event("phase_start", phase="prep")
+            d.phase_prep()
+            fb.event("phase_end", phase="prep")
     d.EXTRA_ENV["VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"] = os.environ.get("FNX_DP2_INDEXER_MB", "128")
     for arm in ARM_ORDER:
         if fb.left() < 900:
