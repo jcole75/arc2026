@@ -1374,3 +1374,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   at 20 lanes + 8 checks). Replicate panel fnxacc-029 (seed 20261022) queued. Jack asked for solves/hour: bf16 12 lanes
   7–13/h over three runs (~0.85M tok/h); FP8 20 lanes ~11/h with the panel draining after 45 min, ~13–14/h and 1.1M
   tok/h while full; humming arms 4–7/h — on the 30 smallest outputs, so not Kaggle rates.
+- 10-22 10:33 CT — **fnxacc-028 final (FP8 main KV, 20 lanes): all 30 outputs reached, 24 answered, 16 solved** (= GH200
+  reference 16–18/30 and the best bf16 run), 0 KV preemptions in the resumed attempt. The FP8 cache costs no accuracy
+  we can detect and roughly doubles throughput. v3 entry/canary built; canary running on Ronen's account via Bubba.

@@ -71,7 +71,7 @@ C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv 
 | fnxacc-025 Marlin, same (third replicate, Belgium box) | 4096 | 23 (17 stop / 6 length) | 17 | **11** | **281** | 21 KV preemptions. Three Marlin replicates: 16/24, 9/20, 11/23 → 36 of 67 reached (54%), 267–287 tok/s |
 | fnxacc-027 Humming, same, **10 lanes** | 1024 | 19 (12 stop / 7 length) | 12 | **9** | **240** | 17 KV preemptions; all 10 lanes resident. Per lane equal to Marlin (24 vs ~23 tok/s per lane): with bf16 KV on 24 GB L4s the limit is resident lanes, not the expert kernel |
 | fnxacc-026 Marlin, same, **10 lanes** | 4096 | 22 (16 stop / 6 length) | 16 | **10** | **270** | only 2 KV preemptions, same throughput as 12 lanes: the recomputes were not costing speed; 10–12 lanes equivalent |
-| fnxacc-028 Marlin, **FP8 main KV (QSA plugin)**, **20 lanes** | 4096 | **28 in 71 min** (20 stop / 8 length; Spot-preempted before the last two) | 20 | **13** | 327 overall, **552 best 10 min** | KV pool 781k tokens (1.69× bf16); all 20 lanes resident for the first 40 min, then the panel drained (28/30 done) so the late rate is work-limited, not KV-limited. Accuracy within the bf16 replicate band (11 vs 16 and 10 vs 9 on shared outputs); 8/28 cap-outs vs 3–6 of 20–24 |
+| fnxacc-028 Marlin, **FP8 main KV (QSA plugin)**, **20 lanes** | 4096 | **30 of 30** (28 in 71 min; Spot-preempted, resumed, finished) | 24 | **16** | 327 overall, **552 best 10 min** | KV pool 781k tokens (1.69× bf16); all 20 lanes resident for the first 40 min, then the panel drained (28/30 done) so the late rate is work-limited, not KV-limited. Accuracy within the bf16 replicate band (11 vs 16 and 10 vs 9 on shared outputs); 8/28 cap-outs vs 3–6 of 20–24 |
 | fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | 20 (16 stop / 4 length) | 16 | **9** | **287** | 15 KV preemptions; on the 20 outputs both runs reached: control 14 vs replicate 9, 7 disagreements (6 one way, 1 the other), similar token counts (median 42k vs 46k) |
 
 Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
@@ -97,7 +97,7 @@ memory ones: fewer lanes did not help (10 lanes = 270 tok/s, fnxacc-026), a hard
 **FP8 main KV (10-22 morning, fnxacc-028):** the one memory lever that was untested works. The QSA FP8 K/V plugin
 raises the L4 KV pool from 462k to 781k tokens, 20 lanes stay resident, the 30-panel is exhausted in 71 minutes
 (28 of 30; the bf16 runs reached 20–24 in 75) with 1.28M tokens generated (+19 % even as the panel drained) and a best
-10-minute rate of 552 tok/s (~2× the bf16 ceiling). Accuracy sits inside the bf16 replicate spread. On a Kaggle run,
+10-minute rate of 552 tok/s (~2× the bf16 ceiling). Final after the resume: all 30 reached, 24 answered, **16 solved** = the GH200 reference (16–18/30) and the best bf16 run. On a Kaggle run,
 which never drains, expect ~450–550 tok/s sustained: Flash-Next's solves per hour would roughly double, putting it
 near Son's new 27B stack (663–763 tok/s at 1.0× solves/token vs Flash-Next ~500 × 1.2). Next: one replicate panel
 (noise), then an FP8-KV entry build (v3: 20 streams) and a Kaggle canary on a teammate's hours.
