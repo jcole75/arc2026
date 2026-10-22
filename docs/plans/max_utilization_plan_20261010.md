@@ -1244,3 +1244,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   the 27B on the new stack if that test passes, otherwise the eight-bit Flash-Next entry; my job tonight is to make the
   Flash-Next entry canary-ready (serving choice from fnxacc-021/022/023/024, notebook v2, dataset shared for a canary on
   the Boss's/Ronen's Kaggle hours tomorrow).
+- 20:13 CT — **Kaggle test runs on teammates' hours.** The Boss (quidbuckingham = Mark, Kaggle markbarney) offered his and
+  Ronen's (scizical) Kaggle hours (reset Fri 19:00 CT) for test runs via Bubba. Staged in the team repo
+  `kaggle/handoff-20261022/`: (1) `27b-preload-canary` (the 39.31 notebook + preload + NVARC 180 s/key, ~1 h) — ON HOLD
+  (Boss: needs Jack's blessing; Jack's note says the ensemble is not the path); (2) `flashnext-int8` = the Marlin v2
+  entry without visible-skip (same recipe as the 10-20 canary that passed on Mark's account), 20–30 min visible run.
+  Shared with markbarney + scizical: `arc2fnx-k384jack-int8-overlay` (Jack clicked), `arc2fnx-load-bundle` and the
+  kernel `arc2fnx-venv-vllm030` (me, per user: "add ronen to sharing on anything needed"). Bubba runs the Flash-Next
+  test on Ronen's account and posts the log lines tagging Lattice.
