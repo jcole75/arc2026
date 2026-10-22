@@ -1403,3 +1403,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 12:13 CT — fnxacc-029 (L4 FP8-KV replicate) has waited 2 h for a Spot L4x4; submitted fnxacc-030 = the same
   accuracy replicate on 1× RTX PRO 6000 (TP1, 16 lanes, seed 20261022, $1.20/h) so the FP8-KV accuracy question gets a
   second reading today regardless; 029 stays queued for the L4 lane behaviour.
+- 10-22 12:30 CT — **Timed full run for the teammates' Kaggle hours** (Jack: "don't let those Kaggle hours go to waste"):
+  new builder option `--fnx-timed-visible-seconds N` = TEST build whose first cell sets KAGGLE_IS_COMPETITION_RERUN=1 so
+  the whole hidden-mode pipeline runs in a visible session, with `hidden_max_seconds` = N (the frozen NVARC cells keep
+  their 12-h clock receipt, so NVARC runs its normal hidden-mode pass first, ~2–3 h, then Flash-Next on the remaining
+  clock). Built `arc2026-fnx-fp8kv-timed4h-20261022` (FP8 KV, 20 streams, 16,200 s cap ≈ 18 quota-h), staged in the
+  team repo (`kaggle/handoff-20261022/flashnext-fp8kv-timed`, README §4: visible session only, let it finish, never
+  submit), handed to Bubba. It measures sustained tok/s and solves/hour on Kaggle hardware with Kaggle's queue order,
+  which the box panels cannot. Replicates: fnxacc-030 (RTX, FP8 KV accuracy) launching; fnxacc-029 (L4) still pending Spot.
