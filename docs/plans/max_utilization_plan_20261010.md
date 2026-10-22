@@ -1437,3 +1437,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   that on a 360 GB bf16 model with auto-round tuning is many GPU-hours, so step 2 would use an RTN W4A16 g128 (+clip)
   expert quantizer we still have to write (the 3-bit tool has the packing code to adapt; ~2–3 h) plus INT8 dense via
   requant_dense. "About a day" is the floor, not the estimate. Step 1 (bf16 on 4× RTX) is unaffected.
+- 10-22 13:30 CT — **ThinkingCap step 1 submitted: fnxacc-033** on 1× rtx6000x4 ($4.80/h): fnx_acc new FULL model kind
+  (serve the checkpoint as is; `FNX_ACC_REPO=bottlecapai/ThinkingCap-Qwen3.8-Flash-Next`, no prune/requant, Marlin flag
+  and the quantized-HC plugin dropped), bf16 weights (~84 GB/rank after PLE host offload), FP8 QSA KV, fp32 state, TP4,
+  8 lanes, 100-min window on the 30-panel. Reference: GH200 prune25 16–18/30; FP8 box runs 16/30. Reads: solves,
+  thinking-token lengths vs our runs (median ~45–50k on the panel), cap-outs at 65k. ~$13 expected.
