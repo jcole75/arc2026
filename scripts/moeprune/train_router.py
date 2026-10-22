@@ -37,6 +37,8 @@ ap.add_argument("--local-weight", type=float, default=1.0); ap.add_argument("--k
 ap.add_argument("--eval-every", type=int, default=100); ap.add_argument("--max-len", type=int, default=20000)
 ap.add_argument("--max-held", type=int, default=24)
 ap.add_argument("--local-mode", default="student", choices=["student", "teacher_inputs", "student_inputs"])
+ap.add_argument("--window", type=int, default=0, help="if > 0 and a trace is longer: run all but its last WINDOW tokens "
+                "with no grad (frozen cache) and train on the window only; activation memory then scales with WINDOW")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)
@@ -124,21 +126,33 @@ for step in range(1, a.steps + 1):
         T = torch.load(f"{a.capture}/teacher/{s['task']}__{s['sample']}.pt")
         ml.LOCAL_LOSSES.clear()
         if a.kd_weight == 0:   # layer-local: each layer backprops loss * scale itself (mean over layers, token-weighted)
-            ml.LOCAL_IMMEDIATE_SCALE = a.local_weight * len(s["ids"]) / a.tokens_per_step / len(params)
-        h = model.model(input_ids=torch.tensor([s["ids"]], device=dev)).last_hidden_state[0]
+            ml.LOCAL_IMMEDIATE_SCALE = a.local_weight * min(len(s["ids"]), a.window or len(s["ids"])) / a.tokens_per_step / len(params)
+        ids = s["ids"]; r0 = s["resp_start"]; Tn = len(ids)
+        split = Tn - a.window if a.window and Tn - a.window > 1 else 0
+        if split:   # no-grad prefix, grad window; KD on window positions that predict response tokens
+            cache = ml.prefix_cache(model, torch.tensor([ids[:split]], device=dev))
+            hw = model.model(input_ids=torch.tensor([ids[split:]], device=dev), past_key_values=cache,
+                             use_cache=True).last_hidden_state[0]
+            a0 = max(split, r0 - 1)
+            h = None; hr = hw[a0 - split:Tn - 1 - split]
+            toff = a0 - (r0 - 1)   # offset into the teacher arrays (indexed from position r0 - 1)
+        else:
+            h = model.model(input_ids=torch.tensor([ids], device=dev)).last_hidden_state[0]
+            hr = h[r0 - 1:-1]; toff = 0
         ml.LOCAL_IMMEDIATE_SCALE = None
-        r0 = s["resp_start"]; hr = h[r0 - 1:-1]
+        ntrain = Tn - split
         local = torch.stack(ml.LOCAL_LOSSES).mean(); ml.LOCAL_LOSSES.clear()
         hd = hr.detach().requires_grad_(True); n = hd.shape[0]
         if a.kd_weight == 0:   # layer-local only: gradients already accumulated inside the layers
-            loc_sum += local.item() * len(s["ids"]); ntok += len(s["ids"]); npos += n
+            loc_sum += local.item() * ntrain; ntok += ntrain; npos += n
             continue
         for c in range(0, n, 2048):
-            l = kd_loss_chunk(hd[c:c + 2048], T["ids"][c:c + 2048].to(dev), T["lp"][c:c + 2048].to(dev)).sum() / a.tokens_per_step * a.kd_weight
+            l = kd_loss_chunk(hd[c:c + 2048], T["ids"][toff + c:toff + c + 2048].to(dev),
+                              T["lp"][toff + c:toff + c + 2048].to(dev)).sum() / a.tokens_per_step * a.kd_weight
             l.backward(); kd_sum += l.item() * a.tokens_per_step / a.kd_weight
-        w = len(s["ids"]) / a.tokens_per_step
+        w = ntrain / a.tokens_per_step
         torch.autograd.backward([hr, local * a.local_weight * w], [hd.grad, None])
-        loc_sum += local.item() * len(s["ids"]); ntok += len(s["ids"]); npos += n
+        loc_sum += local.item() * ntrain; ntok += ntrain; npos += n
     torch.nn.utils.clip_grad_norm_(params, 1.0)
     opt.step(); sched.step()
     rec = {"step": step, "kd": kd_sum / npos, "local": loc_sum / ntok, "tokens": ntok, "lr": sched.get_last_lr()[0],

@@ -209,6 +209,34 @@ def physical_prune(model, keep_spec):
     torch.cuda.empty_cache()
 
 
+# ---------------------------------------------------------------- long sequences: no-grad prefix + grad window
+def prefix_cache(model, prefix_ids):
+    """Run the prefix with no grad (eval mode) and return its hybrid cache (attention KV + DeltaNet conv/recurrent state),
+    frozen: later forwards read it but never write to it, so a gradient-checkpoint recompute of the window sees the same
+    cache as the first pass (transformers 5.17 cache API)."""
+    from transformers import DynamicCache
+    was_training = model.training
+    model.eval()
+    cache = DynamicCache(config=model.config)
+    with torch.no_grad():
+        model.model(input_ids=prefix_ids, past_key_values=cache, use_cache=True)
+    model.train(was_training)
+    for L in cache.layers:
+        if getattr(L, "is_initialized", False) and getattr(L, "keys", None) is not None and L.keys.numel():
+            k0, v0 = L.keys, L.values
+            L.update = (lambda key_states, value_states, *a, _k=k0, _v=v0, **kw:
+                        (torch.cat([_k, key_states], dim=-2), torch.cat([_v, value_states], dim=-2)))
+        if hasattr(L, "conv_states"):
+            cs = {i: (L.conv_states[i].clone() if L.conv_states[i] is not None else None) for i in range(len(L.conv_states))}
+            L.update_conv_state = (lambda conv_states, state_idx=0, conv_kernel_size=None, _cs=cs, **kw:
+                                   torch.cat([_cs[state_idx], conv_states], dim=-1))
+            L.update_recurrent_state = lambda recurrent_states, state_idx=0, **kw: recurrent_states
+    # let HF gradient checkpointing keep the (read-only) cache
+    for lay in model.model.layers:
+        type(lay)._can_checkpoint_with_cache = True
+    return cache
+
+
 # ---------------------------------------------------------------- data
 def chat_prefix(tok, prompt):
     return tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
