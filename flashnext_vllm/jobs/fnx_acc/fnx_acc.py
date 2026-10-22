@@ -40,6 +40,10 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         # INT8 dense (Son: top-20 KL 0.0056 vs BF16, -13.6% speed): the middle ground if INT4 dense is the culprit
         "int8dense_int4kv": ("int4_per_token_head", [], "QUANT8"),
         "int8dense_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8"),
+        # FP8 (e4m3) QSA main K/V via Son's plugin (ARC2_FNX_QSA_FP8KV=1 is in BASE_ENV; boot-checked 10-16 as fnx104fp8):
+        # ~870k KV tokens on L4 TP4 vs 462k with bf16 -> ~20 resident lanes (research note 10-21 22:51). Untested for
+        # accuracy before 10-22; INT4 KV cost 6 solves, bf16 is the reference.
+        "int8dense_fp8kv": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8"),
         # vLLM blog 10-21: Humming kernels ship with vLLM >= 0.29 (--moe-backend humming / --linear-backend humming);
         # on SGLang humming int3 experts ran 384 tok/s vs Marlin int4 177 (fnxw3-004). Same accuracy question, faster MoE.
         "bf16dense_bf16kv_hum": ("auto", ["--mamba-ssm-cache-dtype", "float32", "--moe-backend", "humming"], "PRUNED"),
