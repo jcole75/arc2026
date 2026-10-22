@@ -284,3 +284,34 @@ when saved for vLLM; `--bf16-routers` restores the old behaviour). Tiny-model ch
 q58hz, before the RL eval so ARC-3's 08:00 pilot gets the lr) + best-lr accuracy arm; fp32 rerun on the search mask
 (q58jz); the seed-4 repeat now also covers the fp32 model; logit-only KD (q58k) runs with fp32 masters. The RL started
 from the bf16-trained search routers (frozen during RL), which is unaffected.
+
+### fp32-master lr sweep (q58hz, 10-22 04:11 CT; uniform REAP 50 %, held-out KL at steps 0/25/…/150)
+| lr | 25 | 50 | 75 | 100 | 125 | 150 | best |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 5e-6 | .0066 | .0062 | .0060 | .00595 | **.00591** | .00592 | .00591 @125 |
+| 2e-5 | .0063 | .0060 | **.00592** | .0061 | .0061 | .0061 | .00592 @75 |
+| 5e-5 | .0068 | **.0067** | .0070 | .0071 | .0072 | .0072 | .00670 @50 |
+| (bf16-stepped 2e-5) | .0063 | .0060 | .0059 | .0059 | .0059 | .00589 | .00589 @150 |
+The floor (~0.0059) does not move with the rounding fix: the router-only repair floor, not the lost updates, limits
+it. With fp32 masters 2e-5 reaches the floor fastest and then overshoots; 5e-6 is smooth. Sent to ARC-3; their
+~1M-token Flash-Next pilot (10-22 08:00 CT) uses 2e-5 + eval every 10 steps + best-step keep. Accuracy arm for the 5e-6
+routers: pending (q58hz).
+
+### RL steps 11–20 (finished 04:03 CT 10-22)
+| step | reward | cap | mean len | grad norm (pre-clip) | loss |
+|---|---:|---:|---:|---:|---:|
+| 11 | 0.31 | 66 % | 13.8k | 0.41 | −0.017 |
+| 12 | 0.35 | 62 % | 13.3k | 0.78 | −0.026 |
+| 13 | 0.30 | 66 % | 13.9k | 1.69 | −0.036 |
+| 14 | 0.37 | 59 % | 12.9k | 3.31 | −0.065 |
+| 15 | 0.34 | 61 % | 12.9k | 5.24 | −0.116 |
+| 16 | 0.35 | 57 % | 13.4k | 6.14 | −0.196 |
+| 17 | 0.48 | 46 % | 11.8k | 6.85 | −0.260 |
+| 18 | 0.32 | 60 % | 13.7k | 5.78 | −0.313 |
+| 19 | 0.38 | 58 % | 12.6k | 7.59 | −0.493 |
+| 20 | 0.41 | 55 % | 12.6k | 7.31 | −0.576 |
+Training reward up (steps 1–10 mean 0.30 / 67 % capped → steps 11–20 mean 0.36 / 59 %), traces shorter; but the
+pre-clip gradient norm grew ~exponentially (0.01 → 7; clipped at 1.0) with the loss magnitude, i.e. the LoRA update is
+accelerating — a common precursor of collapse — and the 216 RL tasks repeat 2–3× over the 20 steps (resume re-seeds the
+task order), so part of the late reward is memorisation. The held-out eval (q58i: window / full, steps 10 and 20 vs the
+pre-RL model) decides.
