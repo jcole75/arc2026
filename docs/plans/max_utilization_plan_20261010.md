@@ -1307,3 +1307,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - **Open with Jack:** which 27B stack test; whether to run the 27B preload canary at all (on hold); REAP re-rank of the
   Flash-Next mask (offered, not queued); front-desk agent for #arc-2 (prompt ready).
 - Box spend today $73.99 of the $100 cap; 25+ Spot preemptions; cancelled fnxacc-022 (3 preemptions).
+- 23:17 CT — **fnxacc-027 (humming, 1024 batched, 10 lanes, L4 TP4+EP4, cache boot): 19 reached, 12 answered, 9 solved,
+  240 tok/s, 17 KV preemptions, all lanes resident.** Per lane equal to Marlin (24 vs ~23 tok/s/lane) → the L4 is
+  lane-bound by KV memory; **humming closed on the L4s** (OOM at 4096, starved at 2048, no gain at 1024). Kaggle
+  serving path for the eight-bit Flash-Next entry = Marlin 12 lanes / 4096 (~280 tok/s). Last arm tonight: fnxacc-026
+  Marlin 10 lanes (~00:15 CT) → whether fewer KV recomputes lift tok/s. Flash-Next vs 27B on solves/hour stays ~even.

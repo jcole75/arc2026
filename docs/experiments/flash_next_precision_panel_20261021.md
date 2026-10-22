@@ -69,6 +69,7 @@ C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv 
 | fnxacc-021 Marlin, INT8 dense, bf16 KV, fp32 state | 4096 | 24 (21 stop / 3 length) | 21 | **16** | **267** | 14 vLLM KV preemptions (recomputes) at 12 lanes with 5.77 GiB KV/rank; two Spot preemptions before this attempt |
 | fnxacc-023 Humming, same | 2048 | 13 (10 stop / 3 length; resumed once) | 10 | 5 | **115** | fits, but only 2–3 sequences resident at a time (33 KV preemptions): the workspace that fits at 2048 still eats the KV budget. Not viable on L4 TP4 with bf16 KV. Server log: weights 13.68 GiB/rank, **KV 1.61 GiB (125k tokens, 1.27× concurrency at 98k)** vs Marlin's 5.77 GiB (462k, 4.7×) at 4096 batched: humming's workspace at 2048 still costs ~4.2 GB/rank |
 | fnxacc-025 Marlin, same (third replicate, Belgium box) | 4096 | 23 (17 stop / 6 length) | 17 | **11** | **281** | 21 KV preemptions. Three Marlin replicates: 16/24, 9/20, 11/23 → 36 of 67 reached (54%), 267–287 tok/s |
+| fnxacc-027 Humming, same, **10 lanes** | 1024 | 19 (12 stop / 7 length) | 12 | **9** | **240** | 17 KV preemptions; all 10 lanes resident. Per lane equal to Marlin (24 vs ~23 tok/s per lane): with bf16 KV on 24 GB L4s the limit is resident lanes, not the expert kernel |
 | fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | 20 (16 stop / 4 length) | 16 | **9** | **287** | 15 KV preemptions; on the 20 outputs both runs reached: control 14 vs replicate 9, 7 disagreements (6 one way, 1 the other), similar token counts (median 42k vs 46k) |
 
 Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
@@ -83,3 +84,10 @@ dense is broken (0/30), INT4 KV costs solves (11 vs 17–18), the INT8 + bf16 KV
 (9–18 of reached, pooled 36/67 = 54% on the three L4 runs vs 16–18/30 GH200). Findings that do not: Marlin vs Humming
 accuracy (17 vs 18 is a tie), and any single-run comparison of ±3 solves. Speed numbers are consistent across
 replicates (267 vs 287 tok/s).
+
+**Serving verdict for Kaggle (10-21 night):** Marlin, INT8 dense, bf16 KV, float32 state, 12 lanes, 4096 batched tokens:
+~280 tok/s, 54–57% of reached outputs solved. Humming is closed on the L4s: it OOMs at 4096 batched tokens, is
+KV-starved at 2048 (115 tok/s), and at 1024 with 10 lanes matches Marlin per lane (240 tok/s total) — the box is
+lane-bound by KV memory, so a faster expert kernel cannot show. Remaining speed levers for Flash-Next on Kaggle are
+memory ones: fewer KV recomputes (10 lanes, fnxacc-026 pending), a harder prune (keep-320 frees expert memory for KV,
+−3/40 dev40), or INT4 KV (closed: −6 solves).
