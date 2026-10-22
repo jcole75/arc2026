@@ -266,3 +266,9 @@ the open question is whether backprop through its stack can be made to work: her
   (optimizer state restored)", step-4 weights synced into vLLM. The exactness probe re-ran at resume against vLLM serving
   the merged LoRA weights: |Δ log-prob| 0.005–0.009 (window) vs 0.026–0.039 (full attention), so the merged-weight export
   is exact too. Step 5: reward 0.29, cap 69 %. Difficulty-adjusted series, steps 1–5: 0.37 / 0.43 / 0.34 / 0.35 / 0.41.
+- RL steps 1–10 (lr 1e-5; reward / cap rate / grad norm): 0.32/67 %/0.010, 0.30/67 %/0.010, 0.25/71 %/0.009,
+  0.27/69 %/0.011, 0.29/69 %/0.015, 0.32/66 %/0.033, 0.29/68 %/0.035, 0.30/65 %/0.054, 0.32/63 %/0.189,
+  **0.36/63 %/0.189**; mean length 13.9k → 13.1k. The resume re-seeds the task RNG, so steps 5–8 repeat the task sets of
+  steps 1–4: paired on identical tasks, reward 0.282 → 0.298, cap rate 68.6 → 67.0 %. Difficulty-adjusted mean 0.37
+  (steps 1–5) → 0.43 (6–10). Small, right-direction; grad norm rising (watch: 0.16 preceded the 5e-5 collapse). The
+  window/full eval at steps 10 and 20 (q58i) decides.
