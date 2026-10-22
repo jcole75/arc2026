@@ -1423,3 +1423,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   prune**: keep-320 (dev40 −3/40) frees expert memory for KV → **fnxacc-031**: keep320_arc2 + FP8 KV, 28 lanes.
   Bubba's three (small prune-and-heal rehearsal, grid-model SFT on the tiered sets, ARC-3-style move wrapper) judged
   not this-week items. Replicates fnxacc-029 (L4, Seoul) and fnxacc-030 (RTX, 2 preemptions) running.
+- 10-22 13:26 CT — **ThinkingCap-Qwen3.8-Flash-Next (bottlecapai, HF; raised by the Boss):** full fine-tune of the base
+  (bf16, 360 GB, 131 shards, Qwen community license), −40 % thinking tokens at 88.8 vs 89.8 average accuracy on AIME26 /
+  HMMT / LiveCodeBench v6 / AA-LCR / RealWorldQA / τ²-bench, truncation tracked, keeps the MTP head (2.77 tok/step with 3
+  drafts, vLLM 0.31 on H200; card says vLLM ≥ 0.31 — we run 0.30, same architecture, parser difference likely). No
+  ARC-like test. For us: fewer 65k cap-outs + more outputs/hour on top of FP8 KV, if ARC accuracy survives. Proposed:
+  (1) cheap check — serve the bf16 model unpruned on a 4× RTX box (384 GB; few lanes) on the 30-panel (~$15–20, today);
+  (2) if positive, ~1 day: GH200 download (fast pipe), expert requant to W4A16 (`requant_experts.py`), prune25 (reuse
+  the keep384 mask as a first cut), INT8 dense, GCS cache → box panel → Kaggle canary; displaces the overnight moeprune
+  queue. Jack decides both steps.
