@@ -345,3 +345,14 @@ References (FP8 serving, J5): unpruned base full 30.1 % / W2048 23.5 %; pre-RL m
   37.5 % 0.084 / 0.112; REAP 43.75 % 0.100 / 0.124; REAP 50 % 0.128. Non-uniform gate-mass beats uniform REAP at 37.5 %
   — but that mixes criterion with allocation; the untested cell is REAP ranking with their per-layer counts (here REAP +
   searched counts was the best one-shot mask).
+
+### fla vs exact torch DeltaNet backward for router KD (q58g6, 10-22 16:00–18:35 CT)
+Same run as the fla fp32 lr 2e-5 sweep arm, but with `ARC_GDN_TORCH=1` (transformers' fp32 torch reference instead of
+fla 0.5.2's kernel). Held-out KL at steps 25/50/75/100/125: fla 0.00625 / 0.00598 / 0.00592 / 0.00606 / 0.00609; torch
+0.00629 / 0.00606 / 0.00595 / 0.00602 / 0.00611. **Identical trajectories within noise: on Qwen3.6 fla's backward does
+not limit router KD, and the ~0.0059 floor is the router-only repair limit.** The torch path is ~7× slower (59 vs 8.8
+s/step). The RL continuation therefore stays on fla (the auto-switch to torch was removed). Per-layer gradient parity
+numbers (q58h5) follow.
+Queue reordered 10-22 18:30 (the torch job ran 1.5 h over): q58h5 parity → q58i RL-eval leftovers → q58k logit-only KD
+(ARC-3 needs it before 10-23 08:00) → q58l RL continuation to **36** steps (~8.3 h) → q58m eval (steps 30, 36) → q58n
+seed-4 repeat → q59.
