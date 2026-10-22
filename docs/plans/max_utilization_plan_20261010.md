@@ -1414,3 +1414,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 12:32 CT — Timed 4.5-h FP8-KV full run **started on Ronen's account ~12:31 CT** (Bubba; ~19 free quota-h vs 18
   needed; visible session; finishes on its own ~17:00 CT; never submitted). Bubba posts sustained speed and solves
   when it completes; I read the output folder for tok/s over time, solves/hour and the NVARC/Flash-Next split.
+- 10-22 12:58 CT — **"Dropped too early" (the Boss's question for his Kaggle hours):** two serving levers we shelved
+  while believing Flash-Next was kernel-bound: (1) **MTP speculative decoding** — vLLM 0.30 implements
+  `qwen4_exp_mtp` (registry `Qwen4ExpMTP`), the pruned model dir keeps the mtp.* tensors (all 512 MTP experts), and
+  SGLang MTP-3 doubled per-lane speed on 10-17 when the box could only hold a few lanes; with FP8 KV (20 lanes) the two
+  may stack → **fnxacc-032**: FP8 KV + MTP-2, 16 lanes, graph sizes ×3 (`FNX_ACC_SPEC_MULT`). Open question for the
+  Kaggle path: whether the fnx_overlay loader materialises mtp.* (the overlay JSON has no mtp entries). (2) **Harder
+  prune**: keep-320 (dev40 −3/40) frees expert memory for KV → **fnxacc-031**: keep320_arc2 + FP8 KV, 28 lanes.
+  Bubba's three (small prune-and-heal rehearsal, grid-model SFT on the tiered sets, ARC-3-style move wrapper) judged
+  not this-week items. Replicates fnxacc-029 (L4, Seoul) and fnxacc-030 (RTX, 2 preemptions) running.
