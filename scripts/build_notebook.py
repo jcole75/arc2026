@@ -113,6 +113,7 @@ class Options:
     fnx_moe_backend: str = "humming"      # flashnext-vllm: --moe-backend (humming ~2x Marlin on W4A16 experts)
     fnx_dense_bits: str = "INT8"          # flashnext-vllm: dense requant of the overlay (label only; INT4 dense is accuracy-broken)
     fnx_ssm_state: str = "float32"        # flashnext-vllm: --mamba-ssm-cache-dtype (float32 in every accurate 10-21 panel arm)
+    fnx_timed_visible_seconds: int = 0    # flashnext-vllm: >0 builds a TEST notebook that runs the full hidden-mode pipeline in a visible session, capped at N s
     fnx_overlay_dataset: str | None = None  # flashnext-vllm: overlay dataset (default jcole75/arc2fnx-k384jack-overlay)
     thinking_budget: int | None = None    # 27B: vLLM thinking_token_budget per request (soft commit nudge at 80%, hard cut at 100%)
     no_follow_up: bool = False            # 27B: no second-guess/follow-up turn (one pass per output)
@@ -147,6 +148,8 @@ class Options:
                 raise ValueError("--fnx-kv-cache auto|fp8_e4m3|int4_per_token_head, --fnx-moe-backend marlin|humming")
             if self.fnx_ssm_state not in ("float32", "bfloat16"):
                 raise ValueError("--fnx-ssm-state must be float32 or bfloat16")
+            if self.fnx_timed_visible_seconds and (self.fnx_timed_visible_seconds < 3600 or self.visible_skip):
+                raise ValueError("--fnx-timed-visible-seconds needs >= 3600 and no --visible-skip")
         if not self.validation_eval120 and self.validation_time_scale != 0.5:
             raise ValueError("--validation-time-scale requires --validation-eval120")
         if self.admission_kv_high is not None and not (0.5 <= self.admission_kv_high < 1.0
@@ -804,6 +807,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preload-weights", action="store_true")
     parser.add_argument("--fnx-ssm-state", default="float32", choices=["float32", "bfloat16"],
                         help="flashnext-vllm: GDN/Mamba state cache dtype (float32 = the tested accurate config)")
+    parser.add_argument("--fnx-timed-visible-seconds", type=int, default=0, metavar="N",
+                        help="flashnext-vllm TEST build: force the hidden-rerun code path in a visible Kaggle session and cap the run at N seconds (never submit this build)")
     parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--dry-run", action="store_true", help="check and diff only; do not write any files")
