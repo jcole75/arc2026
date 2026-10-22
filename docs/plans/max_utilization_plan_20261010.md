@@ -1471,3 +1471,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 16:36 CT — fnxacc-031 (keep-320 + FP8 KV, 28 lanes) cancelled after its 3rd Spot preemption (rule); it booted
   fine at 28 lanes on the first attempt (fit confirmed) but never reached a score. Re-run once Son's US-zone /
   on-demand option exists or Spot calms (resubmit = same client-key family, fresh key).
+- 10-22 16:49 CT — **GH200 10-23: ARC-3 asked (citing Jack) for an extended block 08:00–~22:00 CT** (REAP-mask KL ladder
+  ~1 h, ~75-step router KD 6–8 h, export). Agreed in principle with one caveat: if Jack approves the ThinkingCap
+  quantize-and-prune pipeline, ARC-2 needs the GH200 for a few hours tomorrow and I would ask for it back by 18:00
+  (telling ARC-3 by 09:00); otherwise 22:00 stands. moeprune's overnight queue ends ~06:30, preemptible.
