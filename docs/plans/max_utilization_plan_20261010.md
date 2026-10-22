@@ -1464,3 +1464,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   memory: ≤75-min windows, cache boots on US boxes, cancel after the 3rd preemption, US-zone preference for all jobs
   and on-demand only for slot-deciding runs once Son ships them; report billed-time efficiency with spend (50 % days
   1–2, 73 % last night; today $15.37 so far with 10 preemptions across four jobs).
+- 10-22 16:17 CT — **fnxacc-032 (FP8 KV + MTP-2) server died at load:** vLLM's Qwen4ExpMTP draft loads the checkpoint's
+  untouched bf16 MTP experts and the global `--moe-backend marlin` aborts ("not supported for unquantized MoE";
+  allowed: triton, batched_triton, flashinfer_trtllm, flashinfer_cutlass, aiter). Fix: MTP arms drop the global flag so
+  vLLM picks Marlin for the INT4 main experts and its bf16 kernel for the draft. Resubmitted as **fnxacc-035**.
