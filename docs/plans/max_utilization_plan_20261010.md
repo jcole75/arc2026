@@ -1501,3 +1501,13 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   nudges lose, self-check 0 conversions, hidden-pair program precision 82 %, efficient prompt non-transfer; moeprune
   REAP + router KD (+fp32 masters), memory-hole RL also helps full attention (40.4 vs 38.5, fewer cap-outs); negatives
   (Dory 0/40, LoRA −25 % speed, ThinkingCap-27B 5/50). MTP and ThinkingCap-Flash-Next numbers to follow.
+- 10-22 17:58 CT — **Tail pass built (Jack: "we don't ever want to leave time open").** `direct_arm.py --tail-pass`: the
+  executor is now a lane pool; a lane that finds the main queue empty takes a tail attempt (fresh seed, single-output
+  prompt): first outputs whose attempt_1 is still empty (capped/errored), then empty attempt_2 slots (skipping ones
+  the follow-up gate leaves to NVARC's top), up to 2 tries per output, with max_tokens capped so the request finishes
+  before the hard deadline (18 tok/s/lane assumed; launches stop when < 8,192 tokens fit). This also uses most of the
+  25-min launch reserve, since tail launches run to the hard deadline. Lane exceptions propagate as before. Tests:
+  tests/test_direct_arm_tail.py (3) + resume tests; 113 pass. Wired: runtime adds --tail-pass when cfg
+  direct_tail_pass; builder `--tail-pass`. v3 FP8 entry + canary rebuilt with it (not pushed; needs one canary).
+  Not changed: the 12-h safety margins (hidden cap 11 h 45, archive reserve 10 min) — the submission is written at
+  the end, so a run killed at 12 h scores nothing; tighten only after a timed run shows the archive step's real duration.
