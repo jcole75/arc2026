@@ -1475,3 +1475,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   ~1 h, ~75-step router KD 6–8 h, export). Agreed in principle with one caveat: if Jack approves the ThinkingCap
   quantize-and-prune pipeline, ARC-2 needs the GH200 for a few hours tomorrow and I would ask for it back by 18:00
   (telling ARC-3 by 09:00); otherwise 22:00 stands. moeprune's overnight queue ends ~06:30, preemptible.
+- 10-22 17:00 CT — **fnxacc-029 (L4 FP8-KV replicate, 20 lanes): 30/30 in 67 min, 23 answered, 18 solved, 2 KV
+  preemptions.** FP8-KV panel readings now 16, 16, 18 of 30 = the GH200 reference. **Timed Kaggle run (Ronen's
+  account) finished: 4 h 16 min, no OOM/restarts/preemption, NVARC 1 h 52, Flash-Next 2 h 20 at 20 lanes, 2.87M
+  completion tokens (~340–375 tok/s) — BUT the visible session's test file is a training-set placeholder (112/112
+  training tasks, median 6.7k tokens), so solves and tok/s are not comparable to eval difficulty; it is a stability
+  result only.** Next timed build must point at the public evaluation challenges. Box spend today $22.65.

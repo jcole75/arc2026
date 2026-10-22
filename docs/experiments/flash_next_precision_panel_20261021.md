@@ -73,6 +73,7 @@ C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv 
 | fnxacc-026 Marlin, same, **10 lanes** | 4096 | 22 (16 stop / 6 length) | 16 | **10** | **270** | only 2 KV preemptions, same throughput as 12 lanes: the recomputes were not costing speed; 10–12 lanes equivalent |
 | fnxacc-028 Marlin, **FP8 main KV (QSA plugin)**, **20 lanes** | 4096 | **30 of 30** (28 in 71 min; Spot-preempted, resumed, finished) | 24 | **16** | 327 overall, **552 best 10 min** | KV pool 781k tokens (1.69× bf16); all 20 lanes resident for the first 40 min, then the panel drained (28/30 done) so the late rate is work-limited, not KV-limited. Accuracy within the bf16 replicate band (11 vs 16 and 10 vs 9 on shared outputs); 8/28 cap-outs vs 3–6 of 20–24 |
 | fnxacc-030 FP8 main KV replicate, 1× RTX PRO 6000 TP1, 16 lanes, seed 20261022 | 4096 | 30 of 30 (23 stop / 7 length) | 23 | **16** | 607 (RTX) | second FP8-KV reading = 16/30 = the GH200 reference; FP8 main KV is accuracy-clean |
+| fnxacc-029 FP8 main KV replicate, 4× L4 TP4+EP4, 20 lanes, seed 20261022 | 4096 | **30 of 30 in 67 min** (23 stop / 7 length) | 23 | **18** | 276 (2nd half, drained) | 2 KV preemptions; third FP8-KV reading (16, 16, 18) = GH200 reference |
 | fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | 20 (16 stop / 4 length) | 16 | **9** | **287** | 15 KV preemptions; on the 20 outputs both runs reached: control 14 vs replicate 9, 7 disagreements (6 one way, 1 the other), similar token counts (median 42k vs 46k) |
 
 Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
@@ -102,3 +103,13 @@ raises the L4 KV pool from 462k to 781k tokens, 20 lanes stay resident, the 30-p
 which never drains, expect ~450–550 tok/s sustained: Flash-Next's solves per hour would roughly double, putting it
 near Son's new 27B stack (663–763 tok/s at 1.0× solves/token vs Flash-Next ~500 × 1.2). Next: one replicate panel
 (noise), then an FP8-KV entry build (v3: 20 streams) and a Kaggle canary on a teammate's hours.
+
+**Kaggle timed run (10-22, Ronen's account, `arc2026-fnx-fp8kv-timed4h-20261022`, forced hidden-rerun path, 4.5-h cap):**
+finished on its own in 4 h 16 min, no OOM, no restarts, no preemption; NVARC pass 1 h 52 min (GPU hand-off 112 min after
+start); Flash-Next model load 63–69 s + engine init 173 s; then 2 h 20 min at 20 lanes, 236 requests / 153 parsed,
+2.87M completion tokens (≈340 tok/s average incl. prefill, ~375 sustained per Bubba's reading). **Caveat that limits it
+to a stability result:** in a visible session Kaggle's `arc-agi_test_challenges.json` is a placeholder drawn from the
+*training* set — all 112 tasks reached were training tasks (0 evaluation tasks), median completion 6.7k tokens (p90
+33k), so neither the solve count nor the token rate is comparable to the eval-difficulty panels. What it does prove:
+the FP8-KV entry boots and holds 20 lanes for hours on Kaggle hardware with the real NVARC pass in front of it. A
+meaningful Kaggle throughput test needs the timed build pointed at the public evaluation challenges (builder change).
