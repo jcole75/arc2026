@@ -1264,3 +1264,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   25 solved of 44 reached (57%), consistent with the GH200 references. Two more arms queued with the signed-URL cache
   bundle: fnxacc-026 Marlin 10 lanes (removes the KV preemptions), fnxacc-027 humming 1024 batched / 10 lanes.
   fnxacc-025 (cache-boot test) landed in europe-west1 → geo gate skipped the bucket, runs as a Marlin replicate.
+- 21:17 CT — **Codex's stateful game solver evaluated (user: "evaluate and run experiments if you see potential"):**
+  matched on its own 15-task / 23-output eval panel, the interface with the native 27B under 16K turns scored 1/23
+  (0.9M output tokens, 10 of 15 attempted) and GPT-6 Luna through it 2/23 (1.1M), versus 7–11/23 for our direct 27B
+  configurations (1.2–2.5M) and 8/23 for direct Flash-Next prune25. Closed for the competition; the only carry-over is
+  the hidden-pair program gate already in the harness plan. Write-up: docs/experiments/arc2_stateful_system_evaluation_20261021.md.
+  Host is memory-starved tonight (2.5 GiB free, swap full, load 19–41), so no local 3090 runs regardless.
