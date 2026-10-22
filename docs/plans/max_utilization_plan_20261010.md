@@ -1275,3 +1275,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   leaves too little KV for concurrency; with bf16 KV on 24 GB L4s humming is not a Kaggle option unless 1024 batched
   tokens at 10 lanes (fnxacc-027, queued) changes that. Marlin at 267–287 tok/s stays the Kaggle serving path for the
   eight-bit Flash-Next entry; fnxacc-026 (10 lanes) checks whether removing the KV thrash buys the missing ~13%.
+- 21:44 CT — GH200 schedule: ARC-3 (Arcturus) runs a router-KD pilot (Jack's go) in the 08:00–16:00 CT window on 10-22,
+  one chained job of ~2.7–4.3 GPU-h in their container, CLAIMS line at start and "GPU free for ARC-2" on exit; agreed,
+  since our queue (q58h RL running, q58i/j, q59) is preemptible research. Tonight they only build on CPU.
