@@ -1377,3 +1377,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 10:33 CT — **fnxacc-028 final (FP8 main KV, 20 lanes): all 30 outputs reached, 24 answered, 16 solved** (= GH200
   reference 16–18/30 and the best bf16 run), 0 KV preemptions in the resumed attempt. The FP8 cache costs no accuracy
   we can detect and roughly doubles throughput. v3 entry/canary built; canary running on Ronen's account via Bubba.
+- 10-22 10:44 CT — **C26 v3 (FP8 QSA main KV, 20 streams) Kaggle canary PASSED on Ronen's account** (verified from the
+  kernel output): kv fp8_e4m3, 20 seqs, float32 state in the launch argv; KV 795k tokens (8.09× at 98k); 8/8 checks;
+  1,432 s; 0 restarts; server ready ~7 min after the Flash-Next stage. Caveat (Bubba): the 4-task panel never had more
+  than 4 requests in flight, so Kaggle did not load-test 20 lanes — the box panel (fnxacc-028, 20 resident lanes, 0 KV
+  preemptions, 16/30) did. **v3 is now the staged Flash-Next fallback entry:** push dir
+  `kernels/arc2026_fnx_fp8kv_20261022/push`, script `work/submission_watch/submit_fnx_fp8kv_20261022.sh`. fnxacc-028
+  closed ($6.15, 3 Spot preemptions); replicate fnxacc-029 pending a box.
