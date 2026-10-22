@@ -1326,3 +1326,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Overnight: Bubba's "already posted" report is not in the bot's inbox (thread or helper account); no Son message on
   the 32-lane 27B stack test. Queued fnxacc-028: INT8 dense + **FP8 QSA main KV** (Son's plugin) + fp32 state, Marlin,
   **20 lanes** — the untested lever that could lift Flash-Next to ~440 tok/s if accuracy holds.
+- 10-22 06:12 CT — **10-22 slot: Son handles the submission** (Jack in #arc-2 06:11). Son posted a 727 tok/s reading
+  ("and the solves are good!") from his 27B stack test — the "different serving stack" Jack meant. The eight-bit
+  Flash-Next entry stays staged as the fallback: push dir `kernels/arc2026_fnx_int8mar_20261022/push`, script
+  `work/submission_watch/submit_fnx_int8mar_20261022.sh` (push → visible-run check → submit), Kaggle-tested 8/8 on
+  scizical. Asked Son for the config line for the ledger.
