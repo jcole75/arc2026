@@ -1391,3 +1391,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   submission is already the Flash-Next line on Son's stack; our FP8-main-KV result is the same lever (bigger KV pool →
   more resident lanes) measured independently, and the Flash-Next-vs-27B solves/hour comparison in those entries is
   moot. Asked Son for model / KV precision / lanes (INT4 KV cost 6/30 in our panel; FP8 cost nothing).
+- 10-22 10:59 CT — **Direction (Jack, #arc-2 10:56–10:58): Qwen 4 is rumoured for next week; "if it lands, we should jump
+  on it quickly"; Son: Qwen4-27B is the one that matters (Qwen4 Flash-Next rumoured ~480B → irrelevant for L4s); Jack:
+  "a reason to keep optimizing on the 27B stack too."** Readiness checklist for a Qwen4-27B drop-in (to scope, not yet
+  started): (1) vLLM support for the new architecture (pin/upgrade; our 0.30 wheelhouse dataset); (2) quantization
+  recipe on the GH200 (NVFP4 via llm-compressor as for Qwen3.8-27B; FP8 fallback) + the accuracy panel; (3) Kaggle
+  weight dataset built and uploaded from the GH200 (home uplink 650 KB/s); (4) serving config = Son's bigger-KV-pool
+  + more-lanes approach ported to the 27B (KV-gated admission per the research note) and the preload/fast-load path;
+  (5) prompt/chat template + reasoning parser checks; (6) one canary on a teammate's Kaggle hours. Each step has an
+  existing script path from the Qwen3.8 work; the long pole is quantization + upload (~half a day on the GH200).
