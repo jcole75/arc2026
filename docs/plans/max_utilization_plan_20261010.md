@@ -1361,3 +1361,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   → q58m (eval40) → q59, after ARC-3's ~15:40 release, ending ~06:30 CT 10-23; agreed — nothing of ARC-2's is
   entry-critical on the GH200 today. q58l answers whether the window gap keeps closing past 20 steps (the number for
   the 27B window-RL decision).
+- 10-22 10:09 CT — **fnxacc-028 FP8 main KV, 20 lanes (Marlin, INT8 dense, fp32 state; cache boot): works.** KV pool 781k
+  tokens (vs 462k bf16), 20 lanes resident, 28 of 30 outputs in 71 min (bf16 12 lanes: 20–24 in 75), 1.28M tokens
+  (+19 %), best 10-min 552 tok/s (~2× bf16's 280), 13 solved of 20 answered — inside the bf16 replicate band (11 vs 16
+  / 10 vs 9 on shared outputs). Spot-preempted at 71 min with 2 outputs left; the resumed attempt finishes them.
+  Reading: on Kaggle (no panel drain) ~450–550 tok/s sustained → Flash-Next solves/hour ≈ 2× its bf16 config, near
+  Son's 27B stack. Next: replicate panel fnxacc-029 (noise), then C26 v3 (FP8 KV, 20 streams) + canary on Ronen's hours.
