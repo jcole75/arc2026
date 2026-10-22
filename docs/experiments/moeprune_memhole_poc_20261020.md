@@ -272,3 +272,15 @@ the open question is whether backprop through its stack can be made to work: her
   steps 1–4: paired on identical tasks, reward 0.282 → 0.298, cap rate 68.6 → 67.0 %. Difficulty-adjusted mean 0.37
   (steps 1–5) → 0.43 (6–10). Small, right-direction; grad norm rising (watch: 0.16 preceded the 5e-5 collapse). The
   window/full eval at steps 10 and 20 (q58i) decides.
+
+### Router KD stepped the bf16 router weights: most updates were lost (found by ARC-3, 10-21 21:20)
+Router weights are ~0.01; at lr 2e-5 an AdamW step is below half a bf16 ulp for |w| ≳ 0.005, so it rounds away when the
+parameter itself is bf16. Checked on the trained routers (kept rows vs the original): **only 33 % of entries changed;
+92 % of those with |w| < 0.004 changed, 0.0 % of those with |w| ≥ 0.008** (uniform and search masks alike). So every
+router-KD result above (36.8 %, 38.5 %, the layer-local and student-trajectory variants) trained only the smallest
+third of each router. Fix (commit e4643b69): fp32 master router rows (cast to bf16 in the forward, rounded to bf16 only
+when saved for vLLM; `--bf16-routers` restores the old behaviour). Tiny-model check at lr 1e-4: bf16 stepping changed
+0.0 % of |w| ≥ 0.05 entries, fp32 masters 24.9 %. Queued: fp32 lr sweep on uniform REAP 50 % (2e-5 / 5e-6 / 5e-5,
+q58hz, before the RL eval so ARC-3's 08:00 pilot gets the lr) + best-lr accuracy arm; fp32 rerun on the search mask
+(q58jz); the seed-4 repeat now also covers the fp32 model; logit-only KD (q58k) runs with fp32 masters. The RL started
+from the bf16-trained search routers (frozen during RL), which is unaffected.
