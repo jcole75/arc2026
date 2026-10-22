@@ -1278,3 +1278,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 21:44 CT — GH200 schedule: ARC-3 (Arcturus) runs a router-KD pilot (Jack's go) in the 08:00–16:00 CT window on 10-22,
   one chained job of ~2.7–4.3 GPU-h in their container, CLAIMS line at start and "GPU free for ARC-2" on exit; agreed,
   since our queue (q58h RL running, q58i/j, q59) is preemptible research. Tonight they only build on CPU.
+- 21:55 CT — **GCS cache validated on a real box**: fnxacc-027 (us-central1, Iowa) fetched the 106 GB INT8 model dir via
+  the 12-h signed URLs in 280 s (~380 MB/s, 16 threads, no credentials on the box), skipping hybrid download (~450 s)
+  + prune (97 s) + requant (31 s) + requant8 (33 s): ~5.5 min saved per attempt and no HF dependency. Geo gate
+  verified both ways tonight (Seoul and Belgium boxes skipped; Iowa fetched). Faster fetch (more threads / larger
+  chunks) can shave another 1–2 min later.
