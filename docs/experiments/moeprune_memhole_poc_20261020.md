@@ -262,3 +262,7 @@ the open question is whether backprop through its stack can be made to work: her
   (`_can_checkpoint_with_cache` set, cache updates made non-mutating). Not yet run on the 35B.
 - Queued for them: logit-only KD (`q58k`, `--local-weight 0`) — tells whether the per-layer local term (needs all
   experts resident) is needed.
+- 10-21 evening: q58g8 (coordinator's recipe check) and q58g9 ran first; RL resumed 20:04 CT — "resumed from step 4
+  (optimizer state restored)", step-4 weights synced into vLLM. The exactness probe re-ran at resume against vLLM serving
+  the merged LoRA weights: |Δ log-prob| 0.005–0.009 (window) vs 0.026–0.039 (full attention), so the merged-weight export
+  is exact too. Step 5: reward 0.29, cap 69 %. Difficulty-adjusted series, steps 1–5: 0.37 / 0.43 / 0.34 / 0.35 / 0.41.
