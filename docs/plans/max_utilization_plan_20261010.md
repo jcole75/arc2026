@@ -1442,3 +1442,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   and the quantized-HC plugin dropped), bf16 weights (~84 GB/rank after PLE host offload), FP8 QSA KV, fp32 state, TP4,
   8 lanes, 100-min window on the 30-panel. Reference: GH200 prune25 16–18/30; FP8 box runs 16/30. Reads: solves,
   thinking-token lengths vs our runs (median ~45–50k on the panel), cap-outs at 65k. ~$13 expected.
+- 10-22 13:35 CT — ThinkingCap has published quantizations (the Boss): `-FP8` (186 GB, quant_method fp8), `-NVFP4`
+  (132 GB, compressed-tensors) and GGUF. fnxacc-033 (bf16, pending) cancelled; **fnxacc-034** = the FP8 checkpoint on
+  rtx6000x4, FULL arm, FP8 QSA KV, 12 lanes, 100-min window. Step-2 options: (a) requant experts FP8 → INT4 g128
+  (quantizer to write, but from FP8 not bf16), INT8 dense from the FP8 dense tensors; (b) use the NVFP4 checkpoint's
+  experts directly on L4 if vLLM 0.30 serves compressed-tensors NVFP4 MoE through Marlin on sm89 (checking), with an
+  INT8 dense overlay from the FP8 checkpoint (INT4/NVFP4 dense is the known accuracy risk).
