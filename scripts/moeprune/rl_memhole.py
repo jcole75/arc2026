@@ -190,6 +190,12 @@ if start:
     if os.path.exists(op):
         opt.load_state_dict(torch.load(op))
     log("resumed from step", start, "(optimizer state restored)" if os.path.exists(op) else "(fresh optimizer)")
+    # fast-forward the task sampler so a resume continues the task sequence instead of replaying it from the start
+    # (before 10-22 every resume re-seeded the RNG and repeated the first task sets)
+    for _ in range(start):
+        if not order:
+            order = TASKS[:]; rng.shuffle(order)
+        del order[-min(a.tasks_per_step, len(order)):]
 for step in range(start, a.steps):
     t0 = time.time()
     if not order:
