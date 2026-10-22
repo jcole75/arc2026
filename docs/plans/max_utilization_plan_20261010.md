@@ -1331,3 +1331,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Flash-Next entry stays staged as the fallback: push dir `kernels/arc2026_fnx_int8mar_20261022/push`, script
   `work/submission_watch/submit_fnx_int8mar_20261022.sh` (push → visible-run check → submit), Kaggle-tested 8/8 on
   scizical. Asked Son for the config line for the ledger.
+- 10-22 06:12 CT — **Son's 27B stack numbers (screenshot in #arc-2 06:09):** "stack + fused refill" on eval120 smallest-first,
+  L4x4 box: 34 lanes → 662.7 steady tok/s (KV 59% mean), 48 lanes → 762.7 tok/s (+15%; KV 80% mean, 95% at min 54 and
+  climbing; "memory savers grew the pool to 1.37M tokens per engine"; each lane ≈ 4% of an engine's pool → no-preemption
+  max ≈ 44 lanes); solves 17 of 22 completed (smallest tasks, no matched base yet). That is ~2× the 39.31 entry's ~370
+  tok/s. **Consequence for Flash-Next:** at ~280 tok/s (Marlin) its solves/hour case against the 27B is gone unless FP8
+  KV + ~20 lanes (fnxacc-028) lands near 440+ tok/s, and even that trails a 700 tok/s 27B (break-even now ≈ 580 tok/s).
+  Flash-Next stays the fallback entry and a research line, not today's bet.
