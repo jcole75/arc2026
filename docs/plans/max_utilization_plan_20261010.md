@@ -1348,3 +1348,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   26 on dev40, 58 % test precision. Decision: no new GH200 arm now; revisit "V2 at Kaggle attempt count" once Son's
   stack is the entry and its reached-output count is known. Code pointers: `run_direct_then_program` (variants),
   `verify_program(heldout_index=…)`, mode table in `c16_program_dev40_job.sh`.
+- 10-22 08:02 CT — **moeprune session: memory-hole RL result** (Qwen3.6-35B-A3B, 468 held-out forge tasks, 16k cap, paired
+  sign tests): 50 %-pruned + router-KD model under R-SWA W=2048 went 17.9 % → 25.4 % after 20 RL steps (+7.5, p 0.0009),
+  above the unpruned base under the same window (23.5 %) at ~3.4× less attention KV per attempt; the same RL'd model
+  with full attention 40.4 % (pre-RL 38.5 %, unpruned 30.1 %), fewer cap-outs (41 % vs 51 %). About a third of the
+  window gap recovered in 20 steps; grad norm growing (0.01 → 7, clipped) so longer runs need care. Relevance: the 27B
+  line parked the memory hole on 10-10 because accuracy tracked the visible budget; this is the first evidence RL buys
+  part of it back. A 27B window-RL run = multi-day GH200 job (31 min/step on the 3B-active model) with ~10 days left →
+  raise with Jack as a commit-3-days-or-skip decision, not queued. Write-up: docs/experiments/moeprune_memhole_poc_20261020.md.
+  GH200 queue after ARC-3's release (~15:40 CT per moeprune): q58i rest → q58j → q58jz → q58k → q59.
