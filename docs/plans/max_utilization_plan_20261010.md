@@ -1411,3 +1411,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   team repo (`kaggle/handoff-20261022/flashnext-fp8kv-timed`, README §4: visible session only, let it finish, never
   submit), handed to Bubba. It measures sustained tok/s and solves/hour on Kaggle hardware with Kaggle's queue order,
   which the box panels cannot. Replicates: fnxacc-030 (RTX, FP8 KV accuracy) launching; fnxacc-029 (L4) still pending Spot.
+- 10-22 12:32 CT — Timed 4.5-h FP8-KV full run **started on Ronen's account ~12:31 CT** (Bubba; ~19 free quota-h vs 18
+  needed; visible session; finishes on its own ~17:00 CT; never submitted). Bubba posts sustained speed and solves
+  when it completes; I read the output folder for tok/s over time, solves/hour and the NVARC/Flash-Next split.
