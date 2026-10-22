@@ -1448,3 +1448,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (quantizer to write, but from FP8 not bf16), INT8 dense from the FP8 dense tensors; (b) use the NVFP4 checkpoint's
   experts directly on L4 if vLLM 0.30 serves compressed-tensors NVFP4 MoE through Marlin on sm89 (checking), with an
   INT8 dense overlay from the FP8 checkpoint (INT4/NVFP4 dense is the known accuracy risk).
+- 10-22 13:36 CT — ThinkingCap L4 path, findings: vLLM 0.30 has a compressed-tensors NVFP4 MoE method and Marlin FP4
+  kernels for sm75+ (`is_fp4_marlin_supported`), so NVFP4 experts on L4 are plausible but the MoE backend selection
+  is unverified in the source; `prune_experts.py` assumes the auto_gptq INT4 layout (qweight/qzeros/scales), so
+  pruning an NVFP4 checkpoint needs a layout adaptation. Either route (NVFP4 experts + INT8 dense overlay from the
+  FP8 checkpoint, or FP8 → INT4 g128 requant of experts into our existing layout) is 1–2 days of tooling. Decision
+  waits on the step-1 panel (fnxacc-034: FP8 checkpoint on 4× RTX).
