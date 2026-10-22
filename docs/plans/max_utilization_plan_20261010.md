@@ -1252,3 +1252,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Shared with markbarney + scizical: `arc2fnx-k384jack-int8-overlay` (Jack clicked), `arc2fnx-load-bundle` and the
   kernel `arc2fnx-venv-vllm030` (me, per user: "add ronen to sharing on anything needed"). Bubba runs the Flash-Next
   test on Ronen's account and posts the log lines tagging Lattice.
+- 20:50 CT — **fnxacc-021 (Marlin control, INT8 dense + bf16 KV + fp32 state, L4 TP4+EP4, 12 lanes, 4096 batched):
+  24 of 30 outputs reached in the 75-min window, 21 answered, 16 solved, 267 gen tok/s (2nd half), 14 KV preemptions.**
+  Accuracy = GH200 level; speed 0.72× the 27B (~370 tok/s) → ~13% short of solves/hour break-even (needs ~310 tok/s
+  with Flash-Next's +20% solves per token). Humming at 2048 batched (fnxacc-023, restarted once) and the Marlin
+  replicate (fnxacc-024) report ~21:15–21:25 CT. fnxacc-022 (humming 1024) cancelled after its 3rd Spot preemption.

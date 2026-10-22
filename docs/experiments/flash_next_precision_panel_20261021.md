@@ -62,3 +62,15 @@ Outputs: `/kaggle/working/acc/<arm>/{score.json, server.log, direct/records.json
 C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv v2 with humming-kernels[cu13]
 (Kaggle CPU notebook `arc2fnx-venv-vllm030` v2), builder `--llm flashnext-vllm --fnx-kv-cache auto
 --fnx-moe-backend humming --fnx-dense-bits INT8`, L4 lane count for bf16 KV at TP4 (~10), canary, entry.
+
+## L4 speed at the accurate config (10-21 evening, arc2-jobs 4x L4 boxes, TP4+EP4, 12 lanes, 65k cap, 30-output panel)
+| arm | batched tokens | reached in 75 min | answered | solved | gen tok/s (2nd half) | note |
+|---|---|---|---|---|---|---|
+| fnxacc-021 Marlin, INT8 dense, bf16 KV, fp32 state | 4096 | 24 (21 stop / 3 length) | 21 | **16** | **267** | 14 vLLM KV preemptions (recomputes) at 12 lanes with 5.77 GiB KV/rank; two Spot preemptions before this attempt |
+| fnxacc-023 Humming, same | 2048 | pending | | | | humming OOMs at 4096 batched tokens on L4 TP4 (workspace), fits at 2048 |
+| fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | pending | | | | |
+
+Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
+full completion), so the serving config is right. Speed is the open question: 267 tok/s is 0.72× the 27B's ~370 tok/s
+on the same machines; with Flash-Next's ~1.2× solves per token the break-even is ~310 tok/s, so Marlin at 12 lanes is
+~13% short on solves per hour. Humming at 2048 batched tokens (fnxacc-023) decides it.
