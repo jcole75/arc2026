@@ -1367,3 +1367,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   / 10 vs 9 on shared outputs). Spot-preempted at 71 min with 2 outputs left; the resumed attempt finishes them.
   Reading: on Kaggle (no panel drain) ~450–550 tok/s sustained → Flash-Next solves/hour ≈ 2× its bf16 config, near
   Son's 27B stack. Next: replicate panel fnxacc-029 (noise), then C26 v3 (FP8 KV, 20 streams) + canary on Ronen's hours.
+- 10-22 10:11 CT — **C26 v3 built:** `arc2026-nvarc38-fnx-int8mar-fp8kv-v030-20261022` (FP8 QSA main KV, 20 streams, Marlin,
+  INT8 dense, float32 state, 4096 batched; visible-skip) + canary `arc2026-fnx-int8mar-fp8kv-canary-20261022`; runtime
+  and builder now accept `fp8_e4m3` (the entry env already sets ARC2_FNX_QSA_FP8KV=1). Canary staged in the team repo
+  (`kaggle/handoff-20261022/flashnext-int8-fp8kv`), Bubba asked to run it on Ronen's hours (boot within Kaggle memory
+  at 20 lanes + 8 checks). Replicate panel fnxacc-029 (seed 20261022) queued. Jack asked for solves/hour: bf16 12 lanes
+  7–13/h over three runs (~0.85M tok/h); FP8 20 lanes ~11/h with the panel draining after 45 min, ~13–14/h and 1.1M
+  tok/h while full; humming arms 4–7/h — on the 30 smallest outputs, so not Kaggle rates.
