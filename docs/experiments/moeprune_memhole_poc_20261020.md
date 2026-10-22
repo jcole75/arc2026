@@ -5,7 +5,7 @@ training the router on data recorded from the original, then RL with the memory 
 model handles a short rolling context and more attempts fit concurrently on Kaggle. Target: Qwen3.8-Flash-Next for ARC-2;
 proof of concept on a smaller Qwen MoE.
 
-## At a glance (10-21 08:30 CT)
+## At a glance (updated 10-22 08:15 CT)
 Qwen3.6-35B-A3B, 468 held-out forge tasks, thinking, 16k cap, 1 attempt per task, paired sign tests vs the unpruned
 base (30.1 % solved, 66 % of attempts capped). Details and caveats in Results below.
 | question | answer |
@@ -15,7 +15,7 @@ base (30.1 % solved, 66 % of attempts capped). Details and caveats in Results be
 | Does pruning alone hurt? | At 50 %, within noise: uniform REAP 28.0 %, search 33.5 %, frequency 30.1 %. |
 | Does router training recover it? | **Yes, and more:** end-to-end router KD (only router rows train, ~25 min) gives 36.8 % (uniform) and **38.5 %** (search mask), vs base 30.1 %. Layer-local fitting (the only option on Flash-Next) gets about half the gain (~33 %). In-domain calibration: domain specialisation, not general capability. Seed-4 repeat queued. |
 | How short can the window be? | Unpruned: W4096 free (29.7 %), W2048 −6.6 (23.5 %), W1024 −14.5 (15.6 %). |
-| Does RL fix the window? | Pending. The pipeline works (trainer mask = vLLM decode to bf16 noise; weight sync in place). lr 5e-5 destabilised; lr 1e-5 stable through 4 of 20 steps, no gain yet. Window/full eval at steps 10 and 20 (q58i). |
+| Does RL fix the window? | **Partly, in 20 steps.** Search 50 % + router KD under W2048: 17.9 % → **25.4 %** after RL (+7.5, p 0.0009; above the unpruned base under the same window, 23.5 %); the same RL'd model with full attention: **40.4 %** (+10.3 vs base, p 4e-6), so window training did not hurt full attention. About a third of the window gap (38.5 % full vs 17.9 %) recovered; training reward still rising but the pre-clip grad norm grew 0.01 → 7. |
 
 ## Why Qwen3.6-35B-A3B
 Smallest Qwen MoE on HF (the 3.5/3.6/3.9 lines have no smaller MoE; 3.9 has none listed). Same family as Flash-Next:
@@ -315,3 +315,19 @@ pre-clip gradient norm grew ~exponentially (0.01 → 7; clipped at 1.0) with the
 accelerating — a common precursor of collapse — and the 216 RL tasks repeat 2–3× over the 20 steps (resume re-seeds the
 task order), so part of the late reward is memorisation. The held-out eval (q58i: window / full, steps 10 and 20 vs the
 pre-RL model) decides.
+
+### RL eval (q58i, 10-22 05:51–08:00 CT; bf16 serving, 468 evalcand tasks, seed 3; cut by ARC-3's 08:00 claim)
+| arm | attention | solved | vs pre-RL window | discordant +/− | p | cap hits | mean tokens |
+|---|---|---:|---:|---:|---:|---:|---:|
+| pre-RL: search 50 % + router KD | W2048 | 17.9 % | — | — | — | 79.3 % | 15.1k |
+| **after 20 RL steps** | W2048 | **25.4 %** | **+7.5** | 71/36 | 0.0009 | 68.4 % | 14.2k |
+| after 20 RL steps | full | **40.4 %** | +22.4 | 117/12 | 8e-23 | 41.2 % | 12.9k |
+References (FP8 serving, J5): unpruned base full 30.1 % / W2048 23.5 %; pre-RL model full 38.5 %; rl20_full vs base
++10.3 (77/29, p 4e-6). Readings:
+- The window costs the pruned + router-KD model much more than the base (38.5 → 17.9 vs 30.1 → 23.5).
+- 20 RL steps under W2048 recover ~1/3 of that gap and land above the unpruned base under the same window, at ~3.4×
+  less attention KV per attempt. The training reward was still rising at step 20 (but see the grad-norm warning).
+- Window RL also made full-attention decoding shorter and more decisive (41 % cap-outs vs 50–53 % pre-RL) without
+  hurting accuracy (40.4 vs 38.5 %, different serving precision; the bf16 pre-RL full-attention arm is still to run).
+- Not yet run (cut by the claim, requeued): rl10_window, kd_full_check (bf16 pre-RL full attention).
+- fp32-master router KD (lr 5e-6) accuracy: 37.4 % vs 36.8 % bf16-stepped (same mask) — no difference, as the KL floor said.
