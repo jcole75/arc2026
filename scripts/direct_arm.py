@@ -373,6 +373,12 @@ def main():
     ap.add_argument("--no-think", action="store_true",
                     help="chat_template_kwargs.enable_thinking=false: short direct answers for integration checks")
     ap.add_argument("--min-useful-tokens", type=int, default=49152, help="xhigh produced no correct answer under 32k tokens on holdout30")
+    ap.add_argument("--tail-pass", action="store_true",
+                    help="when the main queue drains, spend the remaining clock (to --hard-deadline-seconds) on fresh single-output attempts: first outputs with no answer (capped/errored), then empty second slots")
+    ap.add_argument("--tail-max-tries", type=int, default=2, help="tail attempts per output")
+    ap.add_argument("--tail-tokens-per-second", type=float, default=20.0,
+                    help="per-lane decode rate used to cap tail requests so they finish before the hard deadline")
+    ap.add_argument("--tail-min-tokens", type=int, default=8192, help="skip tail launches that cannot get this many tokens")
     args = ap.parse_args()
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
                         or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
@@ -774,8 +780,133 @@ def main():
             history = body["messages"] + [{"role": "assistant", "content": content, "reasoning_content": reasoning_text}]
             second_guess(t, j, a, history, grid, (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0))
 
-    with ThreadPoolExecutor(args.concurrency) as ex:
-        list(ex.map(run, jobs))
+    # Work queue: every lane takes the next main job; with --tail-pass a lane that finds the main queue empty takes a
+    # tail attempt instead, so leftover clock (and the long tail of the main phase) is never idle.
+    queue, qlock, main_done, inflight, tries = list(jobs), threading.Lock(), set(), set(), {}
+    order = sorted({(t, j) for t, j, _ in pairs}, key=lambda x: (priority[x], task_sizes[x[0]]))
+    top_fn = globals().get("nvarc_top_grids")
+    gate_top = top_fn(args.nvarc_submission) if (top_fn and getattr(args, "nvarc_submission", None)) else {}
+
+    def unit_outputs(j):
+        return list(j) if isinstance(j, tuple) else [j]
+
+    def tail_budget():
+        if not args.hard_deadline_seconds:
+            return args.max_tokens
+        remaining = args.hard_deadline_seconds - (time.time() - t0) - 30
+        return min(args.max_tokens, int(remaining * 0.95 * args.tail_tokens_per_second))
+
+    def tail_candidate():
+        if tail_budget() < args.tail_min_tokens:
+            return None
+        with lock:
+            for want in ("attempt_1", "attempt_2"):
+                for t, j in order:
+                    if (t, j) not in main_done or (t, j) in inflight or tries.get((t, j), 0) >= args.tail_max_tries:
+                        continue
+                    slot = sub[t][j]
+                    if want == "attempt_1" and slot["attempt_1"] in (None, [[0]]):
+                        return t, j, 1
+                    if want == "attempt_2" and slot["attempt_1"] not in (None, [[0]]) and slot["attempt_2"] in (None, [[0]]):
+                        top = gate_top.get((t, j))
+                        if top is not None and top != slot["attempt_1"]:  # the merge fills slot 2 with NVARC's top
+                            continue
+                        return t, j, 2
+        return None
+
+    def tail_run(t, j, which):
+        n = tries.get((t, j), 0)
+        max_tokens = tail_budget()
+        body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
+                "max_tokens": max_tokens,
+                "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
+                "seed": args.seed_base + 1000 * (n + 1) + 100 * which,
+                **({"temperature": args.temperature} if args.temperature is not None else {})}
+        rec = {"task": t, "test_index": j, "attempt": which, "tail": True, "tail_try": n + 1, "max_tokens": max_tokens,
+               **frame.metadata(), "seed": body["seed"], "launched_seconds": round(time.time() - t0, 1)}
+        started, grid = time.time(), None
+        try:
+            resp = post(body); c = resp["choices"][0]
+            content = c["message"].get("content") or ""
+            reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+            grid = parse_grid(content)
+            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                       reasoning_chars=len(reasoning))
+            grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+        except Exception as e:  # noqa: BLE001
+            rec.update(error=repr(e)[:300])
+        rec["seconds"] = round(time.time() - started, 1)
+        final_grid = frame.record(rec, grid, None)
+        with lock:
+            slot = sub[t][j]
+            if grid is not None:
+                if which == 1 and slot["attempt_1"] in (None, [[0]]):
+                    slot["attempt_1"] = final_grid; rec["filled"] = "attempt_1"
+                elif slot["attempt_1"] not in (None, [[0]]) and final_grid != slot["attempt_1"] \
+                        and slot["attempt_2"] in (None, [[0]]):
+                    slot["attempt_2"] = final_grid; rec["filled"] = "attempt_2"
+            publish()
+            with open(out / "records.jsonl", "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+            print(json.dumps(rec), flush=True)
+
+    def next_item():
+        with qlock:
+            if errors:  # a lane failed: take no new work (ThreadPoolExecutor.map semantics)
+                return None
+            if queue:
+                return "main", queue.pop(0)
+            if not args.tail_pass:
+                return None
+            cand = tail_candidate()
+            if cand is None:
+                return None
+            t, j, which = cand
+            with lock:
+                inflight.add((t, j)); tries[(t, j)] = tries.get((t, j), 0) + 1
+            return "tail", cand
+
+    def worker():
+        try:
+            lane()
+        except BaseException as e:  # noqa: BLE001  re-raised in the main thread after all lanes stop
+            errors.append(e)
+
+    def lane():
+        while True:
+            item = next_item()
+            if item is None:
+                # with --tail-pass, wait while other lanes still run: their outputs can become tail work
+                if args.tail_pass and any(job_thread_busy.values()) and tail_budget() >= args.tail_min_tokens:
+                    time.sleep(15)
+                    continue
+                return
+            kind, x = item
+            idx = threading.get_ident()
+            job_thread_busy[idx] = True
+            try:
+                if kind == "main":
+                    run(x)
+                    with lock:
+                        for jj in unit_outputs(x[1]):
+                            main_done.add((x[0], jj))
+                else:
+                    try:
+                        tail_run(*x)
+                    finally:
+                        with lock:
+                            inflight.discard((x[0], x[1]))
+            finally:
+                job_thread_busy[idx] = False
+
+    job_thread_busy, errors = {}, []
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(args.concurrency)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    if errors:
+        raise errors[0]
     print("done in", round(time.time() - t0), "s")
 
 

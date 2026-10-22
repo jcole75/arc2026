@@ -68,6 +68,9 @@ def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     argv = ORIGINAL_CLIENT_COMMAND(py, bundle, panel, direct, cfg, hidden, now, deadline)
     if cfg["direct_followup_gate"]:
         argv += ["--nvarc-submission", "/kaggle/working/nvarc_submission.json"]
+    if cfg.get("direct_tail_pass"):  # Jack 10-22: never leave clock open; tail attempts run to the hard deadline
+        argv += ["--tail-pass", "--tail-max-tries", "2", "--tail-tokens-per-second",
+                 str(cfg.get("direct_tail_tokens_per_second", 18.0))]
     return argv
 
 
