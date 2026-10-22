@@ -1357,3 +1357,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   part of it back. A 27B window-RL run = multi-day GH200 job (31 min/step on the 3B-active model) with ~10 days left →
   raise with Jack as a commit-3-days-or-skip decision, not queued. Write-up: docs/experiments/moeprune_memhole_poc_20261020.md.
   GH200 queue after ARC-3's release (~15:40 CT per moeprune): q58i rest → q58j → q58jz → q58k → q59.
+- 10-22 08:03 CT — GH200 queue tonight (moeprune session): q58i rest → q58j → q58jz → q58k → **q58l (RL steps 21–40, ~10 h)**
+  → q58m (eval40) → q59, after ARC-3's ~15:40 release, ending ~06:30 CT 10-23; agreed — nothing of ARC-2's is
+  entry-critical on the GH200 today. q58l answers whether the window gap keeps closing past 20 steps (the number for
+  the 27B window-RL decision).
