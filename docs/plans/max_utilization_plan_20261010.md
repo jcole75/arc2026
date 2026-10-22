@@ -1288,3 +1288,22 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   at 267/287/281 tok/s. Speed is settled (~280 tok/s = 0.76× the 27B); accuracy per reached output ~54–57%, in line
   with the GH200 references given the panel noise. Running: fnxacc-026 Marlin 10 lanes (cache boot, DC box; ends
   ~23:35 CT), fnxacc-027 humming 1024 batched / 10 lanes (cache boot, Iowa box; first lane-count read ~22:30 CT).
+### 2026-10-21 22:48 CT — state of play (handoff block)
+- **Kaggle:** 10-21 entry (gate) scored 34.03; Jack: no noise re-run; 10-22 slot = 27B on "a different serving stack"
+  if its test passes (Jack has not yet said which test/stack — asked), else the eight-bit Flash-Next entry.
+- **Flash-Next on L4 (tonight's box runs):** accuracy at GH200 level (Marlin 12 lanes, 3 replicates: 36/67 reached, 54%,
+  267–287 tok/s = 0.76× the 27B → roughly even on solves/hour, not ahead). Humming: OOM at 4096 batched, KV-starved at
+  2048 (115 tok/s); at 1024 / 10 lanes (fnxacc-027, Iowa, cache boot) all lanes resident early, final ~23:15 CT.
+  Marlin 10 lanes (fnxacc-026, 3rd attempt after two Spot preemptions, Netherlands) final ~00:15 CT.
+- **Entry notebooks (built, committed, NOT pushed):** Marlin `arc2026-nvarc38-fnx-k384-int8mar-v030-20261022` (12
+  streams, 4096 batched, INT8 dense, bf16 KV, float32 state, overlay dataset `jcole75/arc2fnx-k384jack-int8-overlay`),
+  humming variant at 2048 (not viable per fnxacc-023), canaries for both. Ronen's first canary (bf16 state by accident)
+  PASSED 8/8, server ready ~5 min after GPU handoff, 37 min; corrected float32-state canary is in the team repo
+  (`kaggle/handoff-20261022/flashnext-int8`), Bubba to rerun on Ronen's account (scizical; assets shared with
+  markbarney + scizical).
+- **GCS cache:** live and validated (106 GB in ~280 s via 12-h signed URLs on US boxes; geo gate skips EU/KR boxes);
+  re-sign with `make_job.py --sign lanes_keep384_keep384_jack_q48` before each submission batch.
+- **GH200:** q58h moeprune RL (~5 h from 20:04) then q58i/j, q59; ARC-3 router-KD pilot in the 08:00–16:00 window 10-22.
+- **Open with Jack:** which 27B stack test; whether to run the 27B preload canary at all (on hold); REAP re-rank of the
+  Flash-Next mask (offered, not queued); front-desk agent for #arc-2 (prompt ready).
+- Box spend today $73.99 of the $100 cap; 25+ Spot preemptions; cancelled fnxacc-022 (3 preemptions).
