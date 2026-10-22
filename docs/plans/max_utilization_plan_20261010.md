@@ -1338,3 +1338,13 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   tok/s. **Consequence for Flash-Next:** at ~280 tok/s (Marlin) its solves/hour case against the 27B is gone unless FP8
   KV + ~20 lanes (fnxacc-028) lands near 440+ tok/s, and even that trails a 700 tok/s 27B (break-even now ≈ 580 tok/s).
   Flash-Next stays the fallback entry and a research line, not today's bet.
+- 10-22 06:16 CT — **Harness arm scoping (hidden-pair program gate), after reading program_arm.py / program_arm_variants.py:**
+  the direct answer must see every training pair (it is the entry's prompt), so a program asked for in the *same*
+  conversation cannot be checked against a pair the model never saw; the 82 % hidden-pair precision (C16 V1) only
+  exists in a separate program-first conversation with a withheld pair. So "direct + hidden-pair gate" = direct call +
+  a V1 call per output (~2× tokens → halves coverage on Kaggle) — not affordable at ~370 tok/s; possibly affordable at
+  Son's ~700 tok/s, where coverage stops binding first. The same-conversation version (V2: program follow-up at
+  ~25 % extra tokens, slot 2 = program output when it passes all pairs and differs from D) was measured 10-13: +1 of
+  26 on dev40, 58 % test precision. Decision: no new GH200 arm now; revisit "V2 at Kaggle attempt count" once Son's
+  stack is the entry and its reached-output count is known. Code pointers: `run_direct_then_program` (variants),
+  `verify_program(heldout_index=…)`, mode table in `c16_program_dev40_job.sh`.
