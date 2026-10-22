@@ -1318,3 +1318,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   ~$30): accuracy at GH200 level (Marlin pooled 46/89 reached = 52%; humming 14/22), humming closed on L4, Flash-Next
   ≈ 27B on solves/hour. Entry choice for 10-22 is Jack's (27B new stack vs eight-bit Flash-Next); Bubba's corrected
   Kaggle rerun still pending.
+- 10-22 06:00 CT — **Corrected Flash-Next canary PASSED on Ronen's account (scizical, pushed by Bubba ~22:55 CT 10-21):**
+  verified from the kernel output — SETTINGS ssm_state_dtype float32, launch argv `--mamba-ssm-cache-dtype float32`,
+  INLINE_ACCEPTANCE 8/8, 8 requests / 4 parsed, 1,252 s end to end, 0 server restarts. The eight-bit Flash-Next entry
+  (`arc2026-nvarc38-fnx-k384-int8mar-v030-20261022`: Marlin, INT8 dense, bf16 KV, float32 state, 12 streams, 4096
+  batched) is Kaggle-tested in its exact submitted form; not pushed to jcole75 yet (Jack's slot decision).
+  Overnight: Bubba's "already posted" report is not in the bot's inbox (thread or helper account); no Son message on
+  the 32-lane 27B stack test. Queued fnxacc-028: INT8 dense + **FP8 QSA main KV** (Son's plugin) + fp32 state, Marlin,
+  **20 lanes** — the untested lever that could lift Flash-Next to ~440 tok/s if accuracy holds.
