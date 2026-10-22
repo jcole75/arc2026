@@ -1493,3 +1493,5 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   request, +20 % completed requests, fewer solves); closed with the other 27B variants. Today's Flash-Next variant is a
   different model; the 30-panel (fnxacc-034) stays as a cheap check, step 2 is dropped unless it clearly beats 16–18/30.
   Memory note added (thinkingcap-closed).
+- 10-22 17:09 CT — Eval-set timed run (`arc2026-fnx-fp8kv-evaltimed4h-20261022`) **started on the Boss's account ~17:08 CT**
+  (Bubba; ~23 free quota-h); finishes on its own ~21:40 CT; Bubba scores against the public eval solutions and posts.
