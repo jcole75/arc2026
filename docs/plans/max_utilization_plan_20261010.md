@@ -1384,3 +1384,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   preemptions, 16/30) did. **v3 is now the staged Flash-Next fallback entry:** push dir
   `kernels/arc2026_fnx_fp8kv_20261022/push`, script `work/submission_watch/submit_fnx_fp8kv_20261022.sh`. fnxacc-028
   closed ($6.15, 3 Spot preemptions); replicate fnxacc-029 pending a box.
+- 10-22 10:56 CT — **CORRECTION (Jack, #arc-2 10:54): Son's 727 tok/s stack is Flash-Next, not the 27B.** The 06:12/06:15
+  entries above and the memory notes that called it "Son's 27B stack" were my misreading (the overnight research note
+  analysed a 32-lane 27B setup; Jack's 10-21 note said "27B"). Son's own words: "right now Flash Next solves 16.7
+  puzzles / hour", 663–763 tok/s at 34–48 lanes with a 1.37M-token KV pool per engine ("memory savers"). So today's
+  submission is already the Flash-Next line on Son's stack; our FP8-main-KV result is the same lever (bigger KV pool →
+  more resident lanes) measured independently, and the Flash-Next-vs-27B solves/hour comparison in those entries is
+  moot. Asked Son for model / KV precision / lanes (INT4 KV cost 6/30 in our panel; FP8 cost nothing).
