@@ -83,7 +83,8 @@ def run(fn):
         hr = h[r0 - 1:len(ids) - 1]; n = hr.shape[0]
         hd = hr.detach().requires_grad_(True)
         for c in range(0, n, 2048):
-            l = kd_loss_chunk(hd[c:c + 2048], T["ids"][c:c + 2048].to(dev), T["lp"][c:c + 2048].to(dev)).sum() / n
+            e = min(c + 2048, n)   # teacher arrays cover the untruncated response; slice to the truncated length
+            l = kd_loss_chunk(hd[c:e], T["ids"][c:e].to(dev), T["lp"][c:e].to(dev)).sum() / n
             l.backward(); tot += l.item()
         hr.backward(hd.grad)
     qm.torch_chunk_gated_delta_rule = kernel_fn
