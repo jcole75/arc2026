@@ -42,6 +42,8 @@ def validate_settings(cfg):
         raise ValueError("kv_cache_dtype must be auto (bf16 KV; the accurate choice, 10-21) or int4_per_token_head")
     if cfg["moe_backend"] not in {"marlin", "humming"}:
         raise ValueError("moe_backend must be marlin or humming")
+    if cfg.get("ssm_state_dtype", "float32") not in {"float32", "bfloat16"}:
+        raise ValueError("ssm_state_dtype must be float32 (every accurate 10-21 panel arm) or bfloat16")
     for key in ("token_stall_minutes", "poll_seconds", "gpu_release_timeout_seconds", "gpu_memory_utilization"):
         v = cfg[key]
         if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v <= 0:
@@ -215,6 +217,9 @@ class Controller(c25.Controller):
         argv = [str(x) for x in argv]
         if cfg["moe_backend"] != "marlin":  # fnx_server_argv hardcodes --moe-backend marlin
             argv[argv.index("--moe-backend") + 1] = cfg["moe_backend"]
+        # fnx_server_argv hardcodes a bf16 GDN/Mamba state cache; the 10-21 accuracy panel (INT8 dense, bf16 KV) was
+        # measured with float32 state in every arm, so the entry serves what was tested (Ronen's 10-21 canary ran bf16).
+        argv[argv.index("--mamba-ssm-cache-dtype") + 1] = cfg.get("ssm_state_dtype", "float32")
         return argv
 
     def start_server(self, load_deadline):
@@ -223,7 +228,7 @@ class Controller(c25.Controller):
         log = self.sg / f"server-{self.watch.restarts}.log"
         c25.atomic_json(self.sg / f"launch-{self.watch.restarts}.json", dict(argv=argv, unix=time.time(),
             recipe=f"fnx_kaggle_load: stock vLLM 0.30, fnx_overlay keep-384 ({self.cfg.get('dense_bits', 'INT4')} dense), "
-                   f"KV {self.cfg['kv_cache_dtype']}, {self.cfg['indexer_kv_dtype']} indexer, MoE {self.cfg['moe_backend']}, "
+                   f"KV {self.cfg['kv_cache_dtype']}, {self.cfg.get('ssm_state_dtype', 'float32')} state, {self.cfg['indexer_kv_dtype']} indexer, MoE {self.cfg['moe_backend']}, "
                    "TP4 EP4, PLE host offload"))
         self.server = self.spawn(argv, log, self.env)
         while time.time() < load_deadline:

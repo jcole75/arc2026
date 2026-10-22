@@ -39,6 +39,7 @@ def test_settings_and_inline_client(built):
     assert cfg["direct_max_tokens"] == 65536 and cfg["llm_streams"] == 16 and cfg["indexer_kv_dtype"] == "bf16"
     assert cfg["direct_followup_gate"] is True and cfg["visible_skip_cell"] is True
     assert cfg["kv_cache_dtype"] == "auto" and cfg["moe_backend"] == "humming" and cfg["dense_bits"] == "INT8"
+    assert cfg["ssm_state_dtype"] == "float32"  # the tested accurate config; Ronen's 10-21 canary ran bf16 by accident
     assert cfg["direct_slot_policy"] == "direct_first"
     _, inline = builder.inline_files(nb)
     assert b"--nvarc-submission" in inline["scripts/direct_arm.py"]

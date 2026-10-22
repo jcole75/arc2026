@@ -112,6 +112,7 @@ def build(options, api):
         llm_streams=options.llm_streams, max_context=options.max_context, batched_tokens=options.sglang_batched_tokens,
         indexer_kv_dtype=options.kv_dtype, gpu_memory_utilization=0.96,
         kv_cache_dtype=options.fnx_kv_cache, moe_backend=options.fnx_moe_backend, dense_bits=options.fnx_dense_bits,
+        ssm_state_dtype=options.fnx_ssm_state,
         overlay_dataset_name=options.fnx_overlay_dataset or OVERLAY,
         server_startup_seconds=3000, token_stall_minutes=10, gpu_release_timeout_seconds=60,
         gpu_max_used_mib_before_launch=512, poll_seconds=5,
