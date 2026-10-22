@@ -1270,3 +1270,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   configurations (1.2–2.5M) and 8/23 for direct Flash-Next prune25. Closed for the competition; the only carry-over is
   the hidden-pair program gate already in the harness plan. Write-up: docs/experiments/arc2_stateful_system_evaluation_20261021.md.
   Host is memory-starved tonight (2.5 GiB free, swap full, load 19–41), so no local 3090 runs regardless.
+- 21:25 CT — **fnxacc-023 (humming, 2048 batched, L4 TP4+EP4, 12 lanes): 13 reached, 10 answered, 5 solved, 115 tok/s,
+  33 KV preemptions — lane-starved** (2–3 resident sequences all window). Humming fits at 2048 but its workspace
+  leaves too little KV for concurrency; with bf16 KV on 24 GB L4s humming is not a Kaggle option unless 1024 batched
+  tokens at 10 lanes (fnxacc-027, queued) changes that. Marlin at 267–287 tok/s stays the Kaggle serving path for the
+  eight-bit Flash-Next entry; fnxacc-026 (10 lanes) checks whether removing the KV thrash buys the missing ~13%.
