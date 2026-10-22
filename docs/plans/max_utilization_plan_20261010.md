@@ -1495,3 +1495,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Memory note added (thinkingcap-closed).
 - 10-22 17:09 CT — Eval-set timed run (`arc2026-fnx-fp8kv-evaltimed4h-20261022`) **started on the Boss's account ~17:08 CT**
   (Bubba; ~23 free quota-h); finishes on its own ~21:40 CT; Bubba scores against the public eval solutions and posts.
+- 10-22 17:26 CT — Sent ARC-3 (at Jack's direction, per Arcturus) the ARC-2 → ARC-3 transfer list with likelihoods: lane
+  residency rule, FP8 KV clean / INT4 KV −6, MTP note (bf16 draft experts vs global kernel flag), compile-cache boot
+  pack, GCS cache; INT8 dense + fp32 state recipe, INT4 dense broken, prune25/37.5 costs, panel noise ±5; early-commit
+  nudges lose, self-check 0 conversions, hidden-pair program precision 82 %, efficient prompt non-transfer; moeprune
+  REAP + router KD (+fp32 masters), memory-hole RL also helps full attention (40.4 vs 38.5, fewer cap-outs); negatives
+  (Dory 0/40, LoRA −25 % speed, ThinkingCap-27B 5/50). MTP and ThinkingCap-Flash-Next numbers to follow.
