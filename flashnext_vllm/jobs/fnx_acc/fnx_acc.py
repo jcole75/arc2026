@@ -44,6 +44,9 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         # ~870k KV tokens on L4 TP4 vs 462k with bf16 -> ~20 resident lanes (research note 10-21 22:51). Untested for
         # accuracy before 10-22; INT4 KV cost 6 solves, bf16 is the reference.
         "int8dense_fp8kv": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32"], "QUANT8"),
+        # FULL: serve the downloaded checkpoint as is (no prune, no requant): bf16 full models such as
+        # bottlecapai/ThinkingCap-Qwen3.8-Flash-Next on a 4x RTX PRO 6000 box (set FNX_ACC_REPO / FNX_ACC_REV).
+        "full_bf16_fp8kv": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32"], "FULL"),
         # MTP speculative decoding (vLLM 0.30 has qwen4_exp_mtp; the pruned dir keeps the mtp.* tensors untouched, all 512
         # MTP experts). SGLang MTP-3 doubled per-lane speed on 10-17 but the box was lane-starved then; with FP8 KV
         # (20 lanes) the two may stack. Set FNX_ACC_SPEC_MULT=3 so CUDA-graph sizes cover lanes x (1 + 2 draft tokens).
@@ -85,7 +88,8 @@ def score(direct: Path) -> dict:
 
 def run_arm(arm):
     kv, arm_extra, model_kind = ARMS[arm]
-    model_dir = fb.MODELS / (d.PRUNED if model_kind == "PRUNED" else d.QUANT + "8" if model_kind == "QUANT8" else d.QUANT)
+    model_dir = (fb.MODELS / "hybrid" if model_kind == "FULL" else
+                 fb.MODELS / (d.PRUNED if model_kind == "PRUNED" else d.QUANT + "8" if model_kind == "QUANT8" else d.QUANT))
     if model_kind == "QUANT8" and not (model_dir / "REQUANT_RECEIPT.json").exists():
         t = time.time()
         rc = fb.run([fb.PY, fb.JOB / "requant_dense.py", fb.MODELS / d.PRUNED, model_dir, "--bits", 8,
@@ -125,6 +129,11 @@ def run_arm(arm):
     if "--moe-backend" in arm_extra:  # the arm's backend replaces fnx_server_argv's hardcoded marlin
         i = argv.index("--moe-backend")
         del argv[i:i + 2]
+    if model_kind == "FULL":  # unquantized experts: no Marlin (vLLM picks its bf16 MoE kernel), no quantized-HC plugin
+        if "--moe-backend" in argv:
+            i = argv.index("--moe-backend")
+            del argv[i:i + 2]
+        env.pop("ARC2_FNX_QUANT_HC", None)
     if tp == 1:  # fnx_server_argv hardcodes TP4 for dp=1; one GPU serves the whole model (no expert parallelism)
         argv = [str(x) for x in argv]
         argv[argv.index("--tensor-parallel-size") + 1] = "1"
@@ -225,15 +234,21 @@ def main():
     d.set_keep(int(os.environ.get("FNX_ACC_KEEP", "384")), os.environ.get("FNX_ACC_MASK", "keep384_jack.json"), False)
     # GCS model cache (Jack's bucket, FNX_GCS_BUCKET): a US box fetches the finished INT8-dense model directory in a
     # few minutes instead of hybrid download (7-8 min) + prune + requant; a miss (or a European zone) falls back.
+    if os.environ.get("FNX_ACC_REPO"):  # a different checkpoint (e.g. a bf16 full fine-tune) in place of the hybrid
+        fb.HYBRID_REPO = os.environ["FNX_ACC_REPO"]
+        fb.HYBRID_REV = os.environ.get("FNX_ACC_REV") or None
+        fb.HYBRID_FILES = [f for f in fb.HYBRID_FILES if f not in ("hybrid_sources.json", "SHA256SUMS")]
+        fb.event("repo_override", repo=fb.HYBRID_REPO, rev=fb.HYBRID_REV)
+    full_only = all(a[2] == "FULL" for a in (ARMS[x] for x in ARM_ORDER))
     fb.event("gcs_probe", **gc.probe())
     q8 = fb.MODELS / (d.QUANT + "8")
-    cached = all(a[2] == "QUANT8" for a in (ARMS[x] for x in ARM_ORDER)) and gc.fetch(d.QUANT + "8", q8, event=fb.event)
+    cached = (not full_only) and all(a[2] == "QUANT8" for a in (ARMS[x] for x in ARM_ORDER)) and gc.fetch(d.QUANT + "8", q8, event=fb.event)
     if not cached:
         if not fb.done("dl"):
             fb.event("phase_start", phase="dl")
             fb.phase_dl()
             fb.event("phase_end", phase="dl")
-        if not (fb.done(d.prep_marker()) and (fb.MODELS / d.QUANT / "REQUANT_RECEIPT.json").exists()):
+        if not full_only and not (fb.done(d.prep_marker()) and (fb.MODELS / d.QUANT / "REQUANT_RECEIPT.json").exists()):
             fb.event("phase_start", phase="prep")
             d.phase_prep()
             fb.event("phase_end", phase="prep")
