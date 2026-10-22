@@ -68,6 +68,7 @@ C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv 
 |---|---|---|---|---|---|---|
 | fnxacc-021 Marlin, INT8 dense, bf16 KV, fp32 state | 4096 | 24 (21 stop / 3 length) | 21 | **16** | **267** | 14 vLLM KV preemptions (recomputes) at 12 lanes with 5.77 GiB KV/rank; two Spot preemptions before this attempt |
 | fnxacc-023 Humming, same | 2048 | 13 (10 stop / 3 length; resumed once) | 10 | 5 | **115** | fits, but only 2–3 sequences resident at a time (33 KV preemptions): the workspace that fits at 2048 still eats the KV budget. Not viable on L4 TP4 with bf16 KV. Server log: weights 13.68 GiB/rank, **KV 1.61 GiB (125k tokens, 1.27× concurrency at 98k)** vs Marlin's 5.77 GiB (462k, 4.7×) at 4096 batched: humming's workspace at 2048 still costs ~4.2 GB/rank |
+| fnxacc-025 Marlin, same (third replicate, Belgium box) | 4096 | 23 (17 stop / 6 length) | 17 | **11** | **281** | 21 KV preemptions. Three Marlin replicates: 16/24, 9/20, 11/23 → 36 of 67 reached (54%), 267–287 tok/s |
 | fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | 20 (16 stop / 4 length) | 16 | **9** | **287** | 15 KV preemptions; on the 20 outputs both runs reached: control 14 vs replicate 9, 7 disagreements (6 one way, 1 the other), similar token counts (median 42k vs 46k) |
 
 Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
@@ -79,6 +80,6 @@ on the same machines; with Flash-Next's ~1.2× solves per token the break-even i
 9/20; on the 20 shared outputs 14 vs 9 with disagreements in both directions and no token or finish-reason pattern.
 The 30-output panel therefore resolves only differences of about five solves or more. Findings that survive: INT4
 dense is broken (0/30), INT4 KV costs solves (11 vs 17–18), the INT8 + bf16 KV + fp32 state config is at GH200 level
-(9–18 of reached, pooled 25/44 = 57% on the L4 runs vs 16–18/30 GH200). Findings that do not: Marlin vs Humming
+(9–18 of reached, pooled 36/67 = 54% on the three L4 runs vs 16–18/30 GH200). Findings that do not: Marlin vs Humming
 accuracy (17 vs 18 is a tie), and any single-run comparison of ±3 solves. Speed numbers are consistent across
 replicates (267 vs 287 tok/s).

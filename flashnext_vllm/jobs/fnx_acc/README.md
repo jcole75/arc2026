@@ -26,6 +26,7 @@ Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2
 | fnxacc-021 int8dense_bf16kv (4x L4, TP4+EP4, 4096 batched; 3rd attempt after 2 preemptions) | INT8 | bf16 | fp32 | 12 | 24 of 30 in the 75-min window (21/3) | 21 | **16** | **267 (L4)**; 14 KV preemptions |
 | fnxacc-024 int8dense_bf16kv (same config, replicate; GCS seed job) | INT8 | bf16 | fp32 | 12 | 20 of 30 in the window (16/4) | 16 | **9** | 287 (L4); 15 KV preemptions. On the 20 shared outputs: 14 vs 9, 7 disagreements in both directions → the 30-panel's replicate spread is ±4-5 solves |
 | fnxacc-023 int8dense_bf16kv_hum (4x L4, TP4+EP4, **2048 batched**; resumed once after a preemption) | INT8 | bf16 | fp32 | 12 offered, 2-3 resident | 13 of 30 in the window (10/3) | 10 | 5 | **115 (L4)**; 33 KV preemptions: humming's workspace leaves too little KV for the lanes |
+| fnxacc-025 int8dense_bf16kv (third Marlin replicate, europe-west1; HF path) | INT8 | bf16 | fp32 | 12 | 23 of 30 in the window (17/6) | 17 | **11** | 281 (L4); 21 KV preemptions. Three replicates: 16/24, 9/20, 11/23 = 36/67 (54%) at 267-287 tok/s |
 
 Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
 restores GH200-level solves. The remaining arms find the fastest precision that keeps it.

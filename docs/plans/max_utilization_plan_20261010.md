@@ -1283,3 +1283,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   + prune (97 s) + requant (31 s) + requant8 (33 s): ~5.5 min saved per attempt and no HF dependency. Geo gate
   verified both ways tonight (Seoul and Belgium boxes skipped; Iowa fetched). Faster fetch (more threads / larger
   chunks) can shave another 1–2 min later.
+- 22:26 CT — **fnxacc-025 (third Marlin 12-lane replicate, Belgium box, HF path): 23 reached, 17 answered, 11 solved,
+  281 tok/s, 21 KV preemptions.** Three replicates of the identical config: 16/24, 9/20, 11/23 = 36/67 reached (54%)
+  at 267/287/281 tok/s. Speed is settled (~280 tok/s = 0.76× the 27B); accuracy per reached output ~54–57%, in line
+  with the GH200 references given the panel noise. Running: fnxacc-026 Marlin 10 lanes (cache boot, DC box; ends
+  ~23:35 CT), fnxacc-027 humming 1024 batched / 10 lanes (cache boot, Iowa box; first lane-count read ~22:30 CT).
