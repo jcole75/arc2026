@@ -1457,3 +1457,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 14:16 CT — Son agreed to add a US-zone preference and an on-demand option to the box API ("Sounds good! I'll do
   it"). Until then: four of five box jobs waiting on Spot this afternoon; the RTX FP8 replicate (fnxacc-030) is on its
   5th attempt (cache boot in Utah, 5 min to serving), resuming its records.
+- 10-22 14:39 CT — **fnxacc-030 (FP8-KV accuracy replicate, RTX, seed 20261022): 30/30 reached, 23 answered, 16 solved,
+  607 tok/s.** Second FP8-KV reading = 16/30 (first 16/30 on the L4s) = the GH200 reference → FP8 main KV is
+  accuracy-clean beyond the panel's noise concern. The L4 replicate (029) still matters only for lane behaviour.
