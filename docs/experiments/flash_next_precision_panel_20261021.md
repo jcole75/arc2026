@@ -67,7 +67,7 @@ C26 v2: INT8 overlay + Humming/bf16-KV compile caches (box job fnxov-002), venv 
 | arm | batched tokens | reached in 75 min | answered | solved | gen tok/s (2nd half) | note |
 |---|---|---|---|---|---|---|
 | fnxacc-021 Marlin, INT8 dense, bf16 KV, fp32 state | 4096 | 24 (21 stop / 3 length) | 21 | **16** | **267** | 14 vLLM KV preemptions (recomputes) at 12 lanes with 5.77 GiB KV/rank; two Spot preemptions before this attempt |
-| fnxacc-023 Humming, same | 2048 | 13 (10 stop / 3 length; resumed once) | 10 | 5 | **115** | fits, but only 2–3 sequences resident at a time (33 KV preemptions): the workspace that fits at 2048 still eats the KV budget. Not viable on L4 TP4 with bf16 KV |
+| fnxacc-023 Humming, same | 2048 | 13 (10 stop / 3 length; resumed once) | 10 | 5 | **115** | fits, but only 2–3 sequences resident at a time (33 KV preemptions): the workspace that fits at 2048 still eats the KV budget. Not viable on L4 TP4 with bf16 KV. Server log: weights 13.68 GiB/rank, **KV 1.61 GiB (125k tokens, 1.27× concurrency at 98k)** vs Marlin's 5.77 GiB (462k, 4.7×) at 4096 batched: humming's workspace at 2048 still costs ~4.2 GB/rank |
 | fnxacc-024 Marlin, same (replicate; GCS seed job) | 4096 | 20 (16 stop / 4 length) | 16 | **9** | **287** | 15 KV preemptions; on the 20 outputs both runs reached: control 14 vs replicate 9, 7 disagreements (6 one way, 1 the other), similar token counts (median 42k vs 46k) |
 
 Reading so far: accuracy on the Kaggle machines matches the GH200/RTX references (16 solved of 24 reached; 17–18/30 at
