@@ -25,6 +25,7 @@ FILES = {
     "gcs_cache.py": ROOT / "arc2vllm/gcs_cache.py",
     "keep384_speedonly.json": ROOT / "masks/keep384_speedonly.json", "keep384_jack.json": ROOT / "masks/keep384_jack.json",
     "keep340_tau.json": ROOT / "masks/cap/keep340_tau.json",
+    "keep320_arc2.json": ROOT / "masks/keep320_arc2.json",
     "arc-agi-2_training_challenges.json": REPO / "data/arc-agi-2_training_challenges.json",
     "direct_arm.py": REPO / "scripts/direct_arm.py", "arcprize_system_prompt.txt": REPO / "scripts/arcprize_system_prompt.txt",
     "eval120_challenges.json": REPO / "data/arc-agi-2_evaluation_challenges.json",

@@ -208,7 +208,9 @@ def main():
         fb.phase_env()
         fb.event("phase_end", phase="env")
     d.phase_entry()
-    d.set_keep(384, "keep384_jack.json", False)
+    # FNX_ACC_KEEP / FNX_ACC_MASK: a harder prune (e.g. 320 + keep320_arc2.json; dev40 10-15: prune25 22/40, prune37.5
+    # 19/40) frees expert memory for KV → more resident lanes on L4; the GCS cache is keyed by the model dir name.
+    d.set_keep(int(os.environ.get("FNX_ACC_KEEP", "384")), os.environ.get("FNX_ACC_MASK", "keep384_jack.json"), False)
     # GCS model cache (Jack's bucket, FNX_GCS_BUCKET): a US box fetches the finished INT8-dense model directory in a
     # few minutes instead of hybrid download (7-8 min) + prune + requant; a miss (or a European zone) falls back.
     fb.event("gcs_probe", **gc.probe())
