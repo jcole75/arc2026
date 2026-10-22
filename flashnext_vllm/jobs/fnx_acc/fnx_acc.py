@@ -134,6 +134,12 @@ def run_arm(arm):
             i = argv.index("--moe-backend")
             del argv[i:i + 2]
         env.pop("ARC2_FNX_QUANT_HC", None)
+    if "mtp" in arm and "--moe-backend" in argv:
+        # fnxacc-032: the MTP draft layer's experts are the checkpoint's untouched bf16 tensors; a global
+        # --moe-backend marlin aborts with "not supported for unquantized MoE". Let vLLM choose per layer
+        # (Marlin for the INT4 main experts, its bf16 kernel for the draft).
+        i = argv.index("--moe-backend")
+        del argv[i:i + 2]
     if tp == 1:  # fnx_server_argv hardcodes TP4 for dp=1; one GPU serves the whole model (no expert parallelism)
         argv = [str(x) for x in argv]
         argv[argv.index("--tensor-parallel-size") + 1] = "1"
