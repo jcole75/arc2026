@@ -6,10 +6,18 @@ cap, 1 parsed, 0 solved, where the GH200 Flash-Next stacks solve 16-18 of the sa
 config FLASHNEXT-START-HERE publishes (keep-340 DP2; Jack's own fnx_acc job is keep-384 only), on Jack's panel, and
 keeps every trace so we can read where the reasoning goes wrong.
 
-Arms (FNX_ACC_ARMS, in order, default "int4"):
+Arms (FNX_ACC_ARMS, in order, default "int4"): the dense precision, then optional modifiers joined by "-":
   int4  keep-340 uneven (keep340_tau.json), INT4 dense/QSA/HC-up (requant_dense --bits 4 --clip), INT4 KV + BF16
         indexer, DP2 x TP2 + EP4 (dp_tp_moe dp), util 0.96, chunk 4096 per engine: the 536.2 tok/s / 34-lane config.
-  int8  the same with INT8 dense/QSA/HC-up (top-20 KL 0.0056 vs BF16 where INT4 dense is 0.126; TP4: -13.6% speed).
+        On Jack's panel: 0/30 (his keep-384 fnxacc-001).
+  int8  the same with INT8 dense/QSA/HC-up: 12/30 at 448 tok/s, 12 cap-outs (21-Oct).
+  -fp8kv   FP8 KV (fp8_e4m3) instead of INT4: about half INT4's pool, 16 lanes by default (FNX_ACC_LANES_FP8KV).
+  -bf16kv  bf16 KV (QSA plugin off): about a quarter of the pool, 10 lanes (FNX_ACC_LANES_BF16KV); at 16 lanes Jack's
+           keep-384 arm thrashed. His BF16-dense A/B: INT4 KV 6 cap-outs / 4 solved vs bf16 KV 3 / 8.
+  -ssm32   --mamba-ssm-cache-dtype float32 instead of bfloat16.
+  -hum     --moe-backend humming instead of marlin (vLLM 0.30 ships humming-kernels; the NVRTC builtins dir goes on
+           LD_LIBRARY_PATH as for the INT3 arm). On SGLang the same kernels ran 384 tok/s vs Marlin's 177 (Jack).
+  e.g. FNX_ACC_ARMS=int8-fp8kv-ssm32,int8-hum
 Client: Jack's scripts/direct_arm.py, unchanged, with the flags of his fnx_acc job (flashnext_vllm/jobs/fnx_acc,
 15d90aa0): xhigh, --max-tokens 65536, --attempts 1, --chain-tests, --context-tokens 81920, --seed-base 20261021,
 --save-traces, --resume.
@@ -38,6 +46,19 @@ LANES = int(os.environ.get("FNX_ACC_LANES", "34"))
 CONCURRENCY = int(os.environ.get("FNX_ACC_CONCURRENCY", "30"))
 PANEL = os.environ.get("FNX_ACC_PANEL", "targets30")
 MAX_LEN = 98304  # server; the client keeps Jack's 81920 context budget
+KV_DTYPE = {"int4kv": dp.KV, "fp8kv": "fp8_e4m3", "bf16kv": "auto"}
+KV_LANES = {"int4kv": LANES, "fp8kv": 16, "bf16kv": 10}   # box total; the pool shrinks ~2x (FP8) / ~4x (bf16)
+
+
+def arm_spec(name: str) -> dict:
+    """'int8-fp8kv-ssm32' -> dense bits, KV kind, lanes, float32 Mamba state?, humming MoE?"""
+    head, *mods = name.split("-")
+    bad = set(mods) - {"fp8kv", "bf16kv", "ssm32", "hum"}
+    if head not in ("int4", "int8") or bad or {"fp8kv", "bf16kv"} <= set(mods):
+        raise ValueError(f"arm {name!r}: int4|int8, then any of -fp8kv|-bf16kv, -ssm32, -hum")
+    kv = "bf16kv" if "bf16kv" in mods else "fp8kv" if "fp8kv" in mods else "int4kv"
+    lanes = int(os.environ.get(f"FNX_ACC_LANES_{kv.upper()}", KV_LANES[kv]))
+    return {"bits": int(head[3:]), "kv": kv, "lanes": lanes, "ssm32": "ssm32" in mods, "hum": "hum" in mods}
 
 
 def quant_dir(bits: int) -> str:
@@ -69,19 +90,31 @@ def targets() -> list:
 
 
 def arm(name: str) -> None:
-    bits = {"int4": 4, "int8": 8}[name]
+    spec = arm_spec(name)
+    bits, lanes = spec["bits"], spec["lanes"]
     d = fb.OUT / f"acc_{name}"
     d.mkdir(exist_ok=True)
     model = prep(bits)
     dp.EXTRA_ENV.update(VLLM_SPARSE_INDEXER_MAX_LOGITS_MB="128", ARC2_FNX_PER_LAYER_EXPERTS="1")
     _, env, extra = dp.cfg("dp2_dp")
-    per = -(-LANES // 2)
+    per = -(-lanes // 2)
     sizes = sorted({1, 2, 4, 8, 12, 16} & set(range(1, per + 1)) | {max(1, per - 1), per})
-    argv = fb.fnx_server_argv(fb.MODELS / model, dp.PORT, LANES, dp.batch_of("dp2_dp"), dp.LANES_UTIL, sizes, dp.KV,
-                              extra_args=extra, dp=2, max_len=MAX_LEN)
+    argv = fb.fnx_server_argv(fb.MODELS / model, dp.PORT, lanes, dp.batch_of("dp2_dp"), dp.LANES_UTIL, sizes,
+                              KV_DTYPE[spec["kv"]], extra_args=extra, dp=2, max_len=MAX_LEN)
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **dp.EXTRA_ENV}
+    if spec["kv"] == "bf16kv":
+        server_env.pop("ARC2_FNX_QSA_FP8KV", None)   # bf16 KV in the QSA layers too, as Jack's bf16kv arms
+    if spec["ssm32"]:
+        argv[argv.index("--mamba-ssm-cache-dtype") + 1] = "float32"
+    if spec["hum"]:
+        argv[argv.index("--moe-backend") + 1] = "humming"
+        nv = dp.nvrtc_env()
+        fb.event("nvrtc", arm=name, ok=nv.pop("_NVRTC_OK", None))
+        server_env.update(nv)
     ready = fb.start_server(argv, d / "server.log", env_extra=server_env, port=dp.PORT)
-    summary = {"arm": name, "panel": PANEL, "model": model, "dense_bits": bits, "lanes": LANES, "graph_sizes_per_engine": sizes,
+    summary = {"arm": name, "panel": PANEL, "model": model, "dense_bits": bits, "kv": KV_DTYPE[spec["kv"]],
+               "mamba_ssm": "float32" if spec["ssm32"] else "bfloat16", "moe": "humming" if spec["hum"] else "marlin",
+               "lanes": lanes, "graph_sizes_per_engine": sizes,
                "max_model_len": MAX_LEN, "indexer": "fp8" if dp.attn_args() else "bf16", "server_ready_seconds": ready,
                "argv": " ".join(map(str, argv[1:])),
                "extra_env": {k: v for k, v in server_env.items() if k.startswith(("VLLM_", "ARC2_"))}}
@@ -97,7 +130,7 @@ def arm(name: str) -> None:
     secs = int(min(MINUTES * 60, fb.left() - 900))
     cmd = [sys.executable, "-u", fb.JOB / "direct_arm.py", "--challenges", fb.JOB / "arc-agi-2_evaluation_challenges.json",
            "--out", d / "client", "--targets", tg, "--base-url", dp.BASE, "--model", "fnx", "--effort", "xhigh",
-           "--max-tokens", 65536, "--attempts", 1, "--concurrency", CONCURRENCY, "--seed-base", 20261021,
+           "--max-tokens", 65536, "--attempts", 1, "--concurrency", min(CONCURRENCY, lanes), "--seed-base", 20261021,
            "--template", fb.JOB / "arcprize_system_prompt.txt", "--deadline-seconds", secs,
            "--hard-deadline-seconds", secs + 900, "--stream-tokens-per-second", "0.0", "--min-useful-tokens", 49152,
            "--chain-tests", "--context-tokens", 81920, "--save-traces", "--resume"]

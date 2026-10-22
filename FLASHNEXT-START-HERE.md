@@ -1,4 +1,16 @@
-# Flash-Next on 4×L4: start here (fastest config, 21 Oct 2026)
+# Flash-Next on 4×L4: start here (fastest config, 21 Oct 2026; head-to-head 22 Oct)
+
+**Read first (22 Oct): on 4×L4, the 27B beats our Flash-Next stacks on the `fnx_acc` panel.**
+- **Head-to-head:** same client, flags and 30 outputs.
+  - 27B: **15/30** at 12.2 solves per M tokens.
+  - Flash-Next keep-340 INT8: 12/30 at 7.9.
+  - Flash-Next keep-340 INT8 + FP8 KV: 14/30 at 9.8.
+  - Decode speed is a tie: 515 vs 532 tok/s with 30 lanes running.
+- **Your bf16-KV Marlin replicates** (16/24, 9/20, 11/23 at 267-287 tok/s) and your "roughly even on solves/hour"
+  agree. The RTX PRO 6000 runs (17-18/30) show the accuracy is there once memory isn't the limit.
+- **The continue-capped pass helps both:** 27B 15 → 16, Flash-Next INT8 12 → 15. It resumes capped outputs from
+  their own reasoning, up to 100k tokens.
+- Details, the per-output table and the code: [l4_27b_vs_flashnext_continue_capped_20261022.md](docs/experiments/l4_27b_vs_flashnext_continue_capped_20261022.md).
 
 **Serve INT8 dense, not INT4 dense.** Requantizing the dense / QSA / HC-up layers to INT4 breaks ARC reasoning. On
 your `fnx_acc` panel the INT4 stack solved **0/30**, with 27 of 30 at the 65k cap.

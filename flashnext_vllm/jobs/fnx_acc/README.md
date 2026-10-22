@@ -38,8 +38,16 @@ the uneven keep-340 mask `masks/cap/keep340_tau.json`):
 | arm | dense | KV | Mamba state | lanes | finished (stop/length) | answered | solved | tok/s |
 |---|---|---|---|---|---|---|---|---|
 | fnx_acc_k340 int8 (keep-340, DP2) | INT8 (requant_dense --bits 8 --clip) | INT4 | bf16 | 30 | 30 (18/12) | 17 | **12** | 448 over the run, 532 while all 30 ran |
+| fnx_acc_k340 int8-fp8kv-ssm32 (keep-340, DP2, 22 Oct) | INT8 | FP8 (e4m3) | fp32 | 16 | 30 (21/9) | 21 | **14** | 306 over the run |
+| int8 + continue-capped pass (12 cap-outs resumed to 100k, 22 Oct) | INT8 | INT4 | bf16 | 16 | 12 resumed (8/4) | 8 | **+3 → 15** | 249,502 extra tokens |
 
-Per-output table and reading: [flash_next_int8_dense_k340_20261021.md](../../../docs/experiments/flash_next_int8_dense_k340_20261021.md).
+Per-output tables and reading: [flash_next_int8_dense_k340_20261021.md](../../../docs/experiments/flash_next_int8_dense_k340_20261021.md),
+[l4_27b_vs_flashnext_continue_capped_20261022.md](../../../docs/experiments/l4_27b_vs_flashnext_continue_capped_20261022.md).
+
+**The 27B on the same panel and client (4×L4, 22 Oct):** NVFP4, MTP-2, a 32-lane server with the host tier and
+retention 1600, 30 lanes. It solved **15/30** (24 stop / 6 length) at 515 tok/s with all 30 lanes running, about 12.2
+solves per M tokens vs 7.9 for keep-340 INT8. The continue-capped pass on its 6 cap-outs gave +1 (**16/30**) for 88,941
+extra tokens.
 
 ## Run it
 
