@@ -239,3 +239,15 @@ Levels, one run per arm (control pool 14–22, mean 18.9):
   main path, each router is fitted on its own detached input against the unpruned layer output). No gradient through the
   stack, so it is feasible on Flash-Next from captures of the pruned model; if it gets close to end-to-end KD here, it is
   the recovery method to hand to ARC-3.
+
+### Student-trajectory layer-local router fitting (q58g9, 10-21 18:51–20:03 CT; REAP uniform 50 %, same eval)
+| router repair | held-out KL | solved | vs base | discordant +/− | p |
+|---|---:|---:|---:|---:|---:|
+| none (mask only) | 0.0089 | 28.0 % | −2.1 | 42/52 | 0.35 |
+| layer-local, teacher inputs, lr 2e-5 / 1e-4 | 0.0079 / 0.0075 | 33.1 / 32.9 % | +3.0 / +2.8 | 63/49, 55/42 | 0.22 |
+| layer-local, **student inputs**, lr 2e-5 / 1e-4 | 0.0080 / 0.0077 | 31.0 / 32.7 % | +0.9 / +2.6 | 61/57, 57/45 | 0.78 / 0.28 |
+| end-to-end (logit KD + local, backprop) | **0.0059** | **36.8 %** | **+6.6** | 69/38 | 0.004 |
+Which trajectory feeds the layer-local fit does not matter; layer-local fitting tops out at about half the end-to-end
+gain (not significant vs base). The extra recovery comes from the end-to-end logit signal. For Flash-Next that means
+the open question is whether backprop through its stack can be made to work: here fla 0.5.2's Gated-DeltaNet backward
+(HF Qwen3.5-MoE path) was fine (sent to ARC-3). RL resumed 20:04 CT from step 4.
