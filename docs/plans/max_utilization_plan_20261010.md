@@ -1231,3 +1231,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   now live on the GH200 under ~/.kaggle and ~/.arc2jobs, mode 600). Use the GH200 for any future multi-GB Kaggle
   upload. The Marlin v2 notebook (`arc2026-nvarc38-fnx-k384-int8mar-v030-20261022`) references this dataset; still
   not pushed — waits on tonight's backend decision and a canary plan.
+- 19:54 CT — **GCS cache seeded**: fnxacc-024 pushed the INT8-dense model dir (`lanes_keep384_keep384_jack_q48`, 87 files,
+  106.2 GB — the on-disk dir includes the host-RAM PLE tables) to the bucket in 118 s (~0.9 GB/s). Two findings from
+  its probe: the arc2-jobs container cannot reach the GCE metadata server (no zone, no VM identity), so (a) the
+  zone gate had nothing to decide on and skipped the fetch, (b) the boxes have no GCP identity to grant — every fetch
+  needs a credential. Fixes in progress: IP-geolocation fallback for the zone gate (US/CA egress IP → fetch) and
+  week-long signed URLs shipped in the job bundle (`sign_manifest.py` → `gcs_signed_urls.json`) so no bucket token
+  travels with a job and restarted attempts hours later still hit the cache.
