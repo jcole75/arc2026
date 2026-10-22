@@ -331,3 +331,17 @@ References (FP8 serving, J5): unpruned base full 30.1 % / W2048 23.5 %; pre-RL m
   hurting accuracy (40.4 vs 38.5 %, different serving precision; the bf16 pre-RL full-attention arm is still to run).
 - Not yet run (cut by the claim, requeued): rl10_window, kd_full_check (bf16 pre-RL full attention).
 - fp32-master router KD (lr 5e-6) accuracy: 37.4 % vs 36.8 % bf16-stepped (same mask) — no difference, as the KL floor said.
+
+### ARC-3 Flash-Next router-KD pilot (10-22 08:00–15:40 CT, their GH200 block)
+- fla 0.5.2 failed their gradient gate: router-gradient cosine vs an exact segmented-torch reference worst global 0.82,
+  worst per-layer 0.31 (thresholds 0.99 / 0.95), so the pilot trained on the exact torch DeltaNet. Our training also
+  used fla (transformers 5.17 binds `torch_chunk_gated_delta_rule` to fla when importable) → own parity check
+  (`fla_parity.py`, q58h5) and torch-path router KD (q58g6, `ARC_GDN_TORCH=1`) queued 10-22 evening; the RL continuation
+  switches to the torch path if parity fails.
+- Pilot: Intel W4 experts, non-uniform gate-mass 37.5 % mask, fp32 router masters, lr 2e-5: held-out KL vs the
+  unpruned W4 teacher 0.0529 → 0.0511 (step 10) → 0.0502 (step 19), −5 %, still falling; only 19 steps (W4 expert path
+  40–56 grad tok/s, per-expert eager loop).
+- Their mask KL ladder: unpruned+int3 0.078; non-uniform gate-mass 37.5 % 0.052 (W4) / 0.094 (int3); uniform REAP
+  37.5 % 0.084 / 0.112; REAP 43.75 % 0.100 / 0.124; REAP 50 % 0.128. Non-uniform gate-mass beats uniform REAP at 37.5 %
+  — but that mixes criterion with allocation; the untested cell is REAP ranking with their per-layer counts (here REAP +
+  searched counts was the best one-shot mask).
