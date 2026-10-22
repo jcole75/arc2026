@@ -1468,3 +1468,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   untouched bf16 MTP experts and the global `--moe-backend marlin` aborts ("not supported for unquantized MoE";
   allowed: triton, batched_triton, flashinfer_trtllm, flashinfer_cutlass, aiter). Fix: MTP arms drop the global flag so
   vLLM picks Marlin for the INT4 main experts and its bf16 kernel for the draft. Resubmitted as **fnxacc-035**.
+- 10-22 16:36 CT — fnxacc-031 (keep-320 + FP8 KV, 28 lanes) cancelled after its 3rd Spot preemption (rule); it booted
+  fine at 28 lanes on the first attempt (fit confirmed) but never reached a score. Re-run once Son's US-zone /
+  on-demand option exists or Spot calms (resubmit = same client-key family, fresh key).
