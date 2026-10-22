@@ -37,6 +37,8 @@ ap.add_argument("--local-weight", type=float, default=1.0); ap.add_argument("--k
 ap.add_argument("--eval-every", type=int, default=100); ap.add_argument("--max-len", type=int, default=20000)
 ap.add_argument("--max-held", type=int, default=24)
 ap.add_argument("--local-mode", default="student", choices=["student", "teacher_inputs", "student_inputs"])
+ap.add_argument("--bf16-routers", action="store_true", help="step the router weights in bf16 (the pre-10-21 behaviour; "
+                "updates below half an ulp are lost)")
 ap.add_argument("--window", type=int, default=0, help="if > 0 and a trace is longer: run all but its last WINDOW tokens "
                 "with no grad (frozen cache) and train on the window only; activation memory then scales with WINDOW")
 a = ap.parse_args()
@@ -61,6 +63,11 @@ orig = {li: b.gate.weight.detach().clone() for li, b in blocks}
 params = []
 for li, b in blocks:
     if str(li) in mask["keep"]:
+        # fp32 master copy (cast to bf16 in the forward): router weights are ~0.01, so an lr 2e-5 AdamW step is below half
+        # a bf16 ulp and rounds away. Stepped in bf16, only entries with |w| < 0.004 ever changed (10-21 check: 33 % of
+        # kept-row entries changed, 0.0 % of those with |w| >= 0.008). Rounded to bf16 only when saved for vLLM.
+        if not a.bf16_routers:
+            b.gate.weight.data = b.gate.weight.data.float()
         b.gate.weight.requires_grad_(True); params.append(b.gate.weight)
 if a.kd_weight > 0:   # layer-local mode backprops inside each layer; nothing to checkpoint
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -106,6 +113,9 @@ from safetensors.torch import save_file
 
 def save_routers(path):
     save_file({str(li): b.gate.weight.detach().to(torch.bfloat16).cpu().contiguous() for li, b in blocks}, path)
+    if not a.bf16_routers:   # the fp32 masters too (for continued training / inspection)
+        save_file({str(li): b.gate.weight.detach().float().cpu().contiguous() for li, b in blocks},
+                  path.replace(".safetensors", "_fp32.safetensors"))
 
 
 k0 = held_kl(); log(f"held KL before training {k0:.4f}"); flog.write(json.dumps({"step": 0, "held_kl": k0}) + "\n"); flog.flush()
@@ -171,5 +181,7 @@ for step in range(1, a.steps + 1):
 
 save_routers(f"{a.out}/routers_last.safetensors")
 os.replace(f"{a.out}/routers_best.safetensors", f"{a.out}/routers.safetensors")   # routers.safetensors = best held-out KL
+if os.path.exists(f"{a.out}/routers_best_fp32.safetensors"):
+    os.replace(f"{a.out}/routers_best_fp32.safetensors", f"{a.out}/routers_fp32.safetensors")
 json.dump({"held_kl_before": k0, "best_held_kl": best_kl, "best_step": best_step}, open(f"{a.out}/best.json", "w"))
 log("DONE", f"best held KL {best_kl:.5f} at step {best_step} (before {k0:.5f})")

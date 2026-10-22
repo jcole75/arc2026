@@ -15,5 +15,6 @@ arm base || rc=$?
 [ $rc -eq 0 ] && { arm kd_uniform_reap_0.5 -e ARC_MOE_MASK=$K/uniform_reap_0.5/mask.json -e ARC_MOE_ROUTER=$K/uniform_reap_0.5/routers.safetensors || rc=$?; }
 [ $rc -eq 0 ] && { arm mask_uniform_reap_0.5 -e ARC_MOE_MASK=$C/masks/uniform_reap_0.5.json || rc=$?; }
 [ $rc -eq 0 ] && [ -s $K/search_reap_0.5/routers.safetensors ] && { arm kd_search_reap_0.5 -e ARC_MOE_MASK=$K/search_reap_0.5/mask.json -e ARC_MOE_ROUTER=$K/search_reap_0.5/routers.safetensors || rc=$?; }
+[ $rc -eq 0 ] && [ -s $K/uniform_reap_0.5_fp32/routers.safetensors ] && { arm kd_uniform_reap_0.5_fp32 -e ARC_MOE_MASK=$K/uniform_reap_0.5_fp32/mask.json -e ARC_MOE_ROUTER=$K/uniform_reap_0.5_fp32/routers.safetensors || rc=$?; }
 [ $rc -eq 0 ] && echo ok > $OUT/DONE
 sched "FINISH moeprune eval_seed4_20261021 rc=$rc"

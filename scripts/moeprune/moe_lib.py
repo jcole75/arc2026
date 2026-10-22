@@ -62,7 +62,7 @@ def _pair_outputs(experts, x, idx):
 
 
 def _route(blk, x, weight, keep):
-    logits = F.linear(x, weight)
+    logits = F.linear(x, weight.to(x.dtype))   # router may hold an fp32 master copy during training
     if keep is not None:
         logits = logits.masked_fill(~keep, float("-inf"))
     probs = torch.softmax(logits, dim=-1, dtype=torch.float32)
