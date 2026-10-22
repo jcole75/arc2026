@@ -251,3 +251,14 @@ Which trajectory feeds the layer-local fit does not matter; layer-local fitting 
 gain (not significant vs base). The extra recovery comes from the end-to-end logit signal. For Flash-Next that means
 the open question is whether backprop through its stack can be made to work: here fla 0.5.2's Gated-DeltaNet backward
 (HF Qwen3.5-MoE path) was fine (sent to ARC-3). RL resumed 20:04 CT from step 4.
+
+### For ARC-3's Flash-Next router KD (10-21 evening)
+- Jack approved router KD for ARC-3: desk check, then (if feasible before 11-02) a ~1M-token pilot in an ARC-3 GH200 block.
+  Sizing sent (data 5.4M tokens, teacher top-64 cache 1.5 GB, 22 min / 150 steps, ~78 GB peak on the 35B); Flash-Next:
+  hidden 2560, 48 layers, 512 experts top-10, ~38 GB of W4 experts after their 37.5 % prune, 62.9M router params.
+- `train_router.py --window N` (commit 753ed79f) for their 140k-token prompts: prefix with no grad into a frozen
+  hybrid cache (attention KV + DeltaNet conv/recurrent state), grad on the last N tokens only. On transformers 5.17 the
+  window hidden states equal the full forward to 5e-5 (fp32); a checkpointed backward through the frozen cache works
+  (`_can_checkpoint_with_cache` set, cache updates made non-mutating). Not yet run on the 35B.
+- Queued for them: logit-only KD (`q58k`, `--local-weight 0`) — tells whether the per-layer local term (needs all
+  experts resident) is needed.
