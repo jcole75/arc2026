@@ -1488,3 +1488,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   `arc2026-fnx-fp8kv-evaltimed4h-20261022` (16,200 s cap, NVARC 5,400 s); 108 builder tests pass; staged in the team
   repo (README §5; §4 superseded) and handed to Bubba for the Boss's hours. Jack: "just don't want them wasting tests on
   the super easy training items."
+- 10-22 17:08 CT — **Jack: ThinkingCap was tested before.** Correct: R53 (09-23) ThinkingCap-Qwen3.8-27B NVFP4 vs the base on
+  holdout30 under the OpenCode policy and a one-hour budget: **5/50 vs 10/50** (−21 % reasoning tokens per completed
+  request, +20 % completed requests, fewer solves); closed with the other 27B variants. Today's Flash-Next variant is a
+  different model; the 30-panel (fnxacc-034) stays as a cheap check, step 2 is dropped unless it clearly beats 16–18/30.
+  Memory note added (thinkingcap-closed).
