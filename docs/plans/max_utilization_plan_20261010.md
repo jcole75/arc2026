@@ -1238,3 +1238,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   needs a credential. Fixes in progress: IP-geolocation fallback for the zone gate (US/CA egress IP → fetch) and
   week-long signed URLs shipped in the job bundle (`sign_manifest.py` → `gcs_signed_urls.json`) so no bucket token
   travels with a job and restarted attempts hours later still hit the cache.
+- 20:02 CT — **User direction (Jack in #arc-2, ~20:05 CT) on the 34.03 result: no noise re-run of the 39.31 notebook.**
+  "We want to get a much higher score and we can't get there with the ensemble. We have tests running on a different
+  serving stack for the 27B. If that fails, we should focus exclusively on the flash next model." → the 10-22 slot is
+  the 27B on the new stack if that test passes, otherwise the eight-bit Flash-Next entry; my job tonight is to make the
+  Flash-Next entry canary-ready (serving choice from fnxacc-021/022/023/024, notebook v2, dataset shared for a canary on
+  the Boss's/Ronen's Kaggle hours tomorrow).
