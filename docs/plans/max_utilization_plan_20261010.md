@@ -1481,3 +1481,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   completion tokens (~340–375 tok/s) — BUT the visible session's test file is a training-set placeholder (112/112
   training tasks, median 6.7k tokens), so solves and tok/s are not comparable to eval difficulty; it is a stability
   result only.** Next timed build must point at the public evaluation challenges. Box spend today $22.65.
+- 10-22 17:07 CT — **Timed build v2 (eval set):** `--fnx-timed-visible-seconds` now stays in visible mode and inserts a cell
+  after the frozen acceptance cell that swaps the inline panel for all 120 public evaluation tasks, rewrites the clock
+  receipt and INLINE_VALIDATION_INFO (max_seconds = cap, primary_seconds = NVARC budget), sets the ARC_INLINE_* env for
+  all tasks, and the cfg lifts the visible direct caps to the hidden values (65k, xhigh). Built
+  `arc2026-fnx-fp8kv-evaltimed4h-20261022` (16,200 s cap, NVARC 5,400 s); 108 builder tests pass; staged in the team
+  repo (README §5; §4 superseded) and handed to Bubba for the Boss's hours. Jack: "just don't want them wasting tests on
+  the super easy training items."
