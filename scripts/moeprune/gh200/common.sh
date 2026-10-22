@@ -57,7 +57,7 @@ hfjob() {
   local N=$1 LOGF=$2; shift 2
   sudo -n docker rm -f memhole-moeprune-hf >/dev/null 2>&1
   sudo -n docker run -d --name memhole-moeprune-hf --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 \
-    -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True -v $SRC:/src -v /lambda/nfs/east-3:/lambda/nfs/east-3 \
+    -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True ${HFJOB_ENV:-} -v $SRC:/src -v /lambda/nfs/east-3:/lambda/nfs/east-3 \
     --entrypoint python3 arc/moeprune-train:v1 "$@" > /dev/null
   while sudo -n docker ps -q -f name=memhole-moeprune-hf | grep -q .; do
     if claimed; then sudo -n docker logs memhole-moeprune-hf > $LOGF 2>&1; sudo -n docker rm -f memhole-moeprune-hf >/dev/null; return 75; fi

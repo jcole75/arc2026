@@ -6,7 +6,8 @@
 source /home/ubuntu/arc2026-staged/moeprune/moeprune/gh200/common.sh
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 claimed && exit 75
-RL=$MP/runs/rl_memhole_20261020; [ -s $RL/merged_step40.safetensors ] || { echo "RL step 40 not done"; exit 1; }
+RL=$MP/runs/rl_memhole_20261020; LAST=$(ls $RL | sed -n 's/^merged_step\([0-9]*\).safetensors$/\1/p' | sort -n | tail -1)
+[ "${LAST:-0}" -gt 20 ] || { echo "no RL checkpoint past step 20"; exit 1; }
 source $RL/setup.sh
 NAME=rl_eval40_20261022; OUT=$MP/runs/$NAME; mkdir -p $OUT
 sched "START moeprune $NAME (evalcand accuracy of the 30/40-step RL model, window and full attention, ~1 h, preemptible)"
@@ -21,8 +22,8 @@ arm() {  # arm NAME MODEL_DIR MERGED_FILE
   gen $AO/evalcand.jsonl evalcand 1 16384 q36 --seed 3; local r=$?
   stop_server $AO; [ $r -eq 0 ] && echo ok > $AO/DONE; echo "$AN rc=$r" >> $OUT/arms.log; return $r
 }
-arm rl40_window $MP/models/q36-rswa$W $RL/merged_step40.safetensors
-arm rl40_full $BASE $RL/merged_step40.safetensors
-arm rl30_window $MP/models/q36-rswa$W $RL/merged_step30.safetensors
+arm rl${LAST}_window $MP/models/q36-rswa$W $RL/merged_step$LAST.safetensors
+arm rl${LAST}_full $BASE $RL/merged_step$LAST.safetensors
+[ -s $RL/merged_step30.safetensors ] && [ $LAST -ne 30 ] && arm rl30_window $MP/models/q36-rswa$W $RL/merged_step30.safetensors
 claimed && rc=75 || { echo ok > $OUT/DONE; rc=0; }
 sched "FINISH moeprune $NAME rc=$rc"

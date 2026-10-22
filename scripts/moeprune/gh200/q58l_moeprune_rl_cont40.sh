@@ -19,9 +19,15 @@ export VLLM_EXTRA="--attention-backend TRITON_ATTN --no-enable-prefix-caching --
 SEQS=256 GPU_UTIL=0.90 serve $MP/models/q36-rswa$W q36 $OUT -e ARC_RSWA_HEAD=0 -e VLLM_SERVER_DEV_MODE=1 -e PYTHONPATH=/src \
   -e ARC_MOE_MASK=$KDDIR/mask.json -e ARC_MOE_ROUTER=$KDDIR/routers.safetensors || { sched "FAIL moeprune $NAME (serve)"; exit 1; }
 curl -sf -X POST "http://127.0.0.1:$PORT/sleep?level=1" && echo slept
+# fla backward parity (q58g5): if fla's router gradients disagree with the torch reference (worst layer cos < 0.95), train
+# on the exact torch DeltaNet (slower: 12 more steps instead of 20)
+STEPS=40; PJ=$MP/runs/fla_parity_20261022/default.json
+if [ -s $PJ ] && python3 -c "import json,sys; sys.exit(0 if json.load(open('$PJ'))['worst_layer_cos'] < 0.95 else 1)"; then
+  export HFJOB_ENV="-e ARC_GDN_TORCH=1"; STEPS=32; echo "fla parity failed: torch DeltaNet, steps $STEPS" >> $OUT/cont40.log
+fi
 hfjob $NAME $OUT/rl_$(date +%H%M).log /src/moeprune/rl_memhole.py --model $BASE --mask $KDDIR/mask.json --routers $KDDIR/routers.safetensors \
   --server http://127.0.0.1:$PORT --challenges $PANELS/calib_challenges.json --solutions $PANELS/calib_solutions.json \
-  --tasks $OUT/rl_tasks.json --out $OUT --W $W --steps 40 --tasks-per-step 32 --n 8 --max-tokens 16384 --lr 1e-5; rc=$?
+  --tasks $OUT/rl_tasks.json --out $OUT --W $W --steps $STEPS --tasks-per-step 32 --n 8 --max-tokens 16384 --lr 1e-5; rc=$?
 stop_server $OUT
 [ $rc -eq 0 ] && echo ok > $OUT/DONE
 sched "FINISH moeprune $RUNTAG rc=$rc"

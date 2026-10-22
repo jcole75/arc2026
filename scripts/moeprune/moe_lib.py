@@ -174,6 +174,20 @@ def set_mask(blocks, keep_spec, E):
             b.arc_keep = m
 
 
+def use_torch_gdn():
+    """Route the HF Qwen3.5/3.6 Gated-DeltaNet through transformers' fp32 torch reference instead of the fla kernel it binds
+    when fla is installed (ARC-3 measured fla 0.5.2 router-gradient cosines down to 0.31 per layer on Flash-Next; see
+    fla_parity.py). Slower, exact. Enabled by ARC_DEVICE-independent env ARC_GDN_TORCH=1 in load_text_model."""
+    import inspect
+    import transformers.models.qwen3_5_moe.modeling_qwen3_5_moe as qm
+    for name in ("torch_chunk_gated_delta_rule", "torch_recurrent_gated_delta_rule"):
+        raw = inspect.unwrap(getattr(qm, name)); params = tuple(inspect.signature(raw).parameters)
+
+        def ref(*args, _raw=raw, _params=params, **kw):
+            return _raw(*args, **{k: v for k, v in kw.items() if k in _params})
+        setattr(qm, name, ref)
+
+
 def load_text_model(path, device=None, dtype=torch.bfloat16, experts_impl=None, attn_impl="sdpa"):
     """Text-only Qwen3.5/3.6 MoE causal LM from a (VLM) checkpoint: model.language_model.* -> model.*; vision + MTP dropped."""
     from transformers import AutoConfig
@@ -182,6 +196,8 @@ def load_text_model(path, device=None, dtype=torch.bfloat16, experts_impl=None, 
     experts_impl = experts_impl or os.environ.get("ARC_EXPERTS_IMPL") or (
         "grouped_mm" if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 9 else "eager")
     device = device or os.environ.get("ARC_DEVICE", "cuda")
+    if os.environ.get("ARC_GDN_TORCH") == "1":
+        use_torch_gdn(); print("ARC_GDN_TORCH=1: Gated-DeltaNet on the fp32 torch reference (not fla)", flush=True)
     cfg = AutoConfig.from_pretrained(path)
     tcfg = getattr(cfg, "text_config", cfg)
     tcfg._experts_implementation = experts_impl
