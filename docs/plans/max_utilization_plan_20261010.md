@@ -1454,3 +1454,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   pruning an NVFP4 checkpoint needs a layout adaptation. Either route (NVFP4 experts + INT8 dense overlay from the
   FP8 checkpoint, or FP8 → INT4 g128 requant of experts into our existing layout) is 1–2 days of tooling. Decision
   waits on the step-1 panel (fnxacc-034: FP8 checkpoint on 4× RTX).
+- 10-22 14:16 CT — Son agreed to add a US-zone preference and an on-demand option to the box API ("Sounds good! I'll do
+  it"). Until then: four of five box jobs waiting on Spot this afternoon; the RTX FP8 replicate (fnxacc-030) is on its
+  5th attempt (cache boot in Utah, 5 min to serving), resuming its records.
