@@ -1511,3 +1511,4 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   direct_tail_pass; builder `--tail-pass`. v3 FP8 entry + canary rebuilt with it (not pushed; needs one canary).
   Not changed: the 12-h safety margins (hidden cap 11 h 45, archive reserve 10 min) — the submission is written at
   the end, so a run killed at 12 h scores nothing; tighten only after a timed run shows the archive step's real duration.
+- 10-22 18:19 CT — **Son submitted the 10-22 entry (~18:17 CT)** on his Flash-Next stack (v5). Score expected ~10-23 morning.
