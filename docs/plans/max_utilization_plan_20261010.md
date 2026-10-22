@@ -1312,3 +1312,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   lane-bound by KV memory; **humming closed on the L4s** (OOM at 4096, starved at 2048, no gain at 1024). Kaggle
   serving path for the eight-bit Flash-Next entry = Marlin 12 lanes / 4096 (~280 tok/s). Last arm tonight: fnxacc-026
   Marlin 10 lanes (~00:15 CT) → whether fewer KV recomputes lift tok/s. Flash-Next vs 27B on solves/hour stays ~even.
+- 10-22 00:18 CT — **fnxacc-026 (Marlin, 10 lanes): 22 reached, 16 answered, 10 solved, 270 tok/s, 2 KV preemptions.** Same
+  throughput as 12 lanes (267/287/281) without the recomputes → lanes 10–12 are equivalent; **~280 tok/s is the Marlin
+  ceiling for INT8 dense + bf16 KV + fp32 state on L4 TP4**. Night's box program complete (fnxacc-021…027, 7 arms,
+  ~$30): accuracy at GH200 level (Marlin pooled 46/89 reached = 52%; humming 14/22), humming closed on L4, Flash-Next
+  ≈ 27B on solves/hour. Entry choice for 10-22 is Jack's (27B new stack vs eight-bit Flash-Next); Bubba's corrected
+  Kaggle rerun still pending.

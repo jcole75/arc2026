@@ -28,6 +28,7 @@ Results so far (keep-384, Jack's prune25 mask `masks/keep384_jack.json`, DP2xTP2
 | fnxacc-023 int8dense_bf16kv_hum (4x L4, TP4+EP4, **2048 batched**; resumed once after a preemption) | INT8 | bf16 | fp32 | 12 offered, 2-3 resident | 13 of 30 in the window (10/3) | 10 | 5 | **115 (L4)**; 33 KV preemptions: humming's workspace leaves too little KV for the lanes |
 | fnxacc-025 int8dense_bf16kv (third Marlin replicate, europe-west1; HF path) | INT8 | bf16 | fp32 | 12 | 23 of 30 in the window (17/6) | 17 | **11** | 281 (L4); 21 KV preemptions. Three replicates: 16/24, 9/20, 11/23 = 36/67 (54%) at 267-287 tok/s |
 | fnxacc-027 int8dense_bf16kv_hum (4x L4, TP4+EP4, **1024 batched**, GCS cache boot) | INT8 | bf16 | fp32 | 10 | 19 of 30 in the window (12/7) | 12 | **9** | **240 (L4)**; 17 KV preemptions; all 10 lanes resident. Per lane = Marlin (24 vs ~23 tok/s/lane): the L4 is lane-bound, humming buys nothing |
+| fnxacc-026 int8dense_bf16kv (Marlin, **10 lanes**, 4096 batched; 3rd attempt, europe-west4) | INT8 | bf16 | fp32 | 10 | 22 of 30 in the window (16/6) | 16 | **10** | **270 (L4)**; only 2 KV preemptions. Same throughput as 12 lanes (267-287) with no thrash: lanes 10-12 are equivalent; ~280 tok/s is the Marlin ceiling here |
 
 Reading: the INT4 dense requant breaks ARC reasoning (coherent traces that never converge: ~90% cap-outs); BF16 dense
 restores GH200-level solves. The remaining arms find the fastest precision that keeps it.
