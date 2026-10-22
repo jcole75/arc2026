@@ -1224,3 +1224,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   retrievable, so a single run cannot separate a gate defect from Kaggle run-to-run variance (machine speed →
   27B coverage). Recommendation for the 10-22 slot: **re-run the exact 39.31 notebook version unchanged** to measure
   the noise floor before any further single-run comparisons; Jack/Son decide.
+- 19:52 CT — **INT8 overlay dataset live: `jcole75/arc2fnx-k384jack-int8-overlay`** (fnxov-004 overlay 3.07 GB
+  safetensors + receipts + boot_cache_pack.tar 92.6 MB, which Kaggle untars to a directory — c26 handles both). The
+  local upload ran at 650 KB/s (home uplink) and was abandoned after 50 min; the dataset was re-staged and uploaded
+  from the GH200 in ~1 min (`~/kds`: venv with the kaggle CLI, boxjobs.py; jcole75's kaggle.json and the arc2-jobs key
+  now live on the GH200 under ~/.kaggle and ~/.arc2jobs, mode 600). Use the GH200 for any future multi-GB Kaggle
+  upload. The Marlin v2 notebook (`arc2026-nvarc38-fnx-k384-int8mar-v030-20261022`) references this dataset; still
+  not pushed — waits on tonight's backend decision and a canary plan.
