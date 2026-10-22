@@ -1400,3 +1400,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   + more-lanes approach ported to the 27B (KV-gated admission per the research note) and the preload/fast-load path;
   (5) prompt/chat template + reasoning parser checks; (6) one canary on a teammate's Kaggle hours. Each step has an
   existing script path from the Qwen3.8 work; the long pole is quantization + upload (~half a day on the GH200).
+- 10-22 12:13 CT — fnxacc-029 (L4 FP8-KV replicate) has waited 2 h for a Spot L4x4; submitted fnxacc-030 = the same
+  accuracy replicate on 1× RTX PRO 6000 (TP1, 16 lanes, seed 20261022, $1.20/h) so the FP8-KV accuracy question gets a
+  second reading today regardless; 029 stays queued for the L4 lane behaviour.
