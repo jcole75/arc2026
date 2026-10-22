@@ -22,8 +22,35 @@ SLUG = "arc2026-nvarc38-flashnext-vllm-k384-v030-20261021"  # v1 (INT4 dense, Ma
 SLUG_V2 = "arc2026-nvarc38-fnx-k384-int8hum-v030-20261022"  # v2 (INT8 dense, bf16 KV, humming): <= 50 chars (Kaggle title cap)
 SLUG_V2_MARLIN = "arc2026-nvarc38-fnx-k384-int8mar-v030-20261022"  # v2 with Marlin experts (humming OOMs on L4 TP4 at 4096 batched tokens, fnxacc-020)
 SLUG_V3_FP8KV = "arc2026-nvarc38-fnx-int8mar-fp8kv-v030-20261022"  # v3: FP8 QSA main KV, 20 streams (fnxacc-028 10-22); 47 chars
-TIMED_CELL = ("import os\n"
-              "os.environ[\"KAGGLE_IS_COMPETITION_RERUN\"] = \"1\"  # TEST build: run the hidden-rerun pipeline in this visible session (builder --fnx-timed-visible-seconds)\n")
+TIMED_CELL = """# TEST build (builder --fnx-timed-visible-seconds): stay in Kaggle's visible mode but replace the four-task inline
+# panel with the FULL public evaluation set and lift the visible caps to the hidden-run values, so the whole pipeline
+# runs on evaluation-difficulty tasks for a timed window. Never submit this build.
+import json as _tj, os as _to, time as _tt
+from pathlib import Path as _TP
+_T_SECONDS, _T_PRIMARY = {seconds}, {primary}
+_src = _TP(INLINE_VALIDATION_INFO['source'])
+_tasks = _tj.loads(_src.read_text())
+_keys = sorted(_tasks)[:{limit}] if {limit} else sorted(_tasks)
+_panel = {{k: {{'train': _tasks[k]['train'], 'test': [{{'input': r['input']}} for r in _tasks[k]['test']]}} for k in _keys}}
+_TP(INLINE_VALIDATION_INFO['challenge_path']).write_text(_tj.dumps(_panel) + '\\n')
+_started = float(INLINE_VALIDATION_INFO['started_unix'])
+INLINE_VALIDATION_INFO.update(task_ids=_keys, primary_task_ids=_keys, deferred_task_ids=[], max_seconds=_T_SECONDS,
+                              primary_seconds=_T_PRIMARY,
+                              scope='TIMED TEST: full public evaluation set, reduced-augmentation NVARC, hidden-run direct caps')
+_to.environ['ARC_INLINE_PRIMARY_TASK_IDS'] = _tj.dumps(_keys)
+_to.environ['ARC_INLINE_PRIMARY_STOP'] = str(_started + _T_PRIMARY)
+_working = _TP('/kaggle/working')
+_clock = {{'format_version': 2, 'start': _started, 'hard_stop': _started + _T_SECONDS, 'total_seconds': _T_SECONDS,
+          'deadline_started_in_first_execution_cell': True, 'deadline_source': 'first-cell-public-evaluation-validation'}}
+(_working / 'nvarc_opencode_clock.json').write_text(_tj.dumps(_clock) + '\\n')
+(_working / 'inline_acceptance' / 'PLAN.json').write_text(_tj.dumps(INLINE_VALIDATION_INFO, indent=2) + '\\n')
+print('TIMED TEST PANEL:', len(_keys), 'tasks', sum(len(v['test']) for v in _panel.values()), 'outputs; cap', _T_SECONDS, 's; NVARC primary', _T_PRIMARY, 's', flush=True)
+"""
+
+
+def timed_cell(options):
+    return TIMED_CELL.format(seconds=int(options.fnx_timed_visible_seconds), primary=int(options.fnx_timed_nvarc_seconds),
+                             limit=int(options.fnx_timed_task_limit))
 BUNDLE = "jcole75/arc2fnx-load-bundle"
 OVERLAY = "jcole75/arc2fnx-k384jack-overlay"
 OVERLAY_DATASET = OVERLAY  # set per build (an INT8-dense overlay lives in its own dataset)
@@ -77,8 +104,8 @@ def check_contract(notebook, api):
     validate_settings(cfg)
     fallback_at = 2
     if cfg.get("timed_visible_seconds"):
-        if api.source(notebook["cells"][0]) != TIMED_CELL or notebook["cells"].count(c25b.code(TIMED_CELL)) != 1:
-            raise ValueError("C26 timed-visible TEST build must start with the rerun-env cell")
+        if not api.source(notebook["cells"][2]).startswith("# TEST build (builder --fnx-timed-visible-seconds)"):
+            raise ValueError("C26 timed-visible TEST build must place the panel-swap cell right after the frozen first cell")
         fallback_at = 3
     if cfg.get("visible_skip_cell"):
         if api.source(notebook["cells"][2]) != SKIP_CELL or notebook["cells"].count(c25b.code(SKIP_CELL)) != 1:
@@ -116,7 +143,7 @@ def build(options, api):
     if options.fnx_kv_cache == "fp8_e4m3":
         ACTIVE_SLUG = SLUG_V3_FP8KV
     if options.fnx_timed_visible_seconds:
-        ACTIVE_SLUG = f"arc2026-fnx-{'fp8kv' if options.fnx_kv_cache == 'fp8_e4m3' else 'bf16kv'}-timed{options.fnx_timed_visible_seconds // 3600}h-20261022"
+        ACTIVE_SLUG = f"arc2026-fnx-{'fp8kv' if options.fnx_kv_cache == 'fp8_e4m3' else 'bf16kv'}-evaltimed{options.fnx_timed_visible_seconds // 3600}h-20261022"
     cap = options.direct_max_tokens or 65536
     cfg.update(llm="flashnext-vllm", run_id=ACTIVE_SLUG, served_model_name="fnx", server_port=8043,
         bundle_dataset=BUNDLE, overlay_dataset=OVERLAY_DATASET, hybrid_dataset=HYBRID, venv_kernel=VENV_KERNEL,
@@ -131,9 +158,12 @@ def build(options, api):
         direct_chain_tests=True, direct_second_guess=True, direct_slot_policy="direct_first",
         direct_followup_gate=bool(options.followup_gate), direct_stream_tokens_per_second=0.0,
         visible_skip_cell=bool(options.visible_skip))
-    if options.fnx_timed_visible_seconds:  # TEST build: hidden-mode pipeline in a visible session, capped
-        cfg["hidden_max_seconds"] = float(options.fnx_timed_visible_seconds)
+    if options.fnx_timed_visible_seconds:  # TEST build: full public evaluation set in visible mode, hidden-run caps
+        cfg["visible_max_seconds"] = float(options.fnx_timed_visible_seconds)
+        cfg["direct_visible_max_tokens"] = cap
+        cfg["direct_visible_reasoning_effort"] = "xhigh"
         cfg["timed_visible_seconds"] = options.fnx_timed_visible_seconds
+        cfg["timed_nvarc_seconds"] = options.fnx_timed_nvarc_seconds
     validate_settings(cfg)
     api.set_source(nb["cells"][7], settings_source(cfg))
     api.set_source(nb["cells"][0], f"""# NVARC 38.61 settings + Flash-Next keep-384 / stock vLLM 0.30 (C26)
@@ -168,9 +198,6 @@ resume from an atomic checkpoint. Global clocks include all setup.
     original_cells = nb["cells"]
     nb["cells"] = []
     layout, added = {}, []
-    if options.fnx_timed_visible_seconds:
-        added.append(len(nb["cells"]))
-        nb["cells"].append(c25b.code(TIMED_CELL))
     for i, cell in enumerate(original_cells):
         if i == 35:
             for name in MODULES:
@@ -181,6 +208,9 @@ resume from an atomic checkpoint. Global clocks include all setup.
         if i == 1 and options.visible_skip:
             added.append(len(nb["cells"]))
             nb["cells"].append(c25b.code(SKIP_CELL))
+        if i == 1 and options.fnx_timed_visible_seconds:
+            added.append(len(nb["cells"]))
+            nb["cells"].append(c25b.code(timed_cell(options)))
         if i in (1, 17):
             added.append(len(nb["cells"]))
             nb["cells"].append(c25b.code(c25b.EARLY_FALLBACK if i == 1 else c25b.PRIMARY_BARRIER))

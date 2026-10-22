@@ -113,7 +113,9 @@ class Options:
     fnx_moe_backend: str = "humming"      # flashnext-vllm: --moe-backend (humming ~2x Marlin on W4A16 experts)
     fnx_dense_bits: str = "INT8"          # flashnext-vllm: dense requant of the overlay (label only; INT4 dense is accuracy-broken)
     fnx_ssm_state: str = "float32"        # flashnext-vllm: --mamba-ssm-cache-dtype (float32 in every accurate 10-21 panel arm)
-    fnx_timed_visible_seconds: int = 0    # flashnext-vllm: >0 builds a TEST notebook that runs the full hidden-mode pipeline in a visible session, capped at N s
+    fnx_timed_visible_seconds: int = 0    # flashnext-vllm: >0 builds a TEST notebook: full public evaluation set in visible mode, capped at N s
+    fnx_timed_nvarc_seconds: int = 5400   # flashnext-vllm timed TEST: NVARC primary-pass budget inside the window
+    fnx_timed_task_limit: int = 0         # flashnext-vllm timed TEST: 0 = all public evaluation tasks, else the first N (sorted ids)
     fnx_overlay_dataset: str | None = None  # flashnext-vllm: overlay dataset (default jcole75/arc2fnx-k384jack-overlay)
     thinking_budget: int | None = None    # 27B: vLLM thinking_token_budget per request (soft commit nudge at 80%, hard cut at 100%)
     no_follow_up: bool = False            # 27B: no second-guess/follow-up turn (one pass per output)
@@ -808,7 +810,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fnx-ssm-state", default="float32", choices=["float32", "bfloat16"],
                         help="flashnext-vllm: GDN/Mamba state cache dtype (float32 = the tested accurate config)")
     parser.add_argument("--fnx-timed-visible-seconds", type=int, default=0, metavar="N",
-                        help="flashnext-vllm TEST build: force the hidden-rerun code path in a visible Kaggle session and cap the run at N seconds (never submit this build)")
+                        help="flashnext-vllm TEST build: run the full public evaluation set in a visible Kaggle session with hidden-run caps, capped at N seconds (never submit this build)")
+    parser.add_argument("--fnx-timed-nvarc-seconds", type=int, default=5400, metavar="N", help="timed TEST: NVARC primary-pass seconds")
+    parser.add_argument("--fnx-timed-task-limit", type=int, default=0, metavar="N", help="timed TEST: first N evaluation tasks (0 = all)")
     parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--dry-run", action="store_true", help="check and diff only; do not write any files")
