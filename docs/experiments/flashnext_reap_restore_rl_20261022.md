@@ -175,3 +175,6 @@ Scope correction for our own result: we never panelled a mass-ranked keep-320 ma
 (+1.8 [−2.0, +5.7], different counts) does NOT show REAP-sum beats mass at equal counts. What the panels support: on
 ARC-2 eval, 320 REAP-sum experts per layer (uneven) are at least as accurate as v6's 340 mass experts, so 20 experts per
 layer (≈ 11.5 % KV pool on L4) come free; held-KL rankings between criteria did not predict eval in either project.
+ARC-3 follow-up: gate-mass + KD override (held KL −7.1 %) played 194 levels vs 209 / 191 without (levels per action
+0.99 / 1.06 of the controls) — neutral; ARC-3 parked router KD. Our keep-320 KD routers (−4 % held KL) stay unpanelled;
+router KD is not pursued further here either.
