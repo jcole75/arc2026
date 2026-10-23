@@ -8,6 +8,8 @@
 set -u
 J=/kaggle/input/job; W=/kaggle/working; M=/tmp/kd/model; V=/tmp/kd/venv
 mkdir -p $W/env $W/ladder /tmp/kd
+# every memory-mapped tensor holds a file descriptor (np.memmap dups it); Albucino has 222k tensors
+ulimit -n $(ulimit -Hn) 2>/dev/null; echo "nofile soft $(ulimit -n) hard $(ulimit -Hn)" > $W/env/ulimit.txt
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 echo "$(ct) start" >> $W/steps.txt
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | tee $W/env/gpu.txt
@@ -15,7 +17,7 @@ free -g | tee $W/env/free.txt; df -h /tmp | tee -a $W/env/free.txt
 if [ ! -x $V/bin/python ]; then
   python3 -m pip install -q uv 2>/dev/null || python3 -m pip install -q --break-system-packages uv
   python3 -m uv venv -q --seed --python /usr/bin/python3 $V || exit 11
-  python3 -m uv pip install -q --python $V/bin/python vllm==0.30.0 huggingface_hub hf_transfer > $W/env/pip.log 2>&1 || exit 12
+  python3 -m uv pip install -q --python $V/bin/python vllm==0.30.0 huggingface_hub hf_transfer wrapt > $W/env/pip.log 2>&1 || exit 12
   python3 -m uv pip install -q --python $V/bin/python --no-deps flash-linear-attention==0.5.2 fla-core==0.5.2 >> $W/env/pip.log 2>&1 || exit 12
   python3 -m uv pip install -q --python $V/bin/python transformers==5.18.0 jinja2 >> $W/env/pip.log 2>&1 || exit 12
 fi

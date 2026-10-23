@@ -22,6 +22,21 @@ _NP = {"BF16": np.int16, "F16": np.float16, "F32": np.float32, "I32": np.int32, 
        "BOOL": np.bool_, "F64": np.float64, "I16": np.int16, "U16": np.uint16, "F8_E4M3": np.uint8}
 
 
+def _raise_nofile() -> None:
+    """np.memmap keeps one file descriptor per mapped tensor; a full Albucino load maps ~222k tensors (ARC-2, 10-22)."""
+    try:
+        import resource  # noqa: PLC0415
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if soft < hard:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+    except (ImportError, ValueError, OSError):
+        pass
+
+
+_raise_nofile()
+
+
 class CheckpointError(ValueError):
     pass
 
@@ -58,8 +73,13 @@ class SafetensorsFile:
         count = int(np.prod(shape)) if shape else 1
         if end - start != count * np.dtype(_NP[dtype]).itemsize:
             raise CheckpointError(f"{self.path}:{name}: byte size does not match shape {shape} {dtype}")
+        itemsize = np.dtype(_NP[dtype]).itemsize
         if count == 0:
             arr = np.zeros(shape, _NP[dtype])
+        elif (self.base + start) % itemsize == 0:  # one shared mapping per file: no file descriptor per tensor
+            if getattr(self, "_mm", None) is None:
+                self._mm = np.memmap(self.path, dtype=np.uint8, mode="r")
+            arr = self._mm[self.base + start:self.base + end].view(_NP[dtype]).reshape(shape)
         else:
             arr = np.memmap(self.path, dtype=_NP[dtype], mode="r", offset=self.base + start, shape=shape)
         import warnings  # noqa: PLC0415
