@@ -1696,3 +1696,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Agreement signal: first answer right 88 % when another run agrees, 27 % when it disagrees. Cheapest slot-2 sources
   stay NVARC top (free) and the ≤16k follow-up. (The 037/038 panel reruns flipped 0 wrong of ~8 — small sample; pooled
   rate ~30 % for answered-wrong.) Caveat: NVFP4 checkpoints; pairs mixing prune12/prune25/unpruned inflate diversity.
+- 10-23 08:00 CT — Son runs the 64-lane eval120 load test himself (his runner) and reports in #arc-2; he works until
+  12 pm, then the ARC event; ~60 % chance he makes today's submission and will say if not. If not, today's slot needs a
+  fallback decision from Jack (candidates: the 39.31 27B notebook again, or a v6 variant if Son leaves one built).
+  Our side: fnxacc-039 crash-checks `--tail-priority short --tail-resume` on a real server; REAP-256 panels
+  (fnxreapacc-008/009) running.
