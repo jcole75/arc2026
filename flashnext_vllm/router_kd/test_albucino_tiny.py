@@ -111,7 +111,7 @@ def main() -> int:
     rc = train.main(["--config", str(cfg_dir), "--dense", str(lay["albucino"]), "--experts", "dense", "--device", "cpu", "--no-vision",
                      "--kernels", "torch", "--examples", str(ex), "--teacher", str(tmp / "teacher"), "--mask", masks[1].split("=", 1)[1],
                      "--out", str(tmp / "kd"), "--lr", "1e-3", "--targets-per-step", "64", "--max-window", "64", "--margin", "8",
-                     "--eval-every", "2", "--chunk", "32"])
+                     "--eval-every", "2", "--save-every", "1", "--chunk", "32"])
     exp = ck.SafetensorsFile(tmp / "kd" / "router-override" / train.ARC2_ROUTERS)
     kept = rm.kept_from_mask(masks[1].split("=", 1)[1])[0]
     shapes = {n: tuple(exp.meta(n)["shape"]) for n in exp.names()}

@@ -138,7 +138,8 @@ def export_arc2_routers(rows: dict[int, torch.Tensor], plan: dict[str, Any], out
     (out_dir / "routers.json").write_text(json.dumps({"format": "arc2-routers-v1", "mask_sha256": plan["sha256"], "file": ARC2_ROUTERS,
                                                       "sha256": sha, "kept_counts": {str(li): int(rows[li].shape[0]) for li in sorted(rows)},
                                                       "source": source}, indent=1) + "\n")
-    return {"dir": str(out_dir), "routers_sha256": sha, "layers": len(rows)}
+    manifest_sha = hashlib.sha256((out_dir / "routers.json").read_bytes()).hexdigest()
+    return {"dir": str(out_dir), "manifest_sha256": manifest_sha, "routers_sha256": sha, "layers": len(rows)}
 
 
 # --------------------------------------------------------------------------------------------------------------------------- loop
