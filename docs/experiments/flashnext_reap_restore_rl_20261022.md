@@ -113,3 +113,25 @@ runs) and caps out more; keep320_reapsum_tau solves 13 of those 14 plus two outp
 78332cb0). The −22 % held KL of keep384_reapsum_tau was measured on short (≈2k-token) replies to easy training tasks; it
 did not predict long eval reasoning. keep384_reapsum_tau is not adopted; keep320_reapsum_tau awaits its replicate
 (fnxreapacc-004, seed 21). fnxkd-001 died at its first --save-every (export key; fixed); fnxkd-002 queued 01:20.
+
+## 10-23 04:45 CT — panels complete; keep320_reapsum_tau ≥ keep340_tau with an 11.5 % larger KV pool
+30-output panel, fnxacc-030 config (rtx6000x1 TP1, 16 lanes, INT8 dense, FP8 KV, 64k cap), ~$1 each:
+
+| mask | readings (seed 22 / 21 / 23) | median | mean | cap-outs |
+|---|---|---|---|---|
+| keep384_jack (fnxacc-028/029/030; 028/029 on L4) | 16 / 18 / 16 | 16 | 16.7 | 7–8 |
+| keep320_reapsum_tau (fnxreapacc-003/004/005) | 17 / 14 / 15 | **15** | 15.3 | 8–9 |
+| keep340_tau, v6's mask (fnxreapacc-006/007) | 13 / 14 / — | 13.5 | 13.5 | 8–9 |
+| keep384_reapsum_tau (fnxreapacc-001/002) | 12 / 13 / — | 12.5 | 12.5 | 10–12 |
+
+Per-output expected-solved difference (output bootstrap): keep320_reapsum_tau − keep340_tau = +1.8 [−2.0, +5.7];
+keep320_reapsum_tau − keep384_jack = −1.3 [−3.7, +1.3]. So on accuracy keep-320 REAP×freq is at least as good as v6's
+keep-340 mass mask and close to jack-384, at 60 fewer experts per layer than 384.
+L4x4 v6-shape servers (fnx_acc_k340 int8 arm, DP2×TP2+EP4, INT4 KV, max-num-seqs 24/engine, 98k): KV pool per engine
+1,240,755 tokens (keep320_reapsum_tau) vs 1,113,226 (keep340_tau): **+11.5 %**; weights 13.85 vs 14.4 GiB per GPU.
+fnxspeed320-001: 504 gen tok/s over the run, ~265 tok/s per engine at 15 running (the holdout30 panel has 30 tasks and
+the client chains tests, so only 30 lanes ran — not 48). fnxspeed340-001 crashed 100 s into the client (CUDA illegal
+memory access → NCCL error, all 50 requests failed); rerun fnxspeed340-002 submitted 04:40.
+Router KD on keep320_reapsum_tau (fnxkd-002, 93 steps / 2 epochs of 904k targets, $1.76): held KL 0.004545 → 0.004363
+(−4 %, all 48 layers changed); routers in /media/jcole75/8T/arc2026-runs/fnxkd-002 (to download). Not panelled: the
+keep-384 lesson says held KL on training replies does not predict eval accuracy, and −4 % is well inside panel noise.
