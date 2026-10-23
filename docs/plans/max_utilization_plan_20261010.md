@@ -1544,3 +1544,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-22 20:45 CT — GH200 was idle since 20:44 (the runner never started q59). ARC-3 asked to start its block now; agreed:
   q59 parked (gh200_queue/parked/), ARC-2 queue empty, GH200 is ARC-3's from tonight through 22:00 CT 10-23 (router-KD
   run with checkpoints every 5 steps; released earlier on request).
+- 10-22 20:48 CT — Jack: the PoC stop means "do things on the real models now". Actions: (1) REAP + searched-counts mask
+  for the real Flash-Next handed to the moeprune session (routing-capture plugin + mask tools + fnx_acc panel; boxes
+  until the GH200 frees); (2) **fnxacc-036**: tail-pass measurement on an on-demand US L4 box (FP8 KV, 20 lanes, entry
+  client = second guess + tail pass, 2-h window so the queue drains and the tail runs); (3) next: port the tail pass +
+  FP8 settings onto Son's v6 stack for tomorrow's entry. boxjobs client gained --prefer-us / --on-demand.
