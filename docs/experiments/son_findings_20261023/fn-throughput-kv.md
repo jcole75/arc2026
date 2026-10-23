@@ -16,12 +16,15 @@ minute 20, solved/h from outputs completed inside the window, against a same-day
 | run | lanes | levers | solved / completed | solved/h | steady tok/s | preempt | KV peak (of 200%) |
 |---|---|---|---|---|---|---|---|
 | stack48f (22-Oct) | 48 | - | 25 / 59 | 16.7 | 774.2 | 4 | 199% |
+| c48 (23-Oct, same-day control) | 48 | - | 24 / 59 | 16.0 | 776.3 | 6 | 191% |
 | w48m (23-Oct) | 48 | ltk + p2p + M1 + M2 | 28 / 64 | 18.7 | 864.3 | 0 | 167% |
 | w56m (23-Oct) | 56 | ltk + p2p + M1 + M2 | 28 / 69 | 18.7 | 920.2 | 4 | 199.5% |
 | w64m, cut at 53 min | 64 | ltk + p2p + M1 + M2 | 14 / 18 at the cut | - | 974.2 (min 20-53) | 11 | 200% from min 40 |
 
-- The same-day control (c48, stack48 without ltk/p2p) is still running, so the 16.7 -> 18.7 gap is not yet a same-day
-  comparison. w64m lost its window to a Spot preemption and is rerunning.
+- Same day at 48 lanes, w48m vs the c48 control: steady tok/s 864.3 vs 776.3 (+11.3%), 0 vs 6 preemptions, 64 vs 59
+  outputs completed, 18.7 vs 16.0 solved/h. The control matches 22-Oct's stack48f (774.2), so the baseline is stable.
+  The speed gain is clean; the solve gain is within noise: 17 solves shared, 7 only in c48, 11 only in w48m, and on
+  the 56 outputs both completed 22 vs 24. w64m lost its window to a Spot preemption and is rerunning.
 - Solve counts are noisy. w48m and w56m solved 21 of the same outputs and 7 different ones each way; on the 62
   outputs both completed, 27 vs 25. Steady tok/s is the clean signal: 864 -> 920 (+6.5%) from 48 to 56 lanes.
 - Why more tok/s has not yet meant more solves: in both runs most of the first wave ends at minutes 50-60 (unsolved
@@ -30,8 +33,9 @@ minute 20, solved/h from outputs completed inside the window, against a same-day
   minute 40 and gen tok/s falls 1,020 -> 775 by minute 50 (stack64 without M1/M2 was full at minute 30).
 - Solved outputs' completion tokens over all FN eval120 runs (n=223): p25 17k, median 33k, p75 44k, p90 56k.
 
-Per-output CSVs: [fn-perout-e120-w48m.csv](fn-perout-e120-w48m.csv), [fn-perout-e120-w56m.csv](fn-perout-e120-w56m.csv)
-(task, test_index, finish, completion_tokens, parsed, correct, cells_wrong).
+Per-output CSVs: [fn-perout-e120-c48.csv](fn-perout-e120-c48.csv), [fn-perout-e120-w48m.csv](fn-perout-e120-w48m.csv),
+[fn-perout-e120-w56m.csv](fn-perout-e120-w56m.csv) (task, test_index, finish, completion_tokens, parsed, correct,
+cells_wrong).
 
 ## Levers in these runs
 | lever | what | exact? | measured |
@@ -80,4 +84,5 @@ M1 + M2 alone, and fit with the packing fix + M4 (~+14% by estimate). 56-64 lane
 - Lossy, waiting on Son: FP8 indexer keys (~+10%; an earlier INT4-KV + FP8-indexer combination corrupted mixed-length
   prefills and would need that bug fixed), 8-bit GDN state (~+5% at 55k).
 
-Downloads on Son's PC: D:\codex-work\arc2-vllm-fnx\out\e120-w48m-final, e120-w56m-final, e120-w64m-cut1, phaseb-final.
+Downloads on Son's PC: D:\codex-work\arc2-vllm-fnx\out\e120-c48-final, e120-w48m-final, e120-w56m-final,
+e120-w64m-cut1, phaseb-final.
