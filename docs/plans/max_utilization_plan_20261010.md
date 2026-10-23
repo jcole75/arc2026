@@ -1712,3 +1712,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   5 waiting on KV at the end), so the first pass never drained. The tail machinery itself ran clean on real servers in
   037/038 (~70 tail requests); `short` only changes the pick order (mock-tested). Fixed a cosmetic off-by-one in
   `tail_try` (first tail try was logged as 2; this is why 037/038 tries looked offset); tail seeds shift accordingly.
+- 10-23 12:55 CT — **Son will submit today** (#arc-2). His screenshot (12:50 CT loop check): a Kaggle rehearsal ~32 min in;
+  his s56fix load test on 56 lanes (eval60 half): 33 first answers, no errors, 15 cut at 65,536 while fresh puzzles
+  waited and queued to resume in a second pass (continue-capped design), one answer already "thinking in place";
+  55 running / 1 waiting, 16 preemptions. No fallback from our side needed today.
