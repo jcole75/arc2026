@@ -1563,3 +1563,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   not feasible in 4–5 days (≈15 h per step at a 64k cap; near-zero reward at 16k; vLLM+trainer time-sharing untested);
   fallback rejection-sampling fine-tuning ≈2 GH200 days. Confirmed to moeprune: calibration = C23b training traces (+
   fresh training-task traces from boxes), served experts = Albucino rev c6af9fee; go on step 1 tonight. RL cut put to Jack.
+- 10-22 20:52 CT — **Jack on RL data:** not ARC-2 training tasks; in-distribution mid-range tasks incl. ARC-2 eval items, holding
+  out the first 15 of holdout30. Built `data/rl/arc2_rl_midrange_20261022.json`: 93 outputs / 74 eval tasks (rare 41,
+  sometimes 52, from the 10-19 unsolved-puzzles report), holdout30[:15] excluded (21 outputs). RL stays in the plan;
+  moeprune asked to re-scope (rejection-sampling fine-tuning on these tasks first, true RL if time allows). Post-RL
+  evaluation = holdout30[:15] only; the fnx_acc 30-panel overlaps the RL set. The eval-set leaderboard implication:
+  training on public eval tasks is fine for Kaggle (hidden set), but every public-eval number after RL is contaminated.
