@@ -1730,3 +1730,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   **5.9 solves/M** (vs 8.4/M for 88→100k, 9.5/M for 64→80k, ~7.3/M first-pass average). Full curve per run, eval120:
   64k → 63, 80k → ~70–77, 100k → ~76–83, 131k → +0.5–2 more. Running to completion still pays at the margin but
   flattens past ~100k; most late answers are wrong (38 of 43). Supports Son's run-long plan with a soft stop ~120–130k.
+- 10-23 18:10 CT — **Mark's 80k-cap eval-set timed run (v3 FP8-KV, 20 lanes, 4.5 h, thinking on):** Flash-Next reached
+  66 of 172 outputs (53 tasks), **solved 38** (first answers; 14 capped; 3.14M tokens); only **4 of the 38 used more
+  than 64k tokens** (4c3d4a41, dd6b8c4b, 135a2760, 247ef758). Final merged submission 56/172 any-slot (NVARC alone 23,
+  contaminated). Baseline per Bubba (Boss's 64k run, 10-22): 77 reached, 27 solved. The cap explains at most +4; the
+  other ~+7 on fewer outputs is run-to-run variance (or a counting difference — the Boss's records are not local).
+  Ronen's same-notebook 64k replicate (started 16:00) decides it. Tail never fired (coverage-limited).
