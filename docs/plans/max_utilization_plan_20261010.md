@@ -1659,3 +1659,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   253 tok/s mean at 14.6 running, KV peak 80–84 % of 1.24M). Both masks EP4-aligned; cause not isolated. Job is
   fnx_acc_k340 (24 seqs/engine, BF16 indexer, INT4 KV), maybe not byte-identical to v6. keep340_tau 2/2 crashes vs
   keep320_reapsum_tau 0/1 at this shape — flagged to Son. REAP line on hold pending Son; line spend ≈ $17.
+- 10-23 06:30 CT — **Son's 10-22 submission scored 35.97** (Flash-Next v6, 48 lanes): −3.3 vs best 39.31 (27B n16 + long
+  NVARC), +1.9 vs 34.03; inside the ~±3 spread between near-identical 27B entries, so Flash-Next on the hidden set is
+  roughly level with the 27B, not clearly ahead. v6 left ~2 h idle; levers for it: fill the idle time (multi-pass /
+  tail — but tail added 0 on the panel), keep320_reapsum_tau (+11 % KV), and longer cap now that coverage is complete.
