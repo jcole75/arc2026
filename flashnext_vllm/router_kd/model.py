@@ -42,7 +42,7 @@ class ShardedEmbedding(nn.Module):
     """``nn.Embedding`` over row shards concatenated in order (transformers' qwen4_exp conversion: ``Concatenate(dim=0)`` of
     ``ngram_embedding.shard_{i}.weight``), without materialising the concatenation.  ``weight`` is a 0-element marker carrying the device."""
 
-    def __init__(self, shards: Sequence[torch.Tensor], *, out_dtype: torch.dtype | None = None):
+    def __init__(self, shards: Sequence[torch.Tensor], *, out_dtype: torch.dtype | None = None, scale: float | None = None):
         super().__init__()
         if not shards:
             raise ValueError("no shards")
@@ -55,6 +55,7 @@ class ShardedEmbedding(nn.Module):
         self.offsets = torch.cat([torch.zeros(1, dtype=torch.long), sizes.cumsum(0)])
         self.num_embeddings = int(self.offsets[-1])
         self.out_dtype = out_dtype or shards[0].dtype
+        self.scale = scale  # per-tensor dequant scale of FP8 shards (Albucino W4A16-FP8PLE: weight = fp8 * weight_scale)
         self.register_buffer("weight", torch.empty(0, dtype=self.out_dtype, device=shards[0].device), persistent=False)
 
     def forward(self, ids: torch.Tensor) -> torch.Tensor:
@@ -65,7 +66,11 @@ class ShardedEmbedding(nn.Module):
         out = torch.empty((flat.numel(), self.embedding_dim), dtype=self.out_dtype, device=self.shards[0].device)
         for s in torch.unique(shard).tolist():
             sel = shard == s
-            out[sel] = self.shards[s][flat[sel] - self.offsets[s]].to(self.out_dtype)
+            tab = self.shards[s]
+            fp8 = tab.dtype == torch.float8_e4m3fn  # CPU has no fp8 gather: gather the bytes, then reinterpret
+            rows = (tab.view(torch.uint8) if fp8 else tab)[flat[sel] - self.offsets[s]]
+            rows = rows.view(torch.float8_e4m3fn) if fp8 else rows
+            out[sel] = (rows.float() * self.scale).to(self.out_dtype) if self.scale is not None else rows.to(self.out_dtype)
         return out.view(*ids.shape, self.embedding_dim)
 
 
@@ -109,10 +114,14 @@ def load(config_dir: Path | str, dense: ck.DenseSource, experts: ck.ExpertCache,
     want = {n for n, _ in model.named_parameters()} | {n for n, _ in model.named_buffers()}
     loaded, skipped = 0, []
     shard_names: dict[str, list[tuple[int, str]]] = {}
+    shard_scales: dict[str, float] = {}
     for name in dense.names():
         if name.startswith("mtp.") or ".mlp.experts." in name:
             continue
         if not vision and name.startswith("model.visual."):
+            continue
+        if name.endswith(".ngram_embedding.weight_scale"):
+            shard_scales[name[: -len(".weight_scale")]] = float(dense.get(name).float().reshape(-1)[0])
             continue
         if ".ngram_embedding.shard_" in name:
             base, _, rest = name.partition(".ngram_embedding.shard_")
@@ -133,7 +142,9 @@ def load(config_dir: Path | str, dense: ck.DenseSource, experts: ck.ExpertCache,
         if ngram_in_ram:
             shards = [s.clone() for s in shards]
         parent, _, attr = module_name.rpartition(".")
-        emb = ShardedEmbedding(shards, out_dtype=dtype)
+        if shards[0].dtype == torch.float8_e4m3fn and module_name not in shard_scales:
+            raise ck.CheckpointError(f"{module_name}: FP8 n-gram shards without a weight_scale")
+        emb = ShardedEmbedding(shards, out_dtype=dtype, scale=shard_scales.get(module_name))
         meta_rows = model.get_submodule(module_name).weight.shape[0]
         if emb.num_embeddings != meta_rows:
             raise ck.CheckpointError(f"{module_name}: shards hold {emb.num_embeddings} rows, the model expects {meta_rows}")
@@ -264,7 +275,8 @@ W3_LAYERS_SERVED = "6-23,40-43"   # the int3 layers of the adopted base (memory 
 def add_model_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--config", type=Path, required=True, help="directory with config.json (+ tokenizer/processor for data steps)")
     p.add_argument("--dense", type=Path, required=True, help="checkpoint dir with model.safetensors.index.json and the BF16 dense tensors")
-    p.add_argument("--experts", type=Path, required=True, help="arc3-intel-expert-cache-v1 directory (L{NN}.safetensors + L{NN}.json)")
+    p.add_argument("--experts", type=Path, required=True, help="arc3-intel-expert-cache-v1 directory (L{NN}.safetensors + L{NN}.json), "
+                   "or 'dense' to read the routed experts from --dense (a W4A16 checkpoint such as Albucino's)")
     p.add_argument("--device", default="cuda")
     p.add_argument("--no-vision", action="store_true")
     p.add_argument("--ngram-in-ram", action="store_true", help="copy the n-gram shards into RAM instead of memory-mapping them")
@@ -276,7 +288,9 @@ def load_from_args(args, *, kept=None, requant_layers=(), requant=None, log=prin
 
     kinfo = kernels.set_profile(args.kernels)
     log(json.dumps({"kernels": kinfo, "expert_path": w4.default_expert_path()}))
-    return load(args.config, ck.DenseSource(args.dense), ck.ExpertCache(args.experts), kept=kept, device=args.device,
+    dense = ck.DenseSource(args.dense)
+    experts = ck.ExpertCache(source=dense) if str(args.experts) == "dense" else ck.ExpertCache(args.experts)
+    return load(args.config, dense, experts, kept=kept, device=args.device,
                 vision=not args.no_vision, ngram_in_ram=args.ngram_in_ram, requant_layers=requant_layers, requant=requant, log=log)
 
 

@@ -67,6 +67,8 @@ class SafetensorsFile:
         with warnings.catch_warnings():  # read-only memmap -> torch warns about non-writable arrays; we never write to these
             warnings.simplefilter("ignore", UserWarning)
             t = torch.from_numpy(arr)
+        if dtype == "F8_E4M3":  # Albucino FP8 PLE n-gram shards
+            return t.view(torch.float8_e4m3fn)
         return t.view(torch.bfloat16) if dtype == "BF16" else t
 
 

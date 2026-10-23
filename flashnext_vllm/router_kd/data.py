@@ -29,7 +29,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Iterator
 
-from scripts import build_sft_dataset as sft
+try:  # ARC-3's session-log tooling (build / held cuts); not needed for pre-tokenized ARC-2 examples (arc2_examples.py)
+    from scripts import build_sft_dataset as sft
+except ImportError:  # pragma: no cover - ARC-2 staging without ARC-3's scripts
+    sft = None
 
 FORMAT = "arc3-router-kd-examples-v1"
 
@@ -160,6 +163,13 @@ class Encoder:
     """Served-template encoding (``scripts.train_flashnext_sft.encode``) -> the dict the KD scripts consume."""
 
     def __init__(self, meta: Path | str):
+        self.meta = meta
+        self.renderer = None
+
+    def _load(self):
+        if self.renderer is not None:
+            return
+        meta = self.meta
         from transformers import AutoProcessor, AutoTokenizer  # noqa: PLC0415
 
         from scripts.check_sft_formatting import Renderer  # noqa: PLC0415
@@ -171,6 +181,12 @@ class Encoder:
     def __call__(self, example: dict[str, Any]) -> dict[str, Any]:
         import torch  # noqa: PLC0415
 
+        if "input_ids" in example:  # pre-tokenized (arc2_examples.py): targets are the reply tokens from target_start on
+            ids = torch.tensor(example["input_ids"], dtype=torch.long)
+            targets = torch.arange(max(1, int(example["target_start"])), ids.numel())
+            return {"id": example["id"], "game": example.get("game"), "split": example.get("split"), "input_ids": ids, "targets": targets,
+                    "ids_sha256": hashlib.sha256(ids.numpy().astype("int64").tobytes()).hexdigest()}
+        self._load()
         from scripts.train_flashnext_sft import encode  # noqa: PLC0415
 
         enc = encode(example, self.renderer, self.tokenizer, self.processor)
@@ -187,6 +203,10 @@ class Encoder:
 
     def count(self, example: dict[str, Any]) -> dict[str, Any]:
         """Exact token count and target-token count without running the image processor."""
+        if "input_ids" in example:
+            return {"id": example["id"], "game": example.get("game"), "split": example.get("split"), "n_tokens": len(example["input_ids"]),
+                    "n_targets": len(example["input_ids"]) - int(example["target_start"])}
+        self._load()
         from scripts.train_flashnext_sft import target_char_spans  # noqa: PLC0415
 
         from scripts.check_sft_formatting import image_tokens  # noqa: PLC0415
