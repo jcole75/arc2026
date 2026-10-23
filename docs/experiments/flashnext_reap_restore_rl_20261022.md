@@ -148,3 +148,21 @@ more spend on this line until Son decides; his next ask would be a 48-lane eval1
 At their base375 per-layer counts (plain W4, 12 held sequences): REAP-sum 0.0498 < gate-mass 0.0525 (paired −5.1 %, CI
 excludes 0, 10/12 sequences) < REAP-mean 0.077. REAP-sum vs gate-mass Jaccard 0.90. Their KD on the REAP-sum mask
 (3 epochs) is running; their earlier gate-mass KD: 0.0529 → 0.0491 (−7.1 %, data-limited).
+
+## 10-23 08:45 CT — REAP-256 panel (Jack's ask via Lattice, before Son's next submission)
+keep256_reapsum_tau from the fnxreap-001 capture (equal-tau, EP4-aligned 152–344 per layer, 93.8 % routing mass kept,
+min layer 92.4 %), fnxacc-030 config, $1.84 for both:
+
+| mask | seed 22 | seed 21 | (seed 23) | mean | cap-outs | 2nd-half tok/s (RTX TP1) |
+|---|---|---|---|---|---|---|
+| keep256_reapsum_tau (fnxreapacc-008/009) | 14 | 12 | — | 13.0 | 10 / 9 | 492 / 499 |
+| keep340_tau (v6) | 13 | 14 | — | 13.5 | 8 / 9 | 478 / 528 |
+| keep320_reapsum_tau | 17 | 14 | 15 | 15.3 | 8 / 9 / 8 | 549 / 485 / 482 |
+| keep384_jack | 16 | 16 / 18 (L4) | — | 16.7 | 7–8 | 607 |
+
+Per-output expected-solved differences (output bootstrap 95 %): 256 − 340 = −0.5 [−4.0, +3.0]; 256 − 320 = −2.3
+[−6.2, +1.0]; 256 − jack384 = −3.7 [−6.5, −1.3]. On the 14 outputs jack solves 3/3: 256 solves 89 %, 320 86 %, 340 75 %;
+256 loses on the middle outputs. Reading: keep-256 REAP-sum ≈ v6's keep-340 on accuracy at 84 fewer experts per layer;
+keep-320 stays the accuracy pick. Single-GPU tok/s barely moves with expert count (decode reads top-10 either way); the
+L4 gain is KV memory. Estimate only (linear from 320 vs 340: 0.55 GiB/GPU and +127k KV tokens per engine per 20
+experts/layer): keep-256 ≈ 2.3 GiB/GPU less weight and ≈ 1.6M KV tokens per engine (+45 % vs keep340_tau) — not measured.
