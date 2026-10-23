@@ -1663,3 +1663,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   NVARC), +1.9 vs 34.03; inside the ~±3 spread between near-identical 27B entries, so Flash-Next on the hidden set is
   roughly level with the 27B, not clearly ahead. v6 left ~2 h idle; levers for it: fill the idle time (multi-pass /
   tail — but tail added 0 on the panel), keep320_reapsum_tau (+11 % KV), and longer cap now that coverage is complete.
+- 10-23 06:40 CT — Correction: "v6 idles ~2 h" is not measured. It is the estimate in Son's fn-tail-time.md (first pass
+  ~4.2 h of the ~6.1 h FN window; ~2 h idle only if NVARC takes ~5 h AND the hidden set is eval120-sized; if the hidden
+  set is ~2× eval120, nothing idles and ~70 % of outputs are reached). Neither condition is confirmed. Son is reworking
+  the second pass himself.
