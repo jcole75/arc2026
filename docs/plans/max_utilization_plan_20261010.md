@@ -1619,3 +1619,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   **Reading:** on the 20-lane v3 stack coverage, not accuracy, is the limit (~45–60 % of hidden outputs reached), so v3
   is not an entry candidate; Son's 48-lane ~870 tok/s v6 is the only stack that covers everything — the tail/resume
   work belongs on v6, where he measured ~2 h idle after the first pass. Capped share (~40 %) supports the resume step.
+- 10-23 01:15 CT — **REAP panels, interim (moeprune; 30-panel, fnxacc-030 config, rtx6000x1 TP1, ~$1 each):**
+  keep384_reapsum_tau 12/30 and 13/30 (10–12 capped) vs jack-384 16/16/18 (7–8 capped); misses b0039139 and 16de56c4
+  (jack 3/3) — lower held KL on short training replies did not carry over to long eval reasoning; **not adopted**.
+  keep320_reapsum_tau **17/30** (seed 22, 8 capped): 13 of jack's 14 always-solved + 97d7923e and 78332cb0 (jack never);
+  second-half 549 tok/s vs 457/517 for reapsum384. Replicate fnxreapacc-004 running; a third if it agrees. fnxkd-001
+  died at its first checkpoint (export key name; fixed, test added); fnxkd-002 (KD on keep320_reapsum_tau) queued.
+  If keep320 holds over replicates it is a candidate mask for Son's v6 (fewer experts = more lanes on L4).
