@@ -35,3 +35,11 @@ recipe (docs/experiments/moeprune_memhole_poc_20261020.md) on the real competiti
   instead of their per-layer cache; check that their n-gram (PLE) loader handles Albucino's FP8 PLE tables.
 - Data: convert the fnxreap-001 client traces (unpruned model on ARC-2 training tasks) into their examples.jsonl; build
   the teacher cache with the unpruned Albucino model on the GH200 (after ARC-3's block, 10-23 22:00 CT).
+
+## 10-22 22:00 CT — REAP is not a given on Flash-Next
+ARC-3 measured REAP ranking at their per-layer counts (reapnu375) vs gate-mass at the same counts (base375) on Flash-Next:
+held KL 0.0771 vs 0.0525 (plain W4, 400k held tokens) — the criterion, not the allocation, is worse there, opposite to
+Qwen3.6 (yet REAP-50 fixed the 50 % collapse in their game harness, 22 vs 9 levels). So the mask builder now emits three
+criteria from the same ARC-2 training capture — `mass` (keep384_jack's criterion), `reap` (REAP mean), `reapsum`
+(REAP × frequency) — at uniform and equal-tau counts, keep-384 / keep-320. Selection: forward-only held-KL ladder on the
+GH200 (ARC-3's mask_ladder, ~minutes per mask) after their block, then panel runs for the 1–2 best only.
