@@ -312,3 +312,4 @@ arc-proot-bin-*/
 arc-proot-shim-*/
 tmp.*/
 flashnext_vllm/jobs/fnx_acc/_job/
+flashnext_vllm/jobs/fnx_reap/_job/
