@@ -94,3 +94,22 @@ Panels fnxreapacc-001..004 submitted 23:59 (fnxacc-030's config: rtx6000x1 TP1, 
 train.py logit KD, fp32 master routers, lr 2e-5, 2 epochs / 100 min, held KL every 10 steps; exports
 pruned-routers.safetensors under the served names (arc2-routers-v1). Serving: fnx_acc FNX_ACC_ROUTERS=<file> swaps it in
 after prune (fnx_dp2.apply_routers checks names/shapes/dtypes; model dirs tagged by the file's sha).
+
+## 10-23 01:25 CT — first panels: lower held KL did NOT transfer at keep-384
+30-output eval panel, fnxacc-030 config (rtx6000x1 TP1, 16 lanes, INT8 dense, FP8 KV, 64k cap); masks confirmed by the
+served model dir names (lanes_keep{K}_keep{K}_reapsum_tau_q48). ~$1 per panel (all 30 outputs in 36-41 min).
+
+| config | seed | solved | length cap-outs | 2nd-half gen tok/s |
+|---|---|---|---|---|
+| keep384_jack fnxacc-028 (L4 TP4, 20 lanes) | 21 | 16 | 8 | — |
+| keep384_jack fnxacc-029 (L4 TP4, 20 lanes) | 22 | 18 | 7 | 276 |
+| keep384_jack fnxacc-030 (RTX TP1, 16 lanes) | 22 | 16 | 7 | 607 |
+| keep384_reapsum_tau fnxreapacc-001 | 22 | **12** | 12 | 457 |
+| keep384_reapsum_tau fnxreapacc-002 | 21 | **13** | 10 | 517 |
+| keep320_reapsum_tau fnxreapacc-003 | 22 | **17** | 8 | 549 |
+
+Per output: keep384_reapsum_tau solves 75 % of the 14 outputs jack solves 3/3 (misses b0039139 and 16de56c4 in both
+runs) and caps out more; keep320_reapsum_tau solves 13 of those 14 plus two outputs jack never solves (97d7923e,
+78332cb0). The −22 % held KL of keep384_reapsum_tau was measured on short (≈2k-token) replies to easy training tasks; it
+did not predict long eval reasoning. keep384_reapsum_tau is not adopted; keep320_reapsum_tau awaits its replicate
+(fnxreapacc-004, seed 21). fnxkd-001 died at its first --save-every (export key; fixed); fnxkd-002 queued 01:20.
