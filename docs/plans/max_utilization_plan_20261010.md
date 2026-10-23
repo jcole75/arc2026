@@ -1604,3 +1604,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   runtime cfg `direct_tail_resume`, builder `--tail-resume`, Son's `notebook_fnx_s48.py --tail-pass --tail-resume`
   (v6 context 98,304 leaves ~25–30k resume room after a 64k cap), box switch `FNX_ACC_TAIL_RESUME=1`. Not yet run on a
   real server; Son's go needed before any v6 Kaggle push.
+- 10-23 00:05 CT — **REAP ladder (moeprune, fnxladder-002, $0.64):** held KL vs unpruned Albucino (14 held ARC-2 training
+  sequences, paired CI vs keep384_jack): keep384_reapsum_tau 0.00258 (−22 %, CI excludes 0) < reapsum_uniform 0.00274 <
+  mass_tau 0.00285 < reap_tau 0.00298 < mass_uniform 0.00312 < jack 0.00331 ≈ reap_uniform 0.00333. Best keep-320:
+  reapsum_tau 0.00450 (+36 % vs jack-384); REAP-mean/mass 0.0050–0.0055 there. REAP×frequency beats mass at both sizes
+  (fits Son's "non-REAP better" if his REAP was the mean). All top-1 ≥ 97.5 %, so a 30-panel cannot separate 384
+  variants. Running: panels fnxreapacc-001..004 (keep384/keep320_reapsum_tau, rtx6000x1 TP1, 16 lanes, INT8 dense,
+  FP8 KV, 2 seeds; vs jack 16/16/18) and router KD fnxkd-001 on keep320_reapsum_tau (goal: 320 at jack-384 quality).
+  Details: docs/experiments/flashnext_reap_restore_rl_20261022.md.
