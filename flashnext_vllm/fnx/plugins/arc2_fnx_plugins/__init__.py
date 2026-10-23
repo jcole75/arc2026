@@ -4,6 +4,7 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_QSA_FP8KV=1             FP8 (e4m3) main K/V cache for QSA attention; use with --kv-cache-dtype fp8_e4m3
   ARC2_FNX_PER_LAYER_EXPERTS=1     per-layer routed-expert counts (text_config.num_experts_per_layer)
   ARC2_FNX_ROUTING_CAPTURE=<dir>   per-layer top-k routing mass / counts snapshots (run with --enforce-eager)
+  ARC2_FNX_REAP_CAPTURE=<dir>      MoE input/output + top-k of a token subsample for offline REAP scores (--enforce-eager)
   ARC2_FNX_QUANT_HC=1              hyper-connection up projections through the model's quant config (INT8/INT4)
   ARC2_FNX_QUANT_LM_HEAD=1         lm_head through the model's quant config (requant it with --module-bits lm_head=8)
   ARC2_FNX_LOAD_DIAG=1             log resolved quant methods of dense layers; name the layer on a load mismatch
@@ -54,6 +55,10 @@ def register() -> None:
 
         install_capture(os.environ["ARC2_FNX_ROUTING_CAPTURE"])
         log.warning("arc2_fnx_plugins: routing capture to %s (pid %d)", os.environ["ARC2_FNX_ROUTING_CAPTURE"], os.getpid())
+    if os.environ.get("ARC2_FNX_REAP_CAPTURE"):
+        from .reap_capture import install as install_reap
+
+        install_reap(os.environ["ARC2_FNX_REAP_CAPTURE"])
     if os.environ.get("ARC2_FNX_EMBED_HOST") == "1":
         from .embed_host import install as install_embed_host
 
