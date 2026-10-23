@@ -1576,3 +1576,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Lever for a fast stack (Son's 870 tok/s): 2–3 full passes + vote-based slot 2. Also: missed Discord mentions
   (watch filter too narrow) and a stuck outbox (a malformed reply id blocked the queue) — bot now drops 400s instead
   of blocking; watcher now wakes on any post by Jack/Son/the Boss or any mention.
+- 10-22 21:27 CT — Re-ranking on the same past-run sample (top-2 of k first answers per output): plain vote 48.9/50.6/58.1 %
+  at k=3/4/8; ties to shorter traces 50.6/52.2/58.7 %; ties to longer traces 47.2/48.9/57.3 %; pure inverse-length
+  weighting 50.6/52.0/57.5 %. Shorter-trace tie-break is a small free gain at 3–4 answers. Next once same-setup passes
+  exist: training-pair check when a rule/program is given, NVARC top as a voter. Jack's view (#arc-2): multi-pass
+  needs a chooser (majority, weighting, slotting, re-ranking).
