@@ -23,3 +23,15 @@ recipe (docs/experiments/moeprune_memhole_poc_20261020.md) on the real competiti
 - Job `flashnext_vllm/jobs/fnx_reap` (copy of fnx_acc): unpruned hybrid TP1 on one RTX PRO 6000, FP8 KV, 16 lanes,
   200 random ARC-2 training tasks (215 outputs, ≤ 12k-char prompts), 32k cap, 90-min capture window, then scoring.
   Run fnxreap-001 submitted 10-22 20:56 CT (rtx6000x1 Spot, $1.20/h).
+
+## Step 2 — restore (router KD): plan (10-22 21:30 CT)
+- ARC-3's loop copied read-only to `flashnext_vllm/router_kd/` (from jcole75/arc3-agent-research fdce97c,
+  scripts/router_kd/; runbook research/router_kd_pilot_runbook.md there). Bulk W4 experts (243k grad tok/s on the
+  GH200), exact segmented-torch DeltaNet (fla failed their parity gate on Flash-Next), prefix-no-grad + window KD,
+  held-KL eval, router-override export.
+- Albucino fits it with little change: only the routed experts are quantized (all other tensors bf16, same names as
+  Intel), the expert tensor names equal their EXPERT_NAME, and the auto_gptq convention (qweight [K/8, N], stored zero 7)
+  is what their dequant expects. Patch needed: read experts from the checkpoint itself (ExpertCache(source=DenseSource))
+  instead of their per-layer cache; check that their n-gram (PLE) loader handles Albucino's FP8 PLE tables.
+- Data: convert the fnxreap-001 client traces (unpruned model on ARC-2 training tasks) into their examples.jsonl; build
+  the teacher cache with the unpruned Albucino model on the GH200 (after ARC-3's block, 10-23 22:00 CT).
