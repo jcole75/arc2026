@@ -90,6 +90,25 @@ What our smoke box (`rtx6000-smoke-001`) measured on `rtx6000x1`:
 - Not tested yet: vLLM or SGLang wheels on SM120, and the 4-GPU box. Google's G4 notes say to set
   `NCCL_P2P_LEVEL=PHB` on 2- and 4-GPU boxes.
 
+## 4c. On-demand boxes and US zones (new, 22-Oct)
+
+Two more `submit-box` flags (get the updated `tools/arc2jobs/boxjobs.py`). Until the service knows them, the client
+stops with an error instead of quietly running a plain Spot job.
+
+| Flag | What it does |
+|---|---|
+| `--on-demand` | An on-demand box instead of Spot: Google doesn't take it back, so no preemption restarts. It costs more: about $4.00/h for `l4x4` (Spot is $2.13–2.70), $4.50 for `rtx6000x1`, $18 for `rtx6000x4`. **One on-demand box at a time for the whole team** (you and Son together). A second on-demand job waits in the queue until the first one ends, and `status` shows `waiting: on-demand boxes: 1 at a time ...`. Spot jobs never wait for it. |
+| `--prefer-us` | The box goes to a US zone whenever one has capacity, at the first launch and after every restart. It tries Canada, then Europe/Asia, only once every US zone has said no. Without it, the first launch also tries US zones first, but a restart after a preemption can try Canada before the other US zones. For `rtx6000x1`/`rtx6000x4` every regular zone is already in the US, so it changes nothing there. |
+
+```bash
+python tools/arc2jobs/boxjobs.py submit-box --on-demand --prefer-us --client-key long-001 --dir ./exp --entry run.py --hours 8
+```
+
+- In Python: `c.submit_box("long-001", "./exp", "run.py", hours=8, on_demand=True, prefer_us=True)`.
+- An on-demand box can still be stopped by Google's host maintenance (rare). It then restarts on a new box with
+  `/kaggle/working` put back, as after a Spot preemption, so keep checkpointing.
+- It counts against your daily cap at the on-demand price: a 24-hour `l4x4` run is about $96 of your $100.
+
 ## 5. Things that cost us time on this image
 
 - **No `python3-venv`:** use `python3 -m pip install uv`, then `python3 -m uv venv --seed --python /usr/bin/python3 /tmp/venv`.
@@ -124,6 +143,7 @@ it; **don't ship it yet.**
 - Up to **4 boxes at once** (any mix of types) and **$100 per New York day**. An L4 box costs about $2.13–2.70 an
   hour in the US, more if it lands in Europe or Asia (only when every US/Canada zone is out of capacity). RTX PRO 6000
   boxes are billed at an estimated $1.20 (`rtx6000x1`) and $4.80 (`rtx6000x4`) an hour until we have real bills.
+- **One on-demand box at a time** for the whole team (section 4c), billed at Google's on-demand list prices.
 - L4 Spot capacity is tight some nights; queued jobs are retried every 2 minutes.
 
 ## 8. What would help us

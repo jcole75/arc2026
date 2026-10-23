@@ -9,6 +9,7 @@ Your folder is at /kaggle/input/job/ (read-only); write outputs to /kaggle/worki
   python boxjobs.py me
   python boxjobs.py submit-box --client-key exp042 --dir ./exp042/ --entry train.py --hours 6 [--network]
          [--env LR=3e-5 --env SEED=1] [--no-resume] [--mount model=<upload id>] [--machine rtx6000x1]
+         [--prefer-us] [--on-demand]
   python boxjobs.py upload-dir ./weights/            upload once, then: submit-box ... --mount model=<upload id>
   python boxjobs.py list [--prefix exp04]
   python boxjobs.py status exp042                    (a job id or your client_key)
@@ -16,6 +17,12 @@ Your folder is at /kaggle/input/job/ (read-only); write outputs to /kaggle/worki
   python boxjobs.py wait exp042
   python boxjobs.py download exp042 ./out/           /kaggle/working of the finished run (--partial: earlier attempts)
   python boxjobs.py cancel exp042
+
+Boxes are Spot unless --on-demand: an on-demand box is never preempted but costs more (about 1.7x Spot for l4x4, 4x
+for the RTX boxes; `me` lists prices), and only one runs at a time for the whole team; another on-demand job waits in
+the queue until it ends (`status` says so). --prefer-us places the box in a US zone whenever one has capacity, at launch and after each
+restart; Canada, then Europe/Asia, only once every US zone has said no. Without it, US zones are still tried first on
+the first launch, but a restart can land in Canada before the remaining US zones.
 
 The same client_key always means the same job: submitting it again returns the existing job (no second run, no second
 upload). Use a new client_key for each experiment, including a rerun after a fix. Downloads are resumable and checked
@@ -128,13 +135,20 @@ class Client:
     def submit_box(self, client_key, folder, entry, hours=12, network=False, resume=True, env=None, note="",
                    mounts=None, machine="l4x4", prefer_us=False, on_demand=False):
         """mounts: {name: upload id} of earlier upload_dir() uploads, each at /kaggle/input/<name>/ (e.g. a model
-        uploaded once and used by many experiments). machine: a profile from `me` (l4x4, rtx6000x1, rtx6000x4)."""
+        uploaded once and used by many experiments). machine: a profile from `me` (l4x4, rtx6000x1, rtx6000x4).
+        prefer_us: US zones before any other, at launch and after each restart. on_demand: a box Spot can't take
+        back, at the on-demand price, one at a time for the whole team (a second one waits in the queue)."""
         known = self.find(client_key)
         if known:   # a known key is the same job: no second upload, no second run
             return known
+        asked = [name for name, on in (("prefer_us", prefer_us), ("on_demand", on_demand)) if on]
+        missing = set(asked) - set(self.get("/v1/me").get("options", [])) if asked else set()
+        if missing:   # an older service would ignore them and run a plain Spot job
+            raise ApiError(f"this arc2-jobs service does not know {sorted(missing)} yet; ask Son to deploy it")
         up = self.upload_dir(folder)
         body = {"kind": "box", "client_key": client_key, "upload_id": up["id"], "entry": entry, "hours": hours,
-                "network": network, "resume": resume, "env": env or {}, "note": note, "machine": machine, **({"prefer_us": True} if prefer_us else {}), **({"on_demand": True} if on_demand else {})}
+                "network": network, "resume": resume, "env": env or {}, "note": note, "machine": machine,
+                "prefer_us": bool(prefer_us), "on_demand": bool(on_demand)}
         if mounts:
             body["mounts"] = dict(mounts)
         return self._call("POST", "/v1/jobs", json=body).json()["job"]["id"]
@@ -248,10 +262,13 @@ def summary(v):
             bit += f"(a{a.get('n')} {a.get('zone')} outputs {p.get('files', '-')} files, gpu {p.get('gpu_util_mem_mib', '-')})"
         if a.get("outcome") and sh["status"] in ("done", "failed"):
             bit += f" [{a['outcome']}]"
+        if sh["status"] == "pending" and sh.get("waiting"):
+            bit += f" (waiting: {sh['waiting']})"
         if sh["preemptions"]:
             bit += f" pre={sh['preemptions']}"
         parts.append(bit)
-    return f"{j['client_key']} [{j['id']}] {st['status']} ${st.get('cost_usd', 0):.2f} | " + " ".join(parts)
+    mode = " on-demand" if j.get("on_demand") else ""
+    return f"{j['client_key']} [{j['id']}] {st['status']}{mode} ${st.get('cost_usd', 0):.2f} | " + " ".join(parts)
 
 
 def main(argv=None):
@@ -270,10 +287,12 @@ def main(argv=None):
     p.add_argument("--mount", action="append", default=[],
                    help="NAME=UPLOAD_ID: an earlier upload-dir at /kaggle/input/NAME/ (repeatable)")
     p.add_argument("--note", default="")
-    p.add_argument("--prefer-us", action="store_true", help="prefer US zones (fast GCS-cache boots)")
-    p.add_argument("--on-demand", action="store_true", help="on-demand VM instead of Spot (about $4/h for l4x4; max 1)")
     p.add_argument("--machine", default="l4x4",
                    help="box type: l4x4 (4x L4, the Kaggle setup), rtx6000x1 or rtx6000x4 (RTX PRO 6000 96 GB); `me` lists them")
+    p.add_argument("--prefer-us", action="store_true",
+                   help="US zones before Canada/Europe/Asia, at launch and after every restart")
+    p.add_argument("--on-demand", action="store_true",
+                   help="an on-demand box instead of Spot: never preempted, costs more (`me`), one at a time for the team")
     p = sub.add_parser("upload-dir", help="upload a folder once (e.g. model weights); prints its upload id")
     p.add_argument("dir")
     p = sub.add_parser("list")
@@ -293,8 +312,8 @@ def main(argv=None):
         env = dict(x.split("=", 1) for x in a.env)
         mounts = dict(x.split("=", 1) for x in a.mount)
         jid = c.submit_box(a.client_key, a.dir, a.entry, hours=a.hours, network=a.network, resume=not a.no_resume,
-                           env=env, note=a.note, mounts=mounts, machine=a.machine,
-                           prefer_us=a.prefer_us, on_demand=a.on_demand)
+                           env=env, note=a.note, mounts=mounts, machine=a.machine, prefer_us=a.prefer_us,
+                           on_demand=a.on_demand)
         print(summary(c.job(jid)))
     elif a.cmd == "upload-dir":
         up = c.upload_dir(a.dir)
