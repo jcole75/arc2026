@@ -1667,3 +1667,19 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   ~4.2 h of the ~6.1 h FN window; ~2 h idle only if NVARC takes ~5 h AND the hidden set is eval120-sized; if the hidden
   set is ~2× eval120, nothing idles and ~70 % of outputs are reached). Neither condition is confirmed. Son is reworking
   the second pass himself.
+- 10-23 07:05 CT — **Desk finding: Flash-Next's token cap is the lever, not retries.** Four GH200 eval120 Flash-Next runs at
+  a 102,400 cap (nvfp4 ×2, prune12, prune25; 172 outputs each, first answers), re-scored as if capped lower:
+  | cap | solved per run (4 runs) | tokens per run | marginal solves/M |
+  |---|---|---|---|
+  | 48k | 50 / 49 / 43 / 47 | ~6.8M | 6.9 (average) |
+  | 64k | 63 / 63 / 52 / 64 | ~8.3M | 9.4 |
+  | 80k | 77 / 70 / 64 / 71 | ~9.3M | 9.5 |
+  | 88k | 80 / 73 / 67 / 73 | ~9.7M | 7.1 |
+  | 100k | 83 / 76 / 73 / 75 | ~10.1M | 8.4 |
+  64k→80k adds +10 solves per run (of 172 outputs, ≈ +6 % of outputs) for +13 % tokens, at a marginal rate (9.5/M)
+  above the first pass's average (~7.3/M) — so it pays even when coverage-limited, as long as the uncovered outputs
+  are no richer than average (they are the largest tasks, likely poorer). 64k→88k: +13.5/run for +18 % tokens. This
+  explains the null tail results: capped outputs are mostly real long solves, and they need the room in one pass, not
+  a fresh restart. Caveats: GH200 NVFP4 checkpoints, not v6's keep340 INT8; L4 decode is slower at depth and longer
+  caps cost lanes (v6 98k context fits an ~88k cap). Proposal to Son: v6 with cap 81,920 (or 88k) as the next entry
+  test. GH200 not needed for this; no GH200 job queued.
