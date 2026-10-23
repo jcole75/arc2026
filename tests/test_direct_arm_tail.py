@@ -64,3 +64,20 @@ def test_tail_pass_respects_hard_deadline(tmp_path, monkeypatch):
     seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--hard-deadline-seconds", "1",
                                                   "--tail-tokens-per-second", "20"], answer)
     assert not [r for r in recs if r.get("tail")], "no tail launch that cannot get tail-min-tokens before the deadline"
+
+
+def test_tiered_reruns_long_answer_and_votes(tmp_path, monkeypatch):
+    def reply_tok(grid, tokens):
+        return io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps(grid), "reasoning_content": "r"},
+              "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": tokens}}).encode())
+    def answer(body, n):
+        a = "[[3]]" in body["messages"][0]["content"].split("--Test Input--")[-1]
+        if body["seed"] == 7:          # first answers: a long (likely wrong) on task a, mid-length on task b
+            return reply_tok([[1]], 70000) if a else reply_tok([[9]], 30000)
+        return reply_tok([[5]], 20000)  # every tail rerun answers [[5]]
+    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "tiered", "--tail-max-tries", "2"], answer)
+    tail = [r for r in recs if r.get("tail")]
+    assert tail[0]["task"] == "a", "the long first answer is re-run before the empty second slot of task b"
+    assert sub["a"][0]["attempt_1"] == [[5]], "two reruns agreeing beat the single long first answer"
+    assert sub["a"][0]["attempt_2"] == [[1]]
+    assert sub["b"][0]["attempt_1"] == [[9]] and sub["b"][0]["attempt_2"] == [[5]]

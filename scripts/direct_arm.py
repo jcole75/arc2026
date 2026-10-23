@@ -13,6 +13,7 @@ Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8
        [--augment rot90] [--color-perm SEED]  # prompts in this frame; saved grids inverted
 """
 import argparse, gzip, hashlib
+import collections
 import json
 import random
 import re
@@ -379,6 +380,8 @@ def main():
     ap.add_argument("--tail-tokens-per-second", type=float, default=20.0,
                     help="per-lane decode rate used to cap tail requests so they finish before the hard deadline")
     ap.add_argument("--tail-min-tokens", type=int, default=8192, help="skip tail launches that cannot get this many tokens")
+    ap.add_argument("--tail-priority", choices=["basic", "tiered"], default="basic",
+                    help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up")
     args = ap.parse_args()
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
                         or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
@@ -796,9 +799,54 @@ def main():
         remaining = args.hard_deadline_seconds - (time.time() - t0) - 30
         return min(args.max_tokens, int(remaining * 0.95 * args.tail_tokens_per_second))
 
+    cands = collections.defaultdict(list)  # (t, j) -> [(grid json, source)] for tiered voting
+
+    def first_info():
+        """First-attempt token counts, first grids and follow-up grids from the journal (tiered tail order)."""
+        info = {}
+        path = out / "records.jsonl"
+        if not path.is_file():
+            return info
+        for line in path.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("tail") or isinstance(r.get("test_index"), list):
+                continue
+            k = (r.get("task"), r.get("test_index"))
+            d = info.setdefault(k, {})
+            if r.get("second_guess"):
+                d["followup"] = r.get("grid")
+            elif r.get("attempt") == 1:
+                d["tokens"] = (r.get("usage") or {}).get("completion_tokens") or 0
+                d["grid"] = r.get("grid")
+        return info
+
+    def tiered_candidate():
+        info = first_info()
+        def ok(t, j):
+            return (t, j) in main_done and (t, j) not in inflight and tries.get((t, j), 0) < args.tail_max_tries
+        tiers = (
+            lambda t, j, s, d: s["attempt_1"] in (None, [[0]]),
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and d.get("tokens", 0) >= 60000,
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and 0 < d.get("tokens", 0) < 15000,
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and d.get("followup") is not None
+                               and d.get("followup") != d.get("grid"),
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and s["attempt_2"] in (None, [[0]]),
+        )
+        with lock:
+            for n, test in enumerate(tiers):
+                for t, j in order:
+                    if ok(t, j) and test(t, j, sub[t][j], info.get((t, j), {})):
+                        return t, j, (1 if n == 0 else 2)
+        return None
+
     def tail_candidate():
         if tail_budget() < args.tail_min_tokens:
             return None
+        if args.tail_priority == "tiered":
+            return tiered_candidate()
         with lock:
             for want in ("attempt_1", "attempt_2"):
                 for t, j in order:
@@ -839,7 +887,32 @@ def main():
         final_grid = frame.record(rec, grid, None)
         with lock:
             slot = sub[t][j]
-            if grid is not None:
+            if grid is not None and args.tail_priority == "tiered" and slot["attempt_1"] not in (None, [[0]]):
+                # vote among the first answer, the follow-up (slot 2 if filled) and every tail rerun; slot 1 ties keep
+                # the first answer, slot 2 ties prefer independent reruns over the follow-up
+                c = cands[(t, j)]
+                if not c:
+                    c.append((json.dumps(slot["attempt_1"]), "first"))
+                    if slot["attempt_2"] not in (None, [[0]]):
+                        c.append((json.dumps(slot["attempt_2"]), "followup"))
+                c.append((json.dumps(final_grid), "rerun"))
+                counts = collections.Counter(g for g, _ in c)
+                rank = {"first": 0, "rerun": 1, "followup": 2}
+                best = {}
+                for g, src in c:
+                    best[g] = min(best.get(g, 9), rank[src])
+                order1 = sorted(counts, key=lambda g: (-counts[g], best[g]))
+                new1 = json.loads(order1[0])
+                rest = [g for g in order1[1:]]
+                new2 = json.loads(rest[0]) if rest else slot["attempt_2"]
+                top = gate_top.get((t, j))
+                if top is not None and top != new1:  # slot 2 stays NVARC's in the merge
+                    new2 = slot["attempt_2"]
+                if new1 != slot["attempt_1"] or new2 != slot["attempt_2"]:
+                    rec["filled"] = "vote"
+                slot["attempt_1"], slot["attempt_2"] = new1, new2
+                rec["votes"] = dict(counts.most_common(3)) if len(counts) <= 3 else len(counts)
+            elif grid is not None:
                 if which == 1 and slot["attempt_1"] in (None, [[0]]):
                     slot["attempt_1"] = final_grid; rec["filled"] = "attempt_1"
                 elif slot["attempt_1"] not in (None, [[0]]) and final_grid != slot["attempt_1"] \

@@ -196,7 +196,7 @@ def run_arm(arm):
     if os.environ.get("FNX_ACC_TAIL") == "1":
         cmd += ["--second-guess", "--second-guess-max-tokens", "16384", "--tail-pass", "--tail-max-tries", "2",
                 "--hard-deadline-seconds", str(window), "--tail-tokens-per-second",
-                os.environ.get("FNX_ACC_TAIL_TPS", "18")]
+                os.environ.get("FNX_ACC_TAIL_TPS", "18"), "--tail-priority", os.environ.get("FNX_ACC_TAIL_PRIORITY", "basic")]
     fb.event("client_start", arm=arm, window=window, thinking_budget=os.environ.get("FNX_ACC_THINK_BUDGET"))
     client = subprocess.Popen(cmd, stdout=open(direct / "direct.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
     t0 = time.time()
