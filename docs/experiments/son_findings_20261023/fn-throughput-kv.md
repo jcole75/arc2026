@@ -1,0 +1,83 @@
+# Flash-Next on 4x L4: throughput and KV capacity, 23-Oct, from the FN lever session
+
+Code: Son's D:\codex-work\arc2-vllm-fnx (uncommitted). Eval runner jobs/fnx_acc_k340/fnx_acc.py, lever runner
+jobs/fnx_int8k/fnx_int8k.py, plugins fnx/plugins/arc2_fnx_plugins/. Compute kernels (top-64 logits, P2P collectives)
+come from the "ARC-2 kernel optimization" session; this note covers its numbers only where they feed the KV runs.
+
+Stack (stack48): keep340_tau experts, INT8 dense + INT8 lm_head + INT8 HC down on our Triton W8A16 (`mix`), host
+embedding, skip-4 expert refill (fused Triton), INT4 per-token-head KV with a bf16 indexer, DP2 x TP2 + EP4, vLLM 0.30,
+util 0.96. eval120 arm string: `int8-skip4-fuse-lmh8-hcd-embed-mix`, plus `-ltk` (top-64 logits) and `-p2p` today.
+
+Protocol (Son, 22-Oct): eval120 (all 172 outputs), 90-minute window, client concurrency = lanes + 1, steady tok/s from
+minute 20, solved/h from outputs completed inside the window, against a same-day control. Synthetic lever-runner runs
+(fixed lanes, fixed depth) are diagnostics only.
+
+## eval120 results
+| run | lanes | levers | solved / completed | solved/h | steady tok/s | preempt | KV peak (of 200%) |
+|---|---|---|---|---|---|---|---|
+| stack48f (22-Oct) | 48 | - | 25 / 59 | 16.7 | 774.2 | 4 | 199% |
+| w48m (23-Oct) | 48 | ltk + p2p + M1 + M2 | 28 / 64 | 18.7 | 864.3 | 0 | 167% |
+| w56m (23-Oct) | 56 | ltk + p2p + M1 + M2 | 28 / 69 | 18.7 | 920.2 | 4 | 199.5% |
+| w64m, cut at 53 min | 64 | ltk + p2p + M1 + M2 | 14 / 18 at the cut | - | 974.2 (min 20-53) | 11 | 200% from min 40 |
+
+- The same-day control (c48, stack48 without ltk/p2p) is still running, so the 16.7 -> 18.7 gap is not yet a same-day
+  comparison. w64m lost its window to a Spot preemption and is rerunning.
+- Solve counts are noisy. w48m and w56m solved 21 of the same outputs and 7 different ones each way; on the 62
+  outputs both completed, 27 vs 25. Steady tok/s is the clean signal: 864 -> 920 (+6.5%) from 48 to 56 lanes.
+- Why more tok/s has not yet meant more solves: in both runs most of the first wave ends at minutes 50-60 (unsolved
+  outputs run to the 65,536-token cap), so the second wave gets 25-30 minutes and only short solves land.
+- Where KV binds: 48 lanes peaks at 167% (no preemption); 56 lanes touches 199.5% at minute 60; 64 lanes is full from
+  minute 40 and gen tok/s falls 1,020 -> 775 by minute 50 (stack64 without M1/M2 was full at minute 30).
+- Solved outputs' completion tokens over all FN eval120 runs (n=223): p25 17k, median 33k, p75 44k, p90 56k.
+
+Per-output CSVs: [fn-perout-e120-w48m.csv](fn-perout-e120-w48m.csv), [fn-perout-e120-w56m.csv](fn-perout-e120-w56m.csv)
+(task, test_index, finish, completion_tokens, parsed, correct, cells_wrong).
+
+## Levers in these runs
+| lever | what | exact? | measured |
+|---|---|---|---|
+| ltk | each TP rank gathers its top-64 logits, not the full vocab | yes at top_k 20 (generation_config) | +2.2% synthetic |
+| p2p | push-based P2P all-gather / reduce-scatter / all-reduce over PCIe (Triton) | bit-identical to NCCL in live checks on w48m traffic | +6.7% synthetic, +3.1% KV pool |
+| M1 | `--max-num-batched-tokens 2048` (smaller activation peak) | yes | +14.6% KV pool, -0.4% synthetic |
+| M2 | FULL_DECODE_ONLY CUDA graphs at 4/8/16/24 + the lane count | yes | +6.1% KV pool, -0.3% synthetic |
+| M1 + M2 | | | +20.4% pool: 2.73M -> 3.29M tokens over both engines (49 lanes fit at 66k) |
+| M4 | `--gpu-memory-utilization 0.975` | yes | +5.7% pool; boots, not yet run under load |
+
+Synthetic = 48 lanes at fixed depth (16k for M1/M2/M4, 32k for ltk/p2p), same-box control. All four stacked on the
+kernel session's box: 929.5 vs 838.3 tok/s (+10.9%, two neutral kernels included).
+
+Dropped: NCCL_PROTO=Simple (the setting never reached vLLM's PyNccl communicators, so it was never tested; moot with
+p2p), balanced expert placement (+0.1%), fused router and fused HC kernels (neutral), FlashInfer PCIe IPC all-reduce
+(not in this FlashInfer build), MTP-1 (per-lane gain outweighed by a 36% smaller pool), n-gram speculation (1.31-1.38
+tokens per verify step offline, gate was ~1.8), pause-in-place admission (no gain at 48 or 64 lanes).
+
+## KV census (per GPU, per engine)
+- Per token: 12 QSA layers x 264 B (INT4 K+V for one 256-dim head, plus scales) + 12 indexer layers x 64 B (bf16
+  compressed key, 4 tokens per state) = 3,936 B. FN has 2 KV heads, so under TP2 each GPU holds its own head: the
+  main KV is not duplicated. Only the indexer key (1 MQA head) is held on both GPUs of a pair. Context parallelism
+  (DCP) is therefore not a 2x lever, and QSA does not support it anyway.
+- Per lane state: 36 GDN layers x 817 KB (conv + bf16 SSM) = 29.4 MB, PLE short-conv 184 KB, indexer raw-key ring 12 KB.
+- Waste: vLLM 0.30 packs the pool block-outermost, and one block is the widest group's pages side by side: 12 indexer +
+  12 QSA layers at 3,104 tokens = 12.2 MB. vLLM picks 3,104 so that one attention page covers one GDN state, then
+  pads every state page to it. Each lane holds one block per state group (3 GDN groups, PLE, ring): 61 MB of blocks
+  for 30 MB of state, plus ~6 MB of half-used tail block.
+- Fix under test: plugin `ARC2_FNX_KV_BLOCK=<tokens>` (kv_block.py) sets a smaller attention block and leaves state
+  pages unpadded; vLLM's own packing then splits GDN into more groups that fill their blocks. Same bytes per token,
+  same kernels. Model at 7.05 GiB/GPU and 55k context: 26.9 lanes per engine at 3,104 -> 29.1 at 1,248 (+8%, 9 KV
+  groups instead of 6) -> 29.6 at 832 (+10%, 12 groups). Box arc2fnx-kvpack-1023 (running) measures pool and decode
+  speed per block size and checks greedy text at 4k/8k/16k context against the base arm, which must match exactly.
+  eval120 knobs: `FNX_ACC_KV_BLOCK`, `FNX_ACC_UTIL`.
+
+## What this means for the cap
+Jack's 23-Oct finding (64k -> 80k cap adds ~10 solves per run at 9.5 solves/M) raises the KV of lanes that run long by
+up to ~25%. Scaling w48m's 167% peak by 80/65 gives ~205%: an 80k cap at 48 lanes would just touch the pool limit with
+M1 + M2 alone, and fit with the packing fix + M4 (~+14% by estimate). 56-64 lanes at 80k also need the next lever below.
+
+## Next KV levers
+- Lossless: shard the indexer's compressed keys by token across the TP pair (each rank stores half, scores its half,
+  exact top-k merge of the candidates): 768 -> 384 B/token/GPU of indexer keys (~+10% lanes), and it halves indexer
+  scoring per rank.
+- Lossy, waiting on Son: FP8 indexer keys (~+10%; an earlier INT4-KV + FP8-indexer combination corrupted mixed-length
+  prefills and would need that bug fixed), 8-bit GDN state (~+5% at 55k).
+
+Downloads on Son's PC: D:\codex-work\arc2-vllm-fnx\out\e120-w48m-final, e120-w56m-final, e120-w64m-cut1, phaseb-final.
