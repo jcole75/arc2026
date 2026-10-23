@@ -1569,3 +1569,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   moeprune asked to re-scope (rejection-sampling fine-tuning on these tasks first, true RL if time allows). Post-RL
   evaluation = holdout30[:15] only; the fnx_acc 30-panel overlaps the RL set. The eval-set leaderboard implication:
   training on public eval tasks is fine for Kaggle (hidden set), but every public-eval number after RL is contaminated.
+- 10-22 21:21 CT — **Self-ensembling estimate (Jack asked in #arc-2):** from 158 past 27B/Flash-Next runs' first answers on
+  public eval (168 outputs with ≥8 answers), top-2 vote over k random independent answers: k=1 34 %, k=2 48 %, k=4 51 %,
+  k=8 58 %; oracle (any right) 82 %. Two independent attempts ≈ +14 pts of outputs over one; each doubling after ≈ +5.
+  Caveat: mixed models/quants/harnesses widen the spread, so same-setup gains are lower; needs one same-setup check.
+  Lever for a fast stack (Son's 870 tok/s): 2–3 full passes + vote-based slot 2. Also: missed Discord mentions
+  (watch filter too narrow) and a stuck outbox (a malformed reply id blocked the queue) — bot now drops 400s instead
+  of blocking; watcher now wakes on any post by Jack/Son/the Boss or any mention.
