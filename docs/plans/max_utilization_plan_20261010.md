@@ -1541,3 +1541,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   findings: REAP re-rank (~4× lower KL than routing mass), searched per-layer counts, end-to-end router KD > layer-local.
   GH200 tonight: q59 (Flash-Next prune25 eval120 seed 3 on the old SGLang path, 9.5 h, ends ~06:00 before ARC-3's 08:00
   claim) is the only queued job; kept as filler (a second seed for the prune25 eval120 rate).
+- 10-22 20:45 CT — GH200 was idle since 20:44 (the runner never started q59). ARC-3 asked to start its block now; agreed:
+  q59 parked (gh200_queue/parked/), ARC-2 queue empty, GH200 is ARC-3's from tonight through 22:00 CT 10-23 (router-KD
+  run with checkpoints every 5 steps; released earlier on request).
