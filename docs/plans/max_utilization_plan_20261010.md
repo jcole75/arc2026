@@ -1612,3 +1612,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   variants. Running: panels fnxreapacc-001..004 (keep384/keep320_reapsum_tau, rtx6000x1 TP1, 16 lanes, INT8 dense,
   FP8 KV, 2 seeds; vs jack 16/16/18) and router KD fnxkd-001 on keep320_reapsum_tau (goal: 320 at jack-384 quality).
   Details: docs/experiments/flashnext_reap_restore_rl_20261022.md.
+- 10-23 00:20 CT — **Eval-set timed run, thinking on (the Boss's Kaggle hours, ~9 quota-h; reported by Bubba):** our v3 FP8-KV
+  entry (20 lanes) over the full 4.5 h, no restarts: Flash-Next reached 60/120 tasks = 77/172 outputs (~20 outputs/h),
+  solved 27/77 (35 %); ~2/5 capped, a few unparsed. Tail pass never ran (queue never drained). NVARC alone 23
+  (contaminated: trained on these puzzles). Kaggle ERROR is the notebook's clock check after all answers were written.
+  **Reading:** on the 20-lane v3 stack coverage, not accuracy, is the limit (~45–60 % of hidden outputs reached), so v3
+  is not an entry candidate; Son's 48-lane ~870 tok/s v6 is the only stack that covers everything — the tail/resume
+  work belongs on v6, where he measured ~2 h idle after the first pass. Capped share (~40 %) supports the resume step.
