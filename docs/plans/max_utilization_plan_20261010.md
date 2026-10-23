@@ -1707,3 +1707,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   keep-340 on accuracy with 84 fewer experts/layer**; keep-320 stays the accuracy pick. Single-GPU tok/s barely moves
   (top-10 decode either way); the L4 gain is KV memory: estimated (linear from 320 vs 340, not measured) ~2.3 GiB/GPU
   lighter, ~1.6M KV tokens/engine (+45 % vs keep340). Supports Son's 64-lane × 131k plan; measuring needs his load test.
+- 10-23 09:50 CT — **fnxacc-039 (short-first tail + resume smoke, 1-h window, ~$3):** ran clean (no errors), 11/30, but
+  the tail never fired: all 20 lanes held a request the whole hour (running + waiting = 20 at every sample; 15 running /
+  5 waiting on KV at the end), so the first pass never drained. The tail machinery itself ran clean on real servers in
+  037/038 (~70 tail requests); `short` only changes the pick order (mock-tested). Fixed a cosmetic off-by-one in
+  `tail_try` (first tail try was logged as 2; this is why 037/038 tries looked offset); tail seeds shift accordingly.

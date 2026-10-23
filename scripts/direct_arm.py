@@ -925,7 +925,7 @@ def main():
         return None
 
     def tail_run(t, j, which):
-        n = tries.get((t, j), 0)
+        n = tries.get((t, j), 1) - 1  # next_item already counted this try
         max_tokens = tail_budget()
         body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
                 "max_tokens": max_tokens,
