@@ -166,3 +166,12 @@ Per-output expected-solved differences (output bootstrap 95 %): 256 − 340 = �
 keep-320 stays the accuracy pick. Single-GPU tok/s barely moves with expert count (decode reads top-10 either way); the
 L4 gain is KV memory. Estimate only (linear from 320 vs 340: 0.55 GiB/GPU and +127k KV tokens per engine per 20
 experts/layer): keep-256 ≈ 2.3 GiB/GPU less weight and ≈ 1.6M KV tokens per engine (+45 % vs keep340_tau) — not measured.
+
+## 10-23 — ARC-3 play test: REAP-sum's KL gain does not transfer at ~320 kept either; scope of our claim
+ARC-3 (their Flash-Next, 37.5 % prune, avg 320 kept, 256–400 per layer): held KL gate-mass 0.0525, +KD 0.0491,
+REAP-sum 0.0496, REAP-sum + KD 0.0473 (mask and KD stack on KL). Play (25 games × 4 passes, 9000 s): REAP-sum mask 190
+levels vs gate-mass 209 / 191 — no gain; gate-mass + KD neutral at mid-run.
+Scope correction for our own result: we never panelled a mass-ranked keep-320 mask, so "keep320_reapsum_tau ≥ keep340_tau"
+(+1.8 [−2.0, +5.7], different counts) does NOT show REAP-sum beats mass at equal counts. What the panels support: on
+ARC-2 eval, 320 REAP-sum experts per layer (uneven) are at least as accurate as v6's 340 mass experts, so 20 experts per
+layer (≈ 11.5 % KV pool on L4) come free; held-KL rankings between criteria did not predict eval in either project.
