@@ -386,3 +386,6 @@ eval) and none on ARC-AGI-2: GPU time goes to work that can score. Parked jobs (
 the PoC models, full-attention RL control, seed-4 repeat. What carries over to the competition: REAP ranking (4× lower
 KL than routing mass; fixed Flash-Next's 50 % collapse in ARC-3's harness), searched per-layer budgets, end-to-end
 router KD > layer-local, `train_router.py --window` for long prompts, the fla-backward parity check.
+- Last job, q58k logit-only router KD (uniform REAP 50 %, fp32, lr 2e-5): held-out KL 0.00613 / 0.00564 / 0.00548 /
+  0.00539 / 0.00533 / 0.00530 (steps 25–150, still falling) vs logit+MSE best 0.00592 @75; accuracy 35.0 % vs 37.4 %
+  (n.s.). The MSE term is optional; sent to ARC-3.
