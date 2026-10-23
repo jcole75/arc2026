@@ -1595,3 +1595,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   REAP×freq ≈ mass (Jaccard ~0.93 vs jack). ARC-3's router-KD loop adapted to Albucino (FP8 PLE, arc2-keep-v1 masks,
   exact token reproduction on all 89 traces). fnxladder-001 (rtx6000x1, ≤3.5 h) = held KL for all 13 masks + teacher
   cache; then panels for the best 1–2 (≥2 replicates), router KD on the winner. Spend so far ~$2.30.
+- 10-22 23:20 CT — **Port step 1: resume-capped inside the tail pass.** Son's continue-capped pass (+3/30 on FN INT8 for
+  250k tokens, 12 solves/M vs the first pass's 8/M; `docs/experiments/l4_27b_vs_flashnext_continue_capped_20261022.md`)
+  folded into `direct_arm.py` as `--tail-resume`: the main pass keeps each capped no-answer request's messages and
+  reasoning in memory; that output's first tail try continues it (`/tokenize` chat prompt + reasoning →
+  `/v1/completions`, total generated ≤ `--tail-resume-total` 100k, bounded by `--context-tokens` and the tail clock);
+  later tries start fresh. Works in both tail orders (tier 1 = no answer). Test added (5 tail tests pass). Wired:
+  runtime cfg `direct_tail_resume`, builder `--tail-resume`, Son's `notebook_fnx_s48.py --tail-pass --tail-resume`
+  (v6 context 98,304 leaves ~25–30k resume room after a 64k cap), box switch `FNX_ACC_TAIL_RESUME=1`. Not yet run on a
+  real server; Son's go needed before any v6 Kaggle push.

@@ -81,3 +81,25 @@ def test_tiered_reruns_long_answer_and_votes(tmp_path, monkeypatch):
     assert sub["a"][0]["attempt_1"] == [[5]], "two reruns agreeing beat the single long first answer"
     assert sub["a"][0]["attempt_2"] == [[1]]
     assert sub["b"][0]["attempt_1"] == [[9]] and sub["b"][0]["attempt_2"] == [[5]]
+
+
+def test_tail_resume_continues_capped_reasoning(tmp_path, monkeypatch):
+    def answer(body, n):
+        if "tokens" in body:                               # /detokenize
+            return io.BytesIO(json.dumps({"prompt": "<|im_start|>assistant\n<think>\n"}).encode())
+        if "messages" in body and "max_tokens" not in body:  # /tokenize of the chat prompt
+            return io.BytesIO(json.dumps({"tokens": list(range(100))}).encode())
+        if "prompt" in body and "max_tokens" not in body:    # /tokenize of the reasoning
+            return io.BytesIO(json.dumps({"tokens": list(range(50))}).encode())
+        if "prompt" in body:                                 # /v1/completions: the resume finishes and answers
+            assert len(body["prompt"]) == 150 and body["max_tokens"] <= 100000 - 5
+            return io.BytesIO(json.dumps({"choices": [{"text": "more\n</think>\n[[5]]", "finish_reason": "stop"}],
+                                          "usage": {"prompt_tokens": 150, "completion_tokens": 7}}).encode())
+        a = "[[3]]" in body["messages"][0]["content"].split("--Test Input--")[-1]
+        return reply(None, "length") if a else reply([[9]])
+    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-resume", "--tail-max-tries", "1",
+                                                  "--context-tokens", "131072"], answer)
+    tail = [r for r in recs if r.get("tail") and r["task"] == "a"]
+    assert tail and tail[0]["resumed"] and tail[0]["first_pass_tokens"] == 5
+    assert sub["a"][0]["attempt_1"] == [[5]], "the resumed reasoning's answer fills the capped output"
+    assert not any("prompt" in b and "max_tokens" in b for b in seen[:2]), "main pass never uses completions"

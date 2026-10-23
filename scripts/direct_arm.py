@@ -380,6 +380,11 @@ def main():
     ap.add_argument("--tail-tokens-per-second", type=float, default=20.0,
                     help="per-lane decode rate used to cap tail requests so they finish before the hard deadline")
     ap.add_argument("--tail-min-tokens", type=int, default=8192, help="skip tail launches that cannot get this many tokens")
+    ap.add_argument("--tail-resume", action="store_true",
+                    help="the first tail try of a capped output without an answer continues its own reasoning "
+                         "(/tokenize + /v1/completions, vLLM) instead of starting over; later tries start fresh")
+    ap.add_argument("--tail-resume-total", type=int, default=100000,
+                    help="generated tokens per resumed output, first pass included")
     ap.add_argument("--tail-priority", choices=["basic", "tiered"], default="basic",
                     help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up")
     args = ap.parse_args()
@@ -528,6 +533,45 @@ def main():
             return result["grid"], result["content"], reasoning + ("\n" + result["reasoning"] if result["reasoning"] else "")
         return grid, content, reasoning
 
+    capped = {}  # (t, j) -> the capped first request and its reasoning, for --tail-resume
+
+    def keep_capped(t, j, rec, msgs, reasoning, grid):
+        if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
+            with lock:
+                capped[(t, j)] = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
+                                  "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
+
+    def post_path(path, body, timeout=86400):
+        req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+
+    def resume_capped(rec, saved, max_tokens):
+        """Continue a capped request from its own reasoning: chat prompt + reasoning as a raw completion prompt."""
+        kw = {"model": args.model}
+        prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
+                                         "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
+        text = saved["reasoning"]
+        if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
+            text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
+        reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
+        extra = min(max_tokens, args.tail_resume_total - saved["tokens"],
+                    args.context_tokens - len(prompt) - len(reasoning) - 64)
+        rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
+        if extra < args.tail_min_tokens:
+            rec.update(finish="no_room", parsed=False)
+            return None
+        body = {**kw, "prompt": prompt + reasoning, "max_tokens": extra, "skip_special_tokens": False,
+                "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})}
+        c = post_path("/v1/completions", body)
+        out_text = c["choices"][0].get("text") or ""
+        content = out_text.split("</think>", 1)[1] if "</think>" in out_text else ""
+        grid = parse_grid(content.split("<|im_end|>", 1)[0])
+        rec.update(finish=c["choices"][0].get("finish_reason"), usage=c.get("usage"), parsed=grid is not None,
+                   answered_after_think="</think>" in out_text)
+        return grid
+
     def post(body):
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
@@ -658,6 +702,7 @@ def main():
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+                keep_capped(t, j, rec, msgs, reasoning, grid)
                 u = rec.get("repair_usage") or resp.get("usage") or {}
                 hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
                 # keep the turn as history only when it ended normally with an answer
@@ -755,6 +800,7 @@ def main():
                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
             if not isinstance(j, tuple):
                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
+                keep_capped(t, j, rec, body["messages"], reasoning_text, grid)
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
@@ -873,14 +919,19 @@ def main():
         rec = {"task": t, "test_index": j, "attempt": which, "tail": True, "tail_try": n + 1, "max_tokens": max_tokens,
                **frame.metadata(), "seed": body["seed"], "launched_seconds": round(time.time() - t0, 1)}
         started, grid = time.time(), None
+        with lock:
+            saved = capped.pop((t, j), None) if which == 1 and sub[t][j]["attempt_1"] in (None, [[0]]) else None
         try:
-            resp = post(body); c = resp["choices"][0]
-            content = c["message"].get("content") or ""
-            reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
-            grid = parse_grid(content)
-            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
-                       reasoning_chars=len(reasoning))
-            grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+            if saved is not None:
+                grid = resume_capped(rec, saved, max_tokens)
+            else:
+                resp = post(body); c = resp["choices"][0]
+                content = c["message"].get("content") or ""
+                reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+                grid = parse_grid(content)
+                rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                           reasoning_chars=len(reasoning))
+                grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)

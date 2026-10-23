@@ -76,6 +76,8 @@ def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     if cfg.get("direct_tail_pass"):  # Jack 10-22: never leave clock open; tail attempts run to the hard deadline
         argv += ["--tail-pass", "--tail-max-tries", "2", "--tail-tokens-per-second",
                  str(cfg.get("direct_tail_tokens_per_second", 18.0)), "--tail-priority", cfg.get("direct_tail_priority", "tiered")]
+        if cfg.get("direct_tail_resume"):  # Son 10-22: capped outputs continue their own reasoning (+3/30 on FN INT8)
+            argv += ["--tail-resume", "--tail-resume-total", str(cfg.get("direct_tail_resume_total", 100000))]
     return argv
 
 
