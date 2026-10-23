@@ -113,3 +113,10 @@ to a stability result:** in a visible session Kaggle's `arc-agi_test_challenges.
 33k), so neither the solve count nor the token rate is comparable to the eval-difficulty panels. What it does prove:
 the FP8-KV entry boots and holds 20 lanes for hours on Kaggle hardware with the real NVARC pass in front of it. A
 meaningful Kaggle throughput test needs the timed build pointed at the public evaluation challenges (builder change).
+
+**MTP on L4 (10-22, fnxacc-035):** FP8 KV + vLLM qwen4_exp_mtp with 2 draft tokens, 16 lanes: 149 tok/s (2nd half) with
+42 KV preemptions, 14 of 30 reached in the window (7 solved of 10 answered) vs ~280 tok/s without MTP. The draft layer
+loads the checkpoint's unquantized bf16 MTP experts (no Marlin path; the global flag had to be dropped) plus its own KV,
+which takes the memory that sets resident lanes. Closed for the L4 entry in this form. Son's stack runs an MTP drafter
+with an fp8 draft KV on SGLang; that variant is untested here.
+

@@ -1512,3 +1512,179 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Not changed: the 12-h safety margins (hidden cap 11 h 45, archive reserve 10 min) — the submission is written at
   the end, so a run killed at 12 h scores nothing; tighten only after a timed run shows the archive step's real duration.
 - 10-22 18:19 CT — **Son submitted the 10-22 entry (~18:17 CT)** on his Flash-Next stack (v5). Score expected ~10-23 morning.
+- 10-22 19:19 CT — **fnxacc-035 (FP8 KV + MTP-2, vLLM, L4, 16 lanes): 149 tok/s, 42 KV preemptions, 7/10 answered solved,
+  14/30 reached → MTP closed for our vLLM L4 entry** (bf16 draft experts + draft KV cost resident lanes). Son's v6 runs
+  MTP on SGLang with fp8 draft KV — different path, not tested by us. Son: the top-4 partial expert loading is a separate
+  local experiment, not in v6; he is pushing his ARC-2 material now.
+- 10-22 19:35 CT — **Eval-set timed run (markbarney) is INVALID as a capability test: thinking was off.** C25's visible
+  path passes `--no-think` (meant for the short canaries); the timed build lifted the caps (65k, xhigh) but not that
+  flag. Run manifest: no_think True, all 172 first attempts 'stop', median 9.6k tokens, reasoning empty. Result:
+  2 h 15 total, NVARC 36 min (reduced augmentation), Flash-Next drained all 120 tasks; 26/167 outputs per Bubba's scoring,
+  23 from NVARC (whose original model trained on public eval, so inflated) → Flash-Next without thinking added ~3. Fix:
+  c26 client_command drops --no-think (and restores min-useful-tokens) when cfg timed_visible_seconds; timed notebook
+  rebuilt with the tail pass as well. A rerun needs ~18 quota-h on a teammate account (Ronen ~9 h left, Boss ~18 h);
+  reset Fri 19:00 CT.
+- 10-22 19:44 CT — **fnxacc-034 (ThinkingCap-Flash-Next FP8 panel) closed without a score**: after 6 Spot preemptions it got a
+  box and the download failed its own check (155.5 of 186 GB, snapshot_download returned an error; likely a file pattern
+  or disk issue in the FULL-kind path, not investigated). $2.39 spent. Not rerun: the 27B ThinkingCap precedent (5/50 vs
+  10/50) sets a low prior, and Jack is fine to skip it. Revisit only on new evidence.
+- 10-22 19:56 CT — **CORRECTION (moeprune) to the 10-22 morning memory-hole RL entry:** the matched bf16 full-attention
+  pre-RL baseline is 32.9 %, not the FP8-served 38.5 %. Paired, bf16, 468 tasks: pre-RL W2048 17.9 / full 32.9 %;
+  after 20 RL steps under the window W2048 25.4 % (+7.5, p 0.0009) / full 40.4 % (+7.5, p 0.0003); 10 steps W2048 19.0 %
+  (n.s.). RL lifted BOTH modes equally and the window gap stayed ~15 points — it did NOT "recover a third of the gap";
+  the gain is a shorter, more decisive model (full-attention cap hits 62.6 → 41.2 %). Implication for the 27B: ordinary
+  RL may buy the same windowed gain, so window-specific RL infrastructure may be unnecessary. Tonight the window
+  continuation (q58l) is replaced by a full-attention RL control (same start, 20 steps, evaluated under W2048 and full;
+  ~11 h, preempted at ARC-3's 08:00 claim, finishes after their block).
+- 10-22 20:19 CT — **Jack stopped the moeprune PoC** (small synthetic forge puzzles; GPU time should go to things that can
+  score). Its queued jobs are parked in gh200_queue/parked/; only q58k (router KD for ARC-3, ~20 min) finishes. Carry-over
+  findings: REAP re-rank (~4× lower KL than routing mass), searched per-layer counts, end-to-end router KD > layer-local.
+  GH200 tonight: q59 (Flash-Next prune25 eval120 seed 3 on the old SGLang path, 9.5 h, ends ~06:00 before ARC-3's 08:00
+  claim) is the only queued job; kept as filler (a second seed for the prune25 eval120 rate).
+- 10-22 20:45 CT — GH200 was idle since 20:44 (the runner never started q59). ARC-3 asked to start its block now; agreed:
+  q59 parked (gh200_queue/parked/), ARC-2 queue empty, GH200 is ARC-3's from tonight through 22:00 CT 10-23 (router-KD
+  run with checkpoints every 5 steps; released earlier on request).
+- 10-22 20:48 CT — Jack: the PoC stop means "do things on the real models now". Actions: (1) REAP + searched-counts mask
+  for the real Flash-Next handed to the moeprune session (routing-capture plugin + mask tools + fnx_acc panel; boxes
+  until the GH200 frees); (2) **fnxacc-036**: tail-pass measurement on an on-demand US L4 box (FP8 KV, 20 lanes, entry
+  client = second guess + tail pass, 2-h window so the queue drains and the tail runs); (3) next: port the tail pass +
+  FP8 settings onto Son's v6 stack for tomorrow's entry. boxjobs client gained --prefer-us / --on-demand.
+- 10-22 20:49 CT — **Jack: "REAP re-rank the Flash-Next, then restore, then RL it."** The PoC recipe on the real model:
+  REAP + searched counts mask → router-KD restore (end-to-end, fp32 masters) → short RL (LoRA, ARC-2 training tasks,
+  held-out panel). Handed to the moeprune session with a request for a feasibility/scoping note first (memory per step
+  for a ~180B-total MoE, GH200 vs rtx6000x4, wall time, what to cut to land a checkpoint in 4–5 days). The GH200 comes
+  back from ARC-3 if the plan needs it (agreement currently runs to 22:00 CT 10-23).
+- 10-22 20:50 CT — **moeprune scoping (REAP → restore → RL on the real Flash-Next):** experts ~121B params (W4: 64 GB
+  unpruned, 48 GB keep-384, 40 GB keep-320), dense ~7B; no HF implementation, so restore must reuse ARC-3's router-KD
+  loop (W4 frozen, exact-torch DeltaNet, 63 GiB peak) on the GH200. (1) REAP: ~1 day on boxes (capture MoE inputs of
+  ~100k tokens via an extended routing_capture.py, offline per-expert gate×‖output‖ from dequantised W4, masks at
+  keep-384/320 via make_uneven_masks.py, ≥2 panel replicates each; ~$40–60). (2) Router-KD restore: ~1.5 days, needs a
+  GH200 night + teacher-cache pass; throughput risk 40–56 grad tok/s until ARC-3's bulk-dequant fix. (3) RL: judged
+  not feasible in 4–5 days (≈15 h per step at a 64k cap; near-zero reward at 16k; vLLM+trainer time-sharing untested);
+  fallback rejection-sampling fine-tuning ≈2 GH200 days. Confirmed to moeprune: calibration = C23b training traces (+
+  fresh training-task traces from boxes), served experts = Albucino rev c6af9fee; go on step 1 tonight. RL cut put to Jack.
+- 10-22 20:52 CT — **Jack on RL data:** not ARC-2 training tasks; in-distribution mid-range tasks incl. ARC-2 eval items, holding
+  out the first 15 of holdout30. Built `data/rl/arc2_rl_midrange_20261022.json`: 93 outputs / 74 eval tasks (rare 41,
+  sometimes 52, from the 10-19 unsolved-puzzles report), holdout30[:15] excluded (21 outputs). RL stays in the plan;
+  moeprune asked to re-scope (rejection-sampling fine-tuning on these tasks first, true RL if time allows). Post-RL
+  evaluation = holdout30[:15] only; the fnx_acc 30-panel overlaps the RL set. The eval-set leaderboard implication:
+  training on public eval tasks is fine for Kaggle (hidden set), but every public-eval number after RL is contaminated.
+- 10-22 21:21 CT — **Self-ensembling estimate (Jack asked in #arc-2):** from 158 past 27B/Flash-Next runs' first answers on
+  public eval (168 outputs with ≥8 answers), top-2 vote over k random independent answers: k=1 34 %, k=2 48 %, k=4 51 %,
+  k=8 58 %; oracle (any right) 82 %. Two independent attempts ≈ +14 pts of outputs over one; each doubling after ≈ +5.
+  Caveat: mixed models/quants/harnesses widen the spread, so same-setup gains are lower; needs one same-setup check.
+  Lever for a fast stack (Son's 870 tok/s): 2–3 full passes + vote-based slot 2. Also: missed Discord mentions
+  (watch filter too narrow) and a stuck outbox (a malformed reply id blocked the queue) — bot now drops 400s instead
+  of blocking; watcher now wakes on any post by Jack/Son/the Boss or any mention.
+- 10-22 21:27 CT — Re-ranking on the same past-run sample (top-2 of k first answers per output): plain vote 48.9/50.6/58.1 %
+  at k=3/4/8; ties to shorter traces 50.6/52.2/58.7 %; ties to longer traces 47.2/48.9/57.3 %; pure inverse-length
+  weighting 50.6/52.0/57.5 %. Shorter-trace tie-break is a small free gain at 3–4 answers. Next once same-setup passes
+  exist: training-pair check when a rule/program is given, NVARC top as a voter. Jack's view (#arc-2): multi-pass
+  needs a chooser (majority, weighting, slotting, re-ranking).
+- 10-22 21:37 CT — **Tiered tail (Jack: "we should queue tests of that"):** `direct_arm.py --tail-priority tiered`: idle lanes
+  re-run (1) no-answer outputs, (2) answers after ≥60k tokens, (3) answers under 15k tokens, (4) first/follow-up
+  disagreements, (5) empty slot 2; reruns of answered outputs vote with the first answer and follow-up (slot-1 ties
+  keep the first answer, slot-2 ties prefer independent reruns; NVARC-gated slot 2 untouched). Test added (6 pass).
+  Entry runtime now defaults to tiered. Box pair on the 30-panel, FP8 KV, 20 lanes, 2-h window: fnxacc-036 (basic
+  order, on-demand, running) vs fnxacc-037 (tiered, Spot + prefer-US, queued). Tier rates from past runs: ≥60k-token
+  answers ~24 % right, <15k ~31 %, 15–60k ~46–56 % (small mixed sample).
+- 10-22 22:56 CT — **REAP step 1 (moeprune):** capture done (unpruned Albucino, 89 ARC-2 training outputs, 73/75 answered
+  solved; 60k token rows × 48 layers; offline recompute within 0.3–0.55 % of the server's MoE output). 12 masks (mass /
+  REAP-mean / REAP×freq × uniform / equal-tau × keep-384 / 320). Early read: REAP-mean keeps only 94 % of routing mass at
+  keep-384 (worst layers 85–89 %) vs keep384_jack 98.7 % and mass-tau 99.1 % — consistent with Son's "non-REAP better";
+  REAP×freq ≈ mass (Jaccard ~0.93 vs jack). ARC-3's router-KD loop adapted to Albucino (FP8 PLE, arc2-keep-v1 masks,
+  exact token reproduction on all 89 traces). fnxladder-001 (rtx6000x1, ≤3.5 h) = held KL for all 13 masks + teacher
+  cache; then panels for the best 1–2 (≥2 replicates), router KD on the winner. Spend so far ~$2.30.
+- 10-22 23:20 CT — **Port step 1: resume-capped inside the tail pass.** Son's continue-capped pass (+3/30 on FN INT8 for
+  250k tokens, 12 solves/M vs the first pass's 8/M; `docs/experiments/l4_27b_vs_flashnext_continue_capped_20261022.md`)
+  folded into `direct_arm.py` as `--tail-resume`: the main pass keeps each capped no-answer request's messages and
+  reasoning in memory; that output's first tail try continues it (`/tokenize` chat prompt + reasoning →
+  `/v1/completions`, total generated ≤ `--tail-resume-total` 100k, bounded by `--context-tokens` and the tail clock);
+  later tries start fresh. Works in both tail orders (tier 1 = no answer). Test added (5 tail tests pass). Wired:
+  runtime cfg `direct_tail_resume`, builder `--tail-resume`, Son's `notebook_fnx_s48.py --tail-pass --tail-resume`
+  (v6 context 98,304 leaves ~25–30k resume room after a 64k cap), box switch `FNX_ACC_TAIL_RESUME=1`. Not yet run on a
+  real server; Son's go needed before any v6 Kaggle push.
+- 10-23 00:05 CT — **REAP ladder (moeprune, fnxladder-002, $0.64):** held KL vs unpruned Albucino (14 held ARC-2 training
+  sequences, paired CI vs keep384_jack): keep384_reapsum_tau 0.00258 (−22 %, CI excludes 0) < reapsum_uniform 0.00274 <
+  mass_tau 0.00285 < reap_tau 0.00298 < mass_uniform 0.00312 < jack 0.00331 ≈ reap_uniform 0.00333. Best keep-320:
+  reapsum_tau 0.00450 (+36 % vs jack-384); REAP-mean/mass 0.0050–0.0055 there. REAP×frequency beats mass at both sizes
+  (fits Son's "non-REAP better" if his REAP was the mean). All top-1 ≥ 97.5 %, so a 30-panel cannot separate 384
+  variants. Running: panels fnxreapacc-001..004 (keep384/keep320_reapsum_tau, rtx6000x1 TP1, 16 lanes, INT8 dense,
+  FP8 KV, 2 seeds; vs jack 16/16/18) and router KD fnxkd-001 on keep320_reapsum_tau (goal: 320 at jack-384 quality).
+  Details: docs/experiments/flashnext_reap_restore_rl_20261022.md.
+- 10-23 00:20 CT — **Eval-set timed run, thinking on (the Boss's Kaggle hours, ~9 quota-h; reported by Bubba):** our v3 FP8-KV
+  entry (20 lanes) over the full 4.5 h, no restarts: Flash-Next reached 60/120 tasks = 77/172 outputs (~20 outputs/h),
+  solved 27/77 (35 %); ~2/5 capped, a few unparsed. Tail pass never ran (queue never drained). NVARC alone 23
+  (contaminated: trained on these puzzles). Kaggle ERROR is the notebook's clock check after all answers were written.
+  **Reading:** on the 20-lane v3 stack coverage, not accuracy, is the limit (~45–60 % of hidden outputs reached), so v3
+  is not an entry candidate; Son's 48-lane ~870 tok/s v6 is the only stack that covers everything — the tail/resume
+  work belongs on v6, where he measured ~2 h idle after the first pass. Capped share (~40 %) supports the resume step.
+- 10-23 01:15 CT — **REAP panels, interim (moeprune; 30-panel, fnxacc-030 config, rtx6000x1 TP1, ~$1 each):**
+  keep384_reapsum_tau 12/30 and 13/30 (10–12 capped) vs jack-384 16/16/18 (7–8 capped); misses b0039139 and 16de56c4
+  (jack 3/3) — lower held KL on short training replies did not carry over to long eval reasoning; **not adopted**.
+  keep320_reapsum_tau **17/30** (seed 22, 8 capped): 13 of jack's 14 always-solved + 97d7923e and 78332cb0 (jack never);
+  second-half 549 tok/s vs 457/517 for reapsum384. Replicate fnxreapacc-004 running; a third if it agrees. fnxkd-001
+  died at its first checkpoint (export key name; fixed, test added); fnxkd-002 (KD on keep320_reapsum_tau) queued.
+  If keep320 holds over replicates it is a candidate mask for Son's v6 (fewer experts = more lanes on L4).
+- 10-23 02:15 CT — **fnxacc-037 result (tiered tail, FP8 KV, 20 lanes, 2-h window, 1 Spot preemption, ~$5):** 16/30,
+  the same as the no-tail FP8 runs (16/16/18). 39 tail requests: (a) 8 fresh reruns of no-answer outputs all capped
+  again at ~64k (0/8) — b9e38dc0, faa9f03d, 7666fa5d, 5545f144, eee78d87, 2b83f449, 28a6681f, 78332cb0; Son's resume
+  rescued eee78d87 and 28a6681f, so resume, not rerun, is the right first move for capped outputs; (b) reruns of
+  answered outputs re-confirmed 7 right answers by vote (bf45cf4b, 16de56c4, f931b4a8, 31f7f899, 291dc1e1, 1ae2feb7) and
+  flipped no right answer away; none turned a wrong answer right (7b5033c1, dbff022c, d35bdbdc, 3dc255db, 97d7923e,
+  b0039139, 4c3d4a41, 247ef758 stayed wrong); (c) ~12 late launches were cut by the clock (length at 9–28k).
+  Reading: tiered reruns are safe (no losses) but bought nothing on this panel; fnxacc-038 (same + `--tail-resume`)
+  tests whether resuming the capped ones does. Preemption restarted the client mid-tail, so try counts are offset.
+- 10-23 03:50 CT — **fnxacc-038 result (tiered tail + `--tail-resume`, same config, 1 preemption, ~$6):** 18/30, but all
+  18 came from first answers (first-answer right 18, final two slots 18; tail gained 0, lost 0) — the +2 over 037 is
+  seed noise (panel spread ±4–5). Resume ran on 6 capped outputs (2b83f449, dd6b8c4b, 5545f144, faa9f03d, 7666fa5d,
+  b9e38dc0): 2 answered (both wrong), 4 capped again. Room was only ~12k extra tokens because the box job's context is
+  81,920 (65,536 cap + prompt); Son's rescues needed +2.6k–6k, so room was not the only issue, but this is a weak test.
+  31 tail requests in all; 5 rerun answers right, all on outputs already solved.
+  **Reading across 037+038 (~70 tail requests): the tail pass, with or without resume, added 0 solves on this panel and
+  lost none.** It is harmless filler for idle lanes, not a score lever; keep it on v6 (it only spends idle time, and v6
+  has ~2 h idle with 98k context ≈ 28k resume room) but do not count on it. Not re-testing on the 20-lane stack.
+- 10-23 04:30 CT — **REAP panels complete (moeprune; 30-panel, rtx TP1 / FP8 KV, ~$1 each):** keep384_jack 16/18/16 (median
+  16); keep320_reapsum_tau 17/14/15 (median 15); keep340_tau (v6's mask) 13/14 (13.5); keep384_reapsum_tau 12/13 (dropped).
+  Paired per-output diffs: 320reapsum − 340tau = +1.8 [−2.0, +5.7]; 320reapsum − jack384 = −1.3 [−3.7, +1.3]. L4x4 at the
+  v6 shape (DP2×TP2+EP4, INT4 KV, 24 seqs/engine, 98k): KV pool 1,240,755 vs 1,113,226 tokens per engine (+11.5 %),
+  weights 13.85 vs 14.4 GiB/GPU; keep320 504 tok/s overall at ~30 running lanes (holdout30 cannot fill 48; a 48-lane
+  number needs eval120). keep340 speed box crashed at 100 s (CUDA illegal memory access → NCCL); rerun fnxspeed340-002
+  running. Router KD on keep320 (fnxkd-002, $1.76): held KL −4 %, not panelled (inside noise). **Recommendation:**
+  `flashnext_vllm/masks/reap_arc2/keep320_reapsum_tau.json` as a drop-in for keep340_tau in v6 (uneven,
+  ARC2_FNX_PER_LAYER_EXPERTS=1) — same-or-better accuracy, ~11 % more KV per engine; v6 canary is Son's call. Line
+  spend 10-22/23 ≈ $16.
+- 10-23 05:55 CT — **fnxspeed340-002 ($1.10) crashed like 001:** ~100 s into the client, CUDA illegal memory access → NCCL
+  "unhandled cuda error", all 50 requests failed. Same bundle/env as fnxspeed320-001, which ran 65 min clean (per engine
+  253 tok/s mean at 14.6 running, KV peak 80–84 % of 1.24M). Both masks EP4-aligned; cause not isolated. Job is
+  fnx_acc_k340 (24 seqs/engine, BF16 indexer, INT4 KV), maybe not byte-identical to v6. keep340_tau 2/2 crashes vs
+  keep320_reapsum_tau 0/1 at this shape — flagged to Son. REAP line on hold pending Son; line spend ≈ $17.
+- 10-23 06:30 CT — **Son's 10-22 submission scored 35.97** (Flash-Next v6, 48 lanes): −3.3 vs best 39.31 (27B n16 + long
+  NVARC), +1.9 vs 34.03; inside the ~±3 spread between near-identical 27B entries, so Flash-Next on the hidden set is
+  roughly level with the 27B, not clearly ahead. v6 left ~2 h idle; levers for it: fill the idle time (multi-pass /
+  tail — but tail added 0 on the panel), keep320_reapsum_tau (+11 % KV), and longer cap now that coverage is complete.
+- 10-23 06:40 CT — Correction: "v6 idles ~2 h" is not measured. It is the estimate in Son's fn-tail-time.md (first pass
+  ~4.2 h of the ~6.1 h FN window; ~2 h idle only if NVARC takes ~5 h AND the hidden set is eval120-sized; if the hidden
+  set is ~2× eval120, nothing idles and ~70 % of outputs are reached). Neither condition is confirmed. Son is reworking
+  the second pass himself.
+- 10-23 07:05 CT — **Desk finding: Flash-Next's token cap is the lever, not retries.** Four GH200 eval120 Flash-Next runs at
+  a 102,400 cap (nvfp4 ×2, prune12, prune25; 172 outputs each, first answers), re-scored as if capped lower:
+  | cap | solved per run (4 runs) | tokens per run | marginal solves/M |
+  |---|---|---|---|
+  | 48k | 50 / 49 / 43 / 47 | ~6.8M | 6.9 (average) |
+  | 64k | 63 / 63 / 52 / 64 | ~8.3M | 9.4 |
+  | 80k | 77 / 70 / 64 / 71 | ~9.3M | 9.5 |
+  | 88k | 80 / 73 / 67 / 73 | ~9.7M | 7.1 |
+  | 100k | 83 / 76 / 73 / 75 | ~10.1M | 8.4 |
+  64k→80k adds +10 solves per run (of 172 outputs, ≈ +6 % of outputs) for +13 % tokens, at a marginal rate (9.5/M)
+  above the first pass's average (~7.3/M) — so it pays even when coverage-limited, as long as the uncovered outputs
+  are no richer than average (they are the largest tasks, likely poorer). 64k→88k: +13.5/run for +18 % tokens. This
+  explains the null tail results: capped outputs are mostly real long solves, and they need the room in one pass, not
+  a fresh restart. Caveats: GH200 NVFP4 checkpoints, not v6's keep340 INT8; L4 decode is slower at depth and longer
+  caps cost lanes (v6 98k context fits an ~88k cap). Proposal to Son: v6 with cap 81,920 (or 88k) as the next entry
+  test. GH200 not needed for this; no GH200 job queued.
+- 10-23 07:25 CT — **Son's next submission plan (#arc-2 07:17):** REAP-256 with 4 experts skipped, 131k context × 64
+  lanes, each puzzle runs to completion (no cap). Our input to him: the cap data supports running long to ≥100k (8–9.5
+  solves/M per slice; nothing measured above 102k, ~15 % still capped there, so consider a soft stop ~110–120k); 64 ×
+  131k far exceeds the KV pool (~1.2M tokens/engine at 320 experts), so expect preemptions; REAP-256 is untested on eval
+  (at 384 the best-KL mask lost on eval), offered a 30-panel of a REAP-256 mask (~$1/run, rtx) before he submits.

@@ -1,0 +1,150 @@
+# Flash-Next (served Albucino W4A16 hybrid): REAP re-rank → restore → RL (from 2026-10-22)
+
+Jack (via Lattice, 10-22 evening): "if we can REAP re-rank the Flash-Next, then restore, then RL it" — the moeprune
+recipe (docs/experiments/moeprune_memhole_poc_20261020.md) on the real competition model, measured on ARC-2.
+
+## Ground rules
+- Served model: albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE rev c6af9fee (auto-round W4A16, auto_gptq packing, sym g128),
+  dense INT8 (requant_dense.py), lm_head unquantized. REAP stats and router KD must use these expert weights (not Intel's).
+- Calibration: ARC-2 TRAINING tasks only. Accuracy: fnx_acc 30-output eval panel (reference keep384_jack 16/16/18 of 30
+  with FP8 KV at 20 lanes; replicate spread ±4–5) — valid until RL, which trains on mid-range eval tasks; after RL,
+  evaluation uses the first 15 holdout30 tasks (held out from the RL set, data/rl/arc2_rl_midrange_20261022.json).
+- Budget: arc2-jobs boxes (daily cap $100); GH200 from ARC-3 when needed (Lattice arranges).
+
+## Step 1 — REAP re-rank
+- `fnx/plugins/arc2_fnx_plugins/reap_capture.py` (env ARC2_FNX_REAP_CAPTURE): per forward, every 16th real token's MoE
+  input, MoE output (routed + shared), top-10 ids and renormalised weights, same rows in all 48 layers, ≤ 60k rows per
+  layer; eager mode. Stub test `fnx/plugins/tests/test_stub_reap_capture.py`.
+- `arc2vllm/reap_score.py`: dequantises each layer's 512 experts from the checkpoint, recomputes every routed expert
+  output, accumulates count / mass / REAP / EAN / peak; validates Σ w·E(x) + shared against the server's captured
+  output (CPU test with a packed fake checkpoint: REAP sums match a direct computation to 3e-4, reconstruction 0.3 %).
+- `arc2vllm/make_reap_masks.py`: REAP ranking (shrunk toward 0 for rare experts), super-expert guard, uniform and
+  equal-tau per-layer counts at keep-384 / keep-320; report vs keep384_jack.
+- Job `flashnext_vllm/jobs/fnx_reap` (copy of fnx_acc): unpruned hybrid TP1 on one RTX PRO 6000, FP8 KV, 16 lanes,
+  200 random ARC-2 training tasks (215 outputs, ≤ 12k-char prompts), 32k cap, 90-min capture window, then scoring.
+  Run fnxreap-001 submitted 10-22 20:56 CT (rtx6000x1 Spot, $1.20/h).
+
+## Step 2 — restore (router KD): plan (10-22 21:30 CT)
+- ARC-3's loop copied read-only to `flashnext_vllm/router_kd/` (from jcole75/arc3-agent-research fdce97c,
+  scripts/router_kd/; runbook research/router_kd_pilot_runbook.md there). Bulk W4 experts (243k grad tok/s on the
+  GH200), exact segmented-torch DeltaNet (fla failed their parity gate on Flash-Next), prefix-no-grad + window KD,
+  held-KL eval, router-override export.
+- Albucino fits it with little change: only the routed experts are quantized (all other tensors bf16, same names as
+  Intel), the expert tensor names equal their EXPERT_NAME, and the auto_gptq convention (qweight [K/8, N], stored zero 7)
+  is what their dequant expects. Patch needed: read experts from the checkpoint itself (ExpertCache(source=DenseSource))
+  instead of their per-layer cache; check that their n-gram (PLE) loader handles Albucino's FP8 PLE tables.
+- Data: convert the fnxreap-001 client traces (unpruned model on ARC-2 training tasks) into their examples.jsonl; build
+  the teacher cache with the unpruned Albucino model on the GH200 (after ARC-3's block, 10-23 22:00 CT).
+
+## 10-22 22:00 CT — REAP is not a given on Flash-Next
+ARC-3 measured REAP ranking at their per-layer counts (reapnu375) vs gate-mass at the same counts (base375) on Flash-Next:
+held KL 0.0771 vs 0.0525 (plain W4, 400k held tokens) — the criterion, not the allocation, is worse there, opposite to
+Qwen3.6 (yet REAP-50 fixed the 50 % collapse in their game harness, 22 vs 9 levels). So the mask builder now emits three
+criteria from the same ARC-2 training capture — `mass` (keep384_jack's criterion), `reap` (REAP mean), `reapsum`
+(REAP × frequency) — at uniform and equal-tau counts, keep-384 / keep-320. Selection: forward-only held-KL ladder on the
+GH200 (ARC-3's mask_ladder, ~minutes per mask) after their block, then panel runs for the 1–2 best only.
+
+## 10-22 21:45 CT — router_kd adapted to Albucino; ladder moves to a box (GH200 is ARC-3's until 10-23 21:40)
+- Son (#arc-2, 21:12): "tested REAP vs non REAP and found non REAP better" (no setup yet; Lattice asked for variant,
+  mask size, panel, replicates). Consistent with ARC-3's KL result; the ladder ranks mass vs REAP vs REAP-sum anyway.
+- Albucino's PLE n-gram tables are FP8 E4M3 (128 shards × [2.5M, 160] per PLE layer) with one bf16 `weight_scale`
+  per table; dequant = fp8 × scale (checked against the Red Hat checkpoint's BF16 table, 2000 rows: rel err 2.7 %,
+  q/s and q alone are off by 10^3+). router_kd changes (f073775b + this note): checkpoint.py reads F8_E4M3 (and writes
+  it), ShardedEmbedding gathers FP8 rows as bytes (no CPU fp8 index) and scales, `--experts dense` reads the routed
+  experts from the checkpoint itself, `kept_from_mask` reads arc2-keep-v1 masks, data.Encoder passes pre-tokenized
+  examples through (ARC-3's session-log tooling is not needed), `arc2_examples.py` turns direct_arm traces into
+  examples (served template render + the model's own reply as targets; split by task, 15 % held).
+- CPU check `router_kd/test_albucino_tiny.py`: tiny checkpoint in Albucino's layout vs the ARC-3 layout with the
+  dequantised table (logits must match), then teacher_session (teacher cache + ladder, arc2-keep-v1 masks) end to end.
+- Job `flashnext_vllm/jobs/fnx_ladder` (box, rtx6000x1): ARC-3's image recipe (vllm 0.30 torch + transformers 5.18 +
+  fla 0.5.2), Albucino download, teacher_session with `--modes w4 --int3-layers ""` (ARC-2 serves no int3 layers),
+  base arm = keep384_jack (tagged base375 for the paired diffs), held = 15 % of the fnxreap-001 tasks.
+
+## 10-22 23:51 CT — held-KL ladder (fnxladder-002, rtx6000x1, 25 min, $0.64)
+Held: 14 sequences / 126k target tokens from 13 ARC-2 training tasks (none in the KD train split); teacher = unpruned
+Albucino W4A16 (all 512 experts, FP8 PLE); plain W4, no int3. Paired = sequence bootstrap vs keep384_jack ("base375").
+fnxladder-001 died at load (EMFILE: one fd per memmapped tensor) -> one shared mmap per file.
+
+| mask | held KL | top-1 agree | paired vs jack (95 % CI) |
+|---|---|---|---|
+| unpruned | 0 (sanity) | 1 | |
+| keep384_reapsum_tau | **0.00258** | 0.9806 | −0.00073 [−0.00084, −0.00064] |
+| keep384_reapsum_uniform | 0.00274 | 0.9795 | −0.00057 [−0.00069, −0.00045] |
+| keep384_mass_tau | 0.00285 | 0.9796 | −0.00046 [−0.00054, −0.00038] |
+| keep384_reap_tau | 0.00298 | 0.9779 | −0.00033 [−0.00061, −0.00015] |
+| keep384_mass_uniform | 0.00312 | 0.9782 | −0.00019 [−0.00033, +0.00003] |
+| **keep384_jack** (served) | 0.00331 | 0.9776 | — |
+| keep384_reap_uniform | 0.00333 | 0.9763 | +0.00002 [−0.00031, +0.00017] |
+| keep320_reapsum_tau | **0.00450** | 0.9753 | +0.00119 [+0.00090, +0.00144] |
+| keep320_reapsum_uniform | 0.00458 | 0.9739 | +0.00127 |
+| keep320_reap_tau | 0.00503 | 0.9715 | +0.00172 |
+| keep320_reap_uniform | 0.00523 | 0.9702 | +0.00192 |
+| keep320_mass_uniform | 0.00535 | 0.9725 | +0.00204 |
+| keep320_mass_tau | 0.00547 | 0.9736 | +0.00216 |
+
+Reading: REAP × frequency beats routing mass at both sizes (−10 % KL at 384, −18 % at 320), equal-tau beats uniform at
+384; REAP-mean is between. Caveat: the held tasks come from the same ARC-2 training capture the masks were built from
+(different tasks, same distribution), while keep384_jack came from another capture; the eval panel decides. All KLs are
+small (top-1 ≥ 97 %); a 30-output panel cannot resolve 384-vs-384 differences, so the panels target the question that
+matters: keep384_reapsum_tau and keep320_reapsum_tau (speed) vs the jack references (16/16/18).
+Panels fnxreapacc-001..004 submitted 23:59 (fnxacc-030's config: rtx6000x1 TP1, 16 lanes, INT8 dense, FP8 KV, seeds
+20261022/20261021, uneven via ARC2_FNX_PER_LAYER_EXPERTS). The train teacher cache (904k targets, 513 MB) came back too.
+
+## 10-23 00:04 CT — router KD on keep320_reapsum_tau (fnxkd-001)
+train.py logit KD, fp32 master routers, lr 2e-5, 2 epochs / 100 min, held KL every 10 steps; exports
+pruned-routers.safetensors under the served names (arc2-routers-v1). Serving: fnx_acc FNX_ACC_ROUTERS=<file> swaps it in
+after prune (fnx_dp2.apply_routers checks names/shapes/dtypes; model dirs tagged by the file's sha).
+
+## 10-23 01:25 CT — first panels: lower held KL did NOT transfer at keep-384
+30-output eval panel, fnxacc-030 config (rtx6000x1 TP1, 16 lanes, INT8 dense, FP8 KV, 64k cap); masks confirmed by the
+served model dir names (lanes_keep{K}_keep{K}_reapsum_tau_q48). ~$1 per panel (all 30 outputs in 36-41 min).
+
+| config | seed | solved | length cap-outs | 2nd-half gen tok/s |
+|---|---|---|---|---|
+| keep384_jack fnxacc-028 (L4 TP4, 20 lanes) | 21 | 16 | 8 | — |
+| keep384_jack fnxacc-029 (L4 TP4, 20 lanes) | 22 | 18 | 7 | 276 |
+| keep384_jack fnxacc-030 (RTX TP1, 16 lanes) | 22 | 16 | 7 | 607 |
+| keep384_reapsum_tau fnxreapacc-001 | 22 | **12** | 12 | 457 |
+| keep384_reapsum_tau fnxreapacc-002 | 21 | **13** | 10 | 517 |
+| keep320_reapsum_tau fnxreapacc-003 | 22 | **17** | 8 | 549 |
+
+Per output: keep384_reapsum_tau solves 75 % of the 14 outputs jack solves 3/3 (misses b0039139 and 16de56c4 in both
+runs) and caps out more; keep320_reapsum_tau solves 13 of those 14 plus two outputs jack never solves (97d7923e,
+78332cb0). The −22 % held KL of keep384_reapsum_tau was measured on short (≈2k-token) replies to easy training tasks; it
+did not predict long eval reasoning. keep384_reapsum_tau is not adopted; keep320_reapsum_tau awaits its replicate
+(fnxreapacc-004, seed 21). fnxkd-001 died at its first --save-every (export key; fixed); fnxkd-002 queued 01:20.
+
+## 10-23 04:45 CT — panels complete; keep320_reapsum_tau ≥ keep340_tau with an 11.5 % larger KV pool
+30-output panel, fnxacc-030 config (rtx6000x1 TP1, 16 lanes, INT8 dense, FP8 KV, 64k cap), ~$1 each:
+
+| mask | readings (seed 22 / 21 / 23) | median | mean | cap-outs |
+|---|---|---|---|---|
+| keep384_jack (fnxacc-028/029/030; 028/029 on L4) | 16 / 18 / 16 | 16 | 16.7 | 7–8 |
+| keep320_reapsum_tau (fnxreapacc-003/004/005) | 17 / 14 / 15 | **15** | 15.3 | 8–9 |
+| keep340_tau, v6's mask (fnxreapacc-006/007) | 13 / 14 / — | 13.5 | 13.5 | 8–9 |
+| keep384_reapsum_tau (fnxreapacc-001/002) | 12 / 13 / — | 12.5 | 12.5 | 10–12 |
+
+Per-output expected-solved difference (output bootstrap): keep320_reapsum_tau − keep340_tau = +1.8 [−2.0, +5.7];
+keep320_reapsum_tau − keep384_jack = −1.3 [−3.7, +1.3]. So on accuracy keep-320 REAP×freq is at least as good as v6's
+keep-340 mass mask and close to jack-384, at 60 fewer experts per layer than 384.
+L4x4 v6-shape servers (fnx_acc_k340 int8 arm, DP2×TP2+EP4, INT4 KV, max-num-seqs 24/engine, 98k): KV pool per engine
+1,240,755 tokens (keep320_reapsum_tau) vs 1,113,226 (keep340_tau): **+11.5 %**; weights 13.85 vs 14.4 GiB per GPU.
+fnxspeed320-001: 504 gen tok/s over the run, ~265 tok/s per engine at 15 running (the holdout30 panel has 30 tasks and
+the client chains tests, so only 30 lanes ran — not 48). fnxspeed340-001 crashed 100 s into the client (CUDA illegal
+memory access → NCCL error, all 50 requests failed); rerun fnxspeed340-002 submitted 04:40.
+Router KD on keep320_reapsum_tau (fnxkd-002, 93 steps / 2 epochs of 904k targets, $1.76): held KL 0.004545 → 0.004363
+(−4 %, all 48 layers changed); routers in /media/jcole75/8T/arc2026-runs/fnxkd-002 (to download). Not panelled: the
+keep-384 lesson says held KL on training replies does not predict eval accuracy, and −4 % is well inside panel noise.
+
+## 10-23 06:25 CT — keep340_tau speed rerun crashed the same way; line on hold
+fnxspeed340-002 ($1.10) repeated fnxspeed340-001 exactly: server ready, then ~100 s into the client a CUDA illegal
+memory access -> NCCL "unhandled cuda error", all 50 requests failed. Same job/bundle/env as fnxspeed320-001, which ran
+65 min clean with keep320_reapsum_tau: per engine 253 tok/s mean at 14.6 running, KV peak 80-84 % of 1.24M tokens.
+Both masks have per-layer counts divisible by 4 (keep340_tau 236-408, keep320_reapsum_tau 212-400). Cause not isolated
+(the job is fnx_acc_k340 at 24 seqs/engine with the BF16 indexer, not necessarily byte-identical to v6). Per Lattice: no
+more spend on this line until Son decides; his next ask would be a 48-lane eval120 speed pair.
+
+## 10-23 — ARC-3 replicates the criterion ordering on their Flash-Next
+At their base375 per-layer counts (plain W4, 12 held sequences): REAP-sum 0.0498 < gate-mass 0.0525 (paired −5.1 %, CI
+excludes 0, 10/12 sequences) < REAP-mean 0.077. REAP-sum vs gate-mass Jaccard 0.90. Their KD on the REAP-sum mask
+(3 epochs) is running; their earlier gate-mass KD: 0.0529 → 0.0491 (−7.1 %, data-limited).

@@ -1,0 +1,744 @@
+{
+  "schema": "arc2-stateful-user-handoff-snapshot-v1",
+  "captured_at_utc": "2026-10-22T01:53:49.820483+00:00",
+  "captured_at_chicago": "2026-10-21T20:53:49.820483-05:00",
+  "query_labels_read": false,
+  "luna_memory": {
+    "panel_tasks": 15,
+    "panel_queries": 23,
+    "paid_actor_turns": 78,
+    "complete_usage_turns": 78,
+    "known_output_tokens": 1105082,
+    "settled_turns": 74,
+    "actor_finished_tasks": 5,
+    "paid_failed_terminal_tasks": 4,
+    "selected_full_repeatable_training_fit_tasks": 6,
+    "tasks": [
+      {
+        "case": 1,
+        "task_id": "80a900e0",
+        "query_count": 1,
+        "settled_turns": 6,
+        "actor_finished": true,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": true,
+        "selected_source_sha256": "46f361056451ed1955c28292df4435c8852b6a0f25acb5beeef2e8876dca155c",
+        "training_report_sha256": "409ca915a4d6417597a0eb95071fde94234dfc912447ffe8758354a6143fe9b8",
+        "repeatability_sha256": "08817d44ad8051b20b52f40fc646acc7f1ba230cc6aabff9d718f5678e2a8208",
+        "journal_sha256_at_checkpoint": "e947996f6c9cfe1b028b59701bddc5dd5fcd68b930a0eaf46947b8b95d54cbf4",
+        "known_output_tokens": 69925,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 14378,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 14113,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 14594,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 24324,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 1498,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 1018,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 2,
+        "task_id": "21897d95",
+        "query_count": 2,
+        "settled_turns": 6,
+        "actor_finished": false,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "a7ecf82642c3173dc00adcf1946387442e7044fa3ca4c1960bbc1510ce6e4770",
+        "known_output_tokens": 133434,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 51905,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 19637,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 18088,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 14929,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 13106,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 15769,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 3,
+        "task_id": "da515329",
+        "query_count": 1,
+        "settled_turns": 6,
+        "actor_finished": false,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "8a7a86cd896918ed6587be6263f131a2ff87cf9a53feb06eba5c45a916287e90",
+        "known_output_tokens": 88164,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 23821,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 15104,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 16239,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 11394,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 8475,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 13131,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 4,
+        "task_id": "fc7cae8d",
+        "query_count": 1,
+        "settled_turns": 5,
+        "actor_finished": true,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": true,
+        "selected_source_sha256": "ce3ed6b983ab25bc2132face74cd24681a2e332aea2276152600d9489c014ae8",
+        "training_report_sha256": "7e3aecfee1c32b8d9f6720dcabe731a96cc2d51dab765b553ab03cb49605fb56",
+        "repeatability_sha256": "ac2dc30a0d6d01c96397cae12357af43999cfd1e06dbf985882acef77967f4f3",
+        "journal_sha256_at_checkpoint": "c1b4db887e3a94a96eaac5bb60eb1a73af31aeeef2d47b8147d7ea4833a0ec35",
+        "known_output_tokens": 42298,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 11617,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 22187,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 4860,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 1464,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 2170,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 5,
+        "task_id": "45a5af55",
+        "query_count": 1,
+        "settled_turns": 3,
+        "actor_finished": true,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": true,
+        "selected_source_sha256": "2f6fecf07286cca0ba5ebc81214f72777001a51188ebe701a758a5102a34bb64",
+        "training_report_sha256": "0132508017c28447fbe46243e6c20f93379b1b9853663323edde6bb3c29fc6c7",
+        "repeatability_sha256": "a3f729a1803e49af1aa361c632426ffdd5799e22667fbbc2f7b1339c572b7f88",
+        "journal_sha256_at_checkpoint": "2e428618ad25ddbab88977d85205d6f0bf1b4db3c6e764110b6b960c3ec3db0a",
+        "known_output_tokens": 7960,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 4628,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 2090,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 1242,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 6,
+        "task_id": "2b83f449",
+        "query_count": 1,
+        "settled_turns": 6,
+        "actor_finished": false,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": true,
+        "selected_source_sha256": "c5e56d4049f414406ad0a3031b59c9550711da50d6805074d962e3aa8e8a19a8",
+        "training_report_sha256": "18c24bf813097d042a61a5c0c9bd673edd048ac78055b3ce66311a4dc3deb645",
+        "repeatability_sha256": "14f1a308171ce8320e1240825b08e4b271ce80c555878080041487908eb44ead",
+        "journal_sha256_at_checkpoint": "ce759f85a4efee3d42d0f7343de398689ce6a628e7421904cc4e71d686b09119",
+        "known_output_tokens": 108861,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 11460,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 25366,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 23687,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 18918,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 20426,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 9004,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 7,
+        "task_id": "de809cff",
+        "query_count": 1,
+        "settled_turns": 6,
+        "actor_finished": false,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "a20413e667393f303ba911d710b2e58eae089eb800815be06704786327f41117",
+        "known_output_tokens": 68853,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 10185,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 15520,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 14223,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 12978,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 9790,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 6157,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 8,
+        "task_id": "20270e3b",
+        "query_count": 2,
+        "settled_turns": 6,
+        "actor_finished": true,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": true,
+        "selected_source_sha256": "71a88b75f2e77b8ddf4a49b5d48d8d084b2f3c0d5c90986e08c5a1f0767e3e6a",
+        "training_report_sha256": "a050a934f4c5822fde3cc06082469be1a1023cf3dcc6d544bdef7e2e212cc9a2",
+        "repeatability_sha256": "cc59a725a007ab0eb433ff7c5609556299d18c59d98401d89364b20d46850c88",
+        "journal_sha256_at_checkpoint": "5210e4ab798b1afb0dbc95c6d93699106f42cb4b0e20cf192e37a3b01a1a7953",
+        "known_output_tokens": 99900,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 21406,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 28029,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 45077,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 3142,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 1101,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 1145,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 9,
+        "task_id": "6e4f6532",
+        "query_count": 2,
+        "settled_turns": 6,
+        "actor_finished": false,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "d75891c547e8b5cd3ad54d8dc71fafb14e0f7e2c604ce2d00cbb1bedaec6cbac",
+        "known_output_tokens": 82356,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 9559,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 8667,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 17975,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 10714,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 22349,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 13092,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 10,
+        "task_id": "20a9e565",
+        "query_count": 2,
+        "settled_turns": 5,
+        "actor_finished": false,
+        "paid_failure_terminal": true,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "5209e98559a6523470cfddfcb9f4f5027a29af5016b2645a0e374ffc89376990",
+        "known_output_tokens": 103529,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 14409,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 19369,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 26514,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 20397,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 22339,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 501,
+            "failed": true
+          }
+        ]
+      },
+      {
+        "case": 11,
+        "task_id": "1ae2feb7",
+        "query_count": 3,
+        "settled_turns": 1,
+        "actor_finished": false,
+        "paid_failure_terminal": true,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "b14a553a3db5f67545477f39958ca93767ac2792df10cb5e57fe33ff07d84790",
+        "known_output_tokens": 12347,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 10547,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 1800,
+            "failed": true
+          }
+        ]
+      },
+      {
+        "case": 12,
+        "task_id": "7c66cb00",
+        "query_count": 1,
+        "settled_turns": 4,
+        "actor_finished": true,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": true,
+        "selected_source_sha256": "37e42f9a4fccb87e338dd2a00f004d47c727358b2d0b2ef57d3eda7c995ed3d0",
+        "training_report_sha256": "fdd600eb18ad8652780f2718eb191f1544dd7c7885dc1a7abada0cfceec1fbf2",
+        "repeatability_sha256": "e4c2272e40604c791a09d3d3a7c131f1f00ad91c67213d27a04b7b576d4fcf2a",
+        "journal_sha256_at_checkpoint": "dbffa76b9c1aa4ed67761f99a3767ed6e7449a75c6e8c0525b21357b28c99d20",
+        "known_output_tokens": 35714,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 27761,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 4370,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 1029,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 2554,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 13,
+        "task_id": "a6f40cea",
+        "query_count": 1,
+        "settled_turns": 6,
+        "actor_finished": false,
+        "paid_failure_terminal": false,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "482ba275d288db539586bdfb7d17d63886e09fe5c25565996cae447e5141ffca",
+        "known_output_tokens": 120023,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 14121,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 20171,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 29354,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 20927,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 14056,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 21394,
+            "failed": false
+          }
+        ]
+      },
+      {
+        "case": 14,
+        "task_id": "269e22fb",
+        "query_count": 2,
+        "settled_turns": 5,
+        "actor_finished": false,
+        "paid_failure_terminal": true,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "27c6eae318270880a518602cee90952257d29e26e74edad989efc83177b0b0d1",
+        "known_output_tokens": 81544,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 10323,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 11128,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 22417,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 15331,
+            "failed": false
+          },
+          {
+            "turn": 5,
+            "usage_complete": true,
+            "output_tokens": 21217,
+            "failed": false
+          },
+          {
+            "turn": 6,
+            "usage_complete": true,
+            "output_tokens": 1128,
+            "failed": true
+          }
+        ]
+      },
+      {
+        "case": 15,
+        "task_id": "4c7dc4dd",
+        "query_count": 2,
+        "settled_turns": 3,
+        "actor_finished": false,
+        "paid_failure_terminal": true,
+        "training_full_repeatable_fit": false,
+        "selected_source_sha256": null,
+        "training_report_sha256": null,
+        "repeatability_sha256": null,
+        "journal_sha256_at_checkpoint": "365b1e25dca735cd75ecf0aec86823b6f59abd87f3b035aa6d192b4a783ed8f5",
+        "known_output_tokens": 50174,
+        "paid_turns": [
+          {
+            "turn": 1,
+            "usage_complete": true,
+            "output_tokens": 9517,
+            "failed": false
+          },
+          {
+            "turn": 2,
+            "usage_complete": true,
+            "output_tokens": 18339,
+            "failed": false
+          },
+          {
+            "turn": 3,
+            "usage_complete": true,
+            "output_tokens": 21123,
+            "failed": false
+          },
+          {
+            "turn": 4,
+            "usage_complete": true,
+            "output_tokens": 1195,
+            "failed": true
+          }
+        ]
+      }
+    ]
+  },
+  "native_qwen": {
+    "updated_at": "2026-10-22T01:16:02.823393+00:00",
+    "status": "stopped_partial_pending_audit",
+    "attempted_tasks": 10,
+    "unattempted_tasks": 5,
+    "finished_tasks": 2,
+    "settled_turns": 81,
+    "requested_calls": 84,
+    "known_usage_calls": 81,
+    "known_output_tokens": 896568,
+    "unknown_paid_calls_after_stop": 3,
+    "unknown_call_output_upper_bound": 49152,
+    "all_call_output_upper_bound": 945720,
+    "native_client_live": false
+  },
+  "native_complete_cohort_freeze_exists": false,
+  "scoring_release_exists": false
+}

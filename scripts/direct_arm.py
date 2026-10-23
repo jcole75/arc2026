@@ -13,6 +13,7 @@ Usage: direct_arm.py --challenges c.json --out dir --base-url http://127.0.0.1:8
        [--augment rot90] [--color-perm SEED]  # prompts in this frame; saved grids inverted
 """
 import argparse, gzip, hashlib
+import collections
 import json
 import random
 import re
@@ -379,6 +380,13 @@ def main():
     ap.add_argument("--tail-tokens-per-second", type=float, default=20.0,
                     help="per-lane decode rate used to cap tail requests so they finish before the hard deadline")
     ap.add_argument("--tail-min-tokens", type=int, default=8192, help="skip tail launches that cannot get this many tokens")
+    ap.add_argument("--tail-resume", action="store_true",
+                    help="the first tail try of a capped output without an answer continues its own reasoning "
+                         "(/tokenize + /v1/completions, vLLM) instead of starting over; later tries start fresh")
+    ap.add_argument("--tail-resume-total", type=int, default=100000,
+                    help="generated tokens per resumed output, first pass included")
+    ap.add_argument("--tail-priority", choices=["basic", "tiered"], default="basic",
+                    help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up")
     args = ap.parse_args()
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
                         or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
@@ -525,6 +533,45 @@ def main():
             return result["grid"], result["content"], reasoning + ("\n" + result["reasoning"] if result["reasoning"] else "")
         return grid, content, reasoning
 
+    capped = {}  # (t, j) -> the capped first request and its reasoning, for --tail-resume
+
+    def keep_capped(t, j, rec, msgs, reasoning, grid):
+        if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
+            with lock:
+                capped[(t, j)] = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
+                                  "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
+
+    def post_path(path, body, timeout=86400):
+        req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+
+    def resume_capped(rec, saved, max_tokens):
+        """Continue a capped request from its own reasoning: chat prompt + reasoning as a raw completion prompt."""
+        kw = {"model": args.model}
+        prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
+                                         "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
+        text = saved["reasoning"]
+        if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
+            text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
+        reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
+        extra = min(max_tokens, args.tail_resume_total - saved["tokens"],
+                    args.context_tokens - len(prompt) - len(reasoning) - 64)
+        rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
+        if extra < args.tail_min_tokens:
+            rec.update(finish="no_room", parsed=False)
+            return None
+        body = {**kw, "prompt": prompt + reasoning, "max_tokens": extra, "skip_special_tokens": False,
+                "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})}
+        c = post_path("/v1/completions", body)
+        out_text = c["choices"][0].get("text") or ""
+        content = out_text.split("</think>", 1)[1] if "</think>" in out_text else ""
+        grid = parse_grid(content.split("<|im_end|>", 1)[0])
+        rec.update(finish=c["choices"][0].get("finish_reason"), usage=c.get("usage"), parsed=grid is not None,
+                   answered_after_think="</think>" in out_text)
+        return grid
+
     def post(body):
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
@@ -655,6 +702,7 @@ def main():
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+                keep_capped(t, j, rec, msgs, reasoning, grid)
                 u = rec.get("repair_usage") or resp.get("usage") or {}
                 hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
                 # keep the turn as history only when it ended normally with an answer
@@ -752,6 +800,7 @@ def main():
                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
             if not isinstance(j, tuple):
                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
+                keep_capped(t, j, rec, body["messages"], reasoning_text, grid)
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
@@ -796,9 +845,54 @@ def main():
         remaining = args.hard_deadline_seconds - (time.time() - t0) - 30
         return min(args.max_tokens, int(remaining * 0.95 * args.tail_tokens_per_second))
 
+    cands = collections.defaultdict(list)  # (t, j) -> [(grid json, source)] for tiered voting
+
+    def first_info():
+        """First-attempt token counts, first grids and follow-up grids from the journal (tiered tail order)."""
+        info = {}
+        path = out / "records.jsonl"
+        if not path.is_file():
+            return info
+        for line in path.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("tail") or isinstance(r.get("test_index"), list):
+                continue
+            k = (r.get("task"), r.get("test_index"))
+            d = info.setdefault(k, {})
+            if r.get("second_guess"):
+                d["followup"] = r.get("grid")
+            elif r.get("attempt") == 1:
+                d["tokens"] = (r.get("usage") or {}).get("completion_tokens") or 0
+                d["grid"] = r.get("grid")
+        return info
+
+    def tiered_candidate():
+        info = first_info()
+        def ok(t, j):
+            return (t, j) in main_done and (t, j) not in inflight and tries.get((t, j), 0) < args.tail_max_tries
+        tiers = (
+            lambda t, j, s, d: s["attempt_1"] in (None, [[0]]),
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and d.get("tokens", 0) >= 60000,
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and 0 < d.get("tokens", 0) < 15000,
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and d.get("followup") is not None
+                               and d.get("followup") != d.get("grid"),
+            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and s["attempt_2"] in (None, [[0]]),
+        )
+        with lock:
+            for n, test in enumerate(tiers):
+                for t, j in order:
+                    if ok(t, j) and test(t, j, sub[t][j], info.get((t, j), {})):
+                        return t, j, (1 if n == 0 else 2)
+        return None
+
     def tail_candidate():
         if tail_budget() < args.tail_min_tokens:
             return None
+        if args.tail_priority == "tiered":
+            return tiered_candidate()
         with lock:
             for want in ("attempt_1", "attempt_2"):
                 for t, j in order:
@@ -825,21 +919,51 @@ def main():
         rec = {"task": t, "test_index": j, "attempt": which, "tail": True, "tail_try": n + 1, "max_tokens": max_tokens,
                **frame.metadata(), "seed": body["seed"], "launched_seconds": round(time.time() - t0, 1)}
         started, grid = time.time(), None
+        with lock:
+            saved = capped.pop((t, j), None) if which == 1 and sub[t][j]["attempt_1"] in (None, [[0]]) else None
         try:
-            resp = post(body); c = resp["choices"][0]
-            content = c["message"].get("content") or ""
-            reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
-            grid = parse_grid(content)
-            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
-                       reasoning_chars=len(reasoning))
-            grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+            if saved is not None:
+                grid = resume_capped(rec, saved, max_tokens)
+            else:
+                resp = post(body); c = resp["choices"][0]
+                content = c["message"].get("content") or ""
+                reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+                grid = parse_grid(content)
+                rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                           reasoning_chars=len(reasoning))
+                grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
         rec["seconds"] = round(time.time() - started, 1)
         final_grid = frame.record(rec, grid, None)
         with lock:
             slot = sub[t][j]
-            if grid is not None:
+            if grid is not None and args.tail_priority == "tiered" and slot["attempt_1"] not in (None, [[0]]):
+                # vote among the first answer, the follow-up (slot 2 if filled) and every tail rerun; slot 1 ties keep
+                # the first answer, slot 2 ties prefer independent reruns over the follow-up
+                c = cands[(t, j)]
+                if not c:
+                    c.append((json.dumps(slot["attempt_1"]), "first"))
+                    if slot["attempt_2"] not in (None, [[0]]):
+                        c.append((json.dumps(slot["attempt_2"]), "followup"))
+                c.append((json.dumps(final_grid), "rerun"))
+                counts = collections.Counter(g for g, _ in c)
+                rank = {"first": 0, "rerun": 1, "followup": 2}
+                best = {}
+                for g, src in c:
+                    best[g] = min(best.get(g, 9), rank[src])
+                order1 = sorted(counts, key=lambda g: (-counts[g], best[g]))
+                new1 = json.loads(order1[0])
+                rest = [g for g in order1[1:]]
+                new2 = json.loads(rest[0]) if rest else slot["attempt_2"]
+                top = gate_top.get((t, j))
+                if top is not None and top != new1:  # slot 2 stays NVARC's in the merge
+                    new2 = slot["attempt_2"]
+                if new1 != slot["attempt_1"] or new2 != slot["attempt_2"]:
+                    rec["filled"] = "vote"
+                slot["attempt_1"], slot["attempt_2"] = new1, new2
+                rec["votes"] = dict(counts.most_common(3)) if len(counts) <= 3 else len(counts)
+            elif grid is not None:
                 if which == 1 and slot["attempt_1"] in (None, [[0]]):
                     slot["attempt_1"] = final_grid; rec["filled"] = "attempt_1"
                 elif slot["attempt_1"] not in (None, [[0]]) and final_grid != slot["attempt_1"] \

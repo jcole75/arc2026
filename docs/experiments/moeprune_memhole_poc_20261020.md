@@ -5,7 +5,7 @@ training the router on data recorded from the original, then RL with the memory 
 model handles a short rolling context and more attempts fit concurrently on Kaggle. Target: Qwen3.8-Flash-Next for ARC-2;
 proof of concept on a smaller Qwen MoE.
 
-## At a glance (updated 10-22 08:15 CT)
+## At a glance (updated 10-22 20:00 CT)
 Qwen3.6-35B-A3B, 468 held-out forge tasks, thinking, 16k cap, 1 attempt per task, paired sign tests vs the unpruned
 base (30.1 % solved, 66 % of attempts capped). Details and caveats in Results below.
 | question | answer |
@@ -15,7 +15,7 @@ base (30.1 % solved, 66 % of attempts capped). Details and caveats in Results be
 | Does pruning alone hurt? | At 50 %, within noise: uniform REAP 28.0 %, search 33.5 %, frequency 30.1 %. |
 | Does router training recover it? | **Yes, and more:** end-to-end router KD (only router rows train, ~25 min) gives 36.8 % (uniform) and **38.5 %** (search mask), vs base 30.1 %. Layer-local fitting (the only option on Flash-Next) gets about half the gain (~33 %). In-domain calibration: domain specialisation, not general capability. Seed-4 repeat queued. |
 | How short can the window be? | Unpruned: W4096 free (29.7 %), W2048 −6.6 (23.5 %), W1024 −14.5 (15.6 %). |
-| Does RL fix the window? | **Partly, in 20 steps.** Search 50 % + router KD under W2048: 17.9 % → **25.4 %** after RL (+7.5, p 0.0009; above the unpruned base under the same window, 23.5 %); the same RL'd model with full attention: **40.4 %** (+10.3 vs base, p 4e-6), so window training did not hurt full attention. About a third of the window gap (38.5 % full vs 17.9 %) recovered; training reward still rising but the pre-clip grad norm grew 0.01 → 7. |
+| Does RL fix the window? | **Not specifically (so far).** 20 RL steps under W2048 raised windowed accuracy 17.9 → 25.4 % (p 0.0009) **and** full-attention accuracy 32.9 → 40.4 % (p 0.0003; bf16, paired): the same +7.5 in both modes, so the window gap stayed 15 points. The RL made the model shorter and more decisive (full-attention cap hits 62.6 → 41.2 %), not window-robust. A full-attention RL control (q58l, 10-22/23) tests whether training under the window matters at all. fla's DeltaNet backward is off on some layers (worst cos 0.65) but does not change training outcomes here. |
 
 ## Why Qwen3.6-35B-A3B
 Smallest Qwen MoE on HF (the 3.5/3.6/3.9 lines have no smaller MoE; 3.9 has none listed). Same family as Flash-Next:
@@ -345,3 +345,47 @@ References (FP8 serving, J5): unpruned base full 30.1 % / W2048 23.5 %; pre-RL m
   37.5 % 0.084 / 0.112; REAP 43.75 % 0.100 / 0.124; REAP 50 % 0.128. Non-uniform gate-mass beats uniform REAP at 37.5 %
   — but that mixes criterion with allocation; the untested cell is REAP ranking with their per-layer counts (here REAP +
   searched counts was the best one-shot mask).
+
+### fla vs exact torch DeltaNet backward for router KD (q58g6, 10-22 16:00–18:35 CT)
+Same run as the fla fp32 lr 2e-5 sweep arm, but with `ARC_GDN_TORCH=1` (transformers' fp32 torch reference instead of
+fla 0.5.2's kernel). Held-out KL at steps 25/50/75/100/125: fla 0.00625 / 0.00598 / 0.00592 / 0.00606 / 0.00609; torch
+0.00629 / 0.00606 / 0.00595 / 0.00602 / 0.00611. **Identical trajectories within noise: on Qwen3.6 fla's backward does
+not limit router KD, and the ~0.0059 floor is the router-only repair limit.** The torch path is ~7× slower (59 vs 8.8
+s/step). The RL continuation therefore stays on fla (the auto-switch to torch was removed). Per-layer gradient parity
+numbers (q58h5) follow.
+Queue reordered 10-22 18:30 (the torch job ran 1.5 h over): q58h5 parity → q58i RL-eval leftovers → q58k logit-only KD
+(ARC-3 needs it before 10-23 08:00) → q58l RL continuation to **36** steps (~8.3 h) → q58m eval (steps 30, 36) → q58n
+seed-4 repeat → q59.
+
+### RL eval complete (10-22 19:53) — correction: the window gap did not close
+All arms bf16 serving, paired on 468 evalcand tasks (seed 3):
+| arm | W2048 | full attention |
+|---|---:|---:|
+| pre-RL (search 50 % + router KD) | 17.9 % | **32.9 %** (kd_full_check) |
+| after 10 RL steps | 19.0 % (+1.1, n.s.) | — |
+| after 20 RL steps | 25.4 % (+7.5, 71/36, p 0.0009) | 40.4 % (+7.5, 63/28, p 0.0003) |
+Earlier sections compared the windowed RL model with the FP8-served pre-RL full-attention score (38.5 %) and called it
+"a third of the gap recovered". With the matching bf16 baseline the gain is the same in both modes and the window gap
+is unchanged (15.0 → 15.0 points). Reading: 20 RL steps made the model better in general (shorter, fewer cap-outs: full
+attention 62.6 → 41.2 %), not specifically robust to the window. Also note the serving-precision gap for the same
+pruned + KD model: 38.5 % FP8 vs 32.9 % bf16 (single samples; part noise). Compare like with like.
+**Next (queued):** full-attention RL control (q58l): same start, tasks, lr, 20 steps, rollouts/training with full
+attention; eval under W2048 and full (q58m). If its windowed accuracy matches 25.4 %, training under the window adds
+nothing and ordinary RL (or none) can be paired with the window at deploy time; if lower, window training matters.
+The window continuation to 36 steps is parked.
+
+### fla vs torch gradient parity (q58h5, 10-22 18:40)
+Router-weight gradients, same masked model + KD loss, 3 calib traces × 8k tokens: forward KD loss 0.142936 (fla) vs
+0.142970 (torch); global cosine 0.943, worst layer 0.646 (layer 2), then layers 5/0/9/3/10/4/20 at 0.80–0.90 (early layers
+worst); norm ratio 0.86–1.08; FLA_FLASH_QLA=0 identical. Off, but much less than ARC-3's Flash-Next (0.31), and
+router KD on the exact path matched the fla trajectory (above).
+
+## Stopped (10-22 ~20:30 CT)
+The user stopped the PoC on learning that every result is on small synthetic forge puzzles (in-domain calibration and
+eval) and none on ARC-AGI-2: GPU time goes to work that can score. Parked jobs (gh200_queue/parked/): ARC-2 eval of
+the PoC models, full-attention RL control, seed-4 repeat. What carries over to the competition: REAP ranking (4× lower
+KL than routing mass; fixed Flash-Next's 50 % collapse in ARC-3's harness), searched per-layer budgets, end-to-end
+router KD > layer-local, `train_router.py --window` for long prompts, the fla-backward parity check.
+- Last job, q58k logit-only router KD (uniform REAP 50 %, fp32, lr 2e-5): held-out KL 0.00613 / 0.00564 / 0.00548 /
+  0.00539 / 0.00533 / 0.00530 (steps 25–150, still falling) vs logit+MSE best 0.00592 @75; accuracy 35.0 % vs 37.4 %
+  (n.s.). The MSE term is optional; sent to ARC-3.

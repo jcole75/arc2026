@@ -26,6 +26,9 @@ FILES = {
     "keep384_speedonly.json": ROOT / "masks/keep384_speedonly.json", "keep384_jack.json": ROOT / "masks/keep384_jack.json",
     "keep340_tau.json": ROOT / "masks/cap/keep340_tau.json",
     "keep320_arc2.json": ROOT / "masks/keep320_arc2.json",
+    # 10-23 ladder winners (fnxladder-002: REAP x frequency, equal-tau counts; held KL 0.00258 / 0.00450 vs keep384_jack 0.00331)
+    "keep384_reapsum_tau.json": ROOT / "masks/reap_arc2/keep384_reapsum_tau.json",
+    "keep320_reapsum_tau.json": ROOT / "masks/reap_arc2/keep320_reapsum_tau.json",
     "arc-agi-2_training_challenges.json": REPO / "data/arc-agi-2_training_challenges.json",
     "direct_arm.py": REPO / "scripts/direct_arm.py", "arcprize_system_prompt.txt": REPO / "scripts/arcprize_system_prompt.txt",
     "eval120_challenges.json": REPO / "data/arc-agi-2_evaluation_challenges.json",
@@ -48,7 +51,11 @@ def main():
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--sign", default="", help="comma list of GCS-cached model dirs to ship 12-h signed URLs for (gcs_signed_urls.json)")
+    ap.add_argument("--routers", action="append", default=[], help="NAME=PATH: a KD router file to ship (serve with FNX_ACC_ROUTERS=NAME)")
     a = ap.parse_args()
+    for spec in a.routers:
+        name, _, path = spec.partition("=")
+        FILES[name] = Path(path)
     out = HERE / "_job"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)

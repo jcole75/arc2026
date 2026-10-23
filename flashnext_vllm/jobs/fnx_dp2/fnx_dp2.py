@@ -69,6 +69,7 @@ PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 PRUNED, QUANT = f"lanes_keep{KEEP}", f"lanes_keep{KEEP}_q4"
 UNEVEN = False
+ROUTERS = None  # set_routers(): KD-trained router rows replacing the pruned checkpoint's (router_kd/train.py, arc2-routers-v1)
 EXTRA_ENV: dict = {}  # added to every server's env (the verify plan's indexer cap, per-layer experts)
 
 
@@ -78,6 +79,31 @@ def set_keep(keep: int, mask: str, uneven: bool = False) -> None:
     KEEP, MASK, UNEVEN = keep, mask, uneven
     tag = "" if mask == f"keep{keep}_speedonly.json" else "_" + mask.rsplit(".", 1)[0]
     PRUNED, QUANT = f"lanes_keep{keep}{tag}", f"lanes_keep{keep}{tag}_q4"
+
+
+def set_routers(fname: str) -> None:
+    """Serve KD-trained routers (a pruned-routers.safetensors for MASK, from router_kd/train.py) in place of the sliced originals;
+    the model dirs get a tag so neither the prep markers nor the GCS cache mix them up with the plain prune."""
+    global ROUTERS, PRUNED, QUANT
+    import hashlib  # noqa: PLC0415
+
+    ROUTERS = fname
+    tag = "_r" + hashlib.sha256((fb.JOB / fname).read_bytes()).hexdigest()[:8]
+    PRUNED, QUANT = PRUNED + tag, QUANT.replace("_q4", "") + tag + "_q4"
+
+
+def apply_routers(model_dir) -> dict:
+    """Overwrite <model_dir>/pruned-routers.safetensors with ROUTERS after checking names, shapes and dtype tensor by tensor."""
+    from safetensors_raw import read_header  # noqa: PLC0415
+
+    dst = model_dir / "pruned-routers.safetensors"
+    new, old = read_header(fb.JOB / ROUTERS)[0], read_header(dst)[0]
+    strip = lambda h: {k: (v["dtype"], v["shape"]) for k, v in h.items() if k != "__metadata__"}  # noqa: E731
+    if strip(new) != strip(old):
+        raise RuntimeError(f"{ROUTERS}: router tensors differ from the pruned checkpoint's (names/shapes/dtypes)")
+    dst.unlink()
+    shutil.copy2(fb.JOB / ROUTERS, dst)
+    return {"routers": ROUTERS, "tensors": len(strip(new))}
 LANES_UTIL = 0.96
 
 _stock_argv = fb.fnx_server_argv
@@ -145,6 +171,8 @@ def phase_prep():
         t = time.time()
         fb.run([sys.executable, fb.JOB / "prune_experts.py", fb.MODELS / "hybrid", fb.JOB / MASK, fb.MODELS / PRUNED]
                + (["--allow-uneven"] if UNEVEN else []), log=d / f"prune_{PRUNED}.log")
+        if ROUTERS:
+            fb.event("routers", **apply_routers(fb.MODELS / PRUNED))
         fb.event("prune", keep=KEEP, seconds=round(time.time() - t))
     if not (fb.MODELS / QUANT / "REQUANT_RECEIPT.json").exists():
         t = time.time()
