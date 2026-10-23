@@ -191,6 +191,12 @@ def run_arm(arm):
     # in its soft form is 61440 with the 65,536 cap (10-21 recipe validation)
     if os.environ.get("FNX_ACC_THINK_BUDGET"):
         cmd += ["--thinking-budget", os.environ["FNX_ACC_THINK_BUDGET"]]
+    # FNX_ACC_TAIL=1: the entry's client (second-guess follow-up + tail pass) so the panel measures what retries of
+    # capped outputs and empty second slots add once the queue drains (tail records carry "tail": true, "filled")
+    if os.environ.get("FNX_ACC_TAIL") == "1":
+        cmd += ["--second-guess", "--second-guess-max-tokens", "16384", "--tail-pass", "--tail-max-tries", "2",
+                "--hard-deadline-seconds", str(window), "--tail-tokens-per-second",
+                os.environ.get("FNX_ACC_TAIL_TPS", "18")]
     fb.event("client_start", arm=arm, window=window, thinking_budget=os.environ.get("FNX_ACC_THINK_BUDGET"))
     client = subprocess.Popen(cmd, stdout=open(direct / "direct.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
     t0 = time.time()

@@ -126,7 +126,7 @@ class Client:
         return self._call("POST", f"/v1/uploads/{uid}/finish", json={"files": meta}, timeout=900).json()
 
     def submit_box(self, client_key, folder, entry, hours=12, network=False, resume=True, env=None, note="",
-                   mounts=None, machine="l4x4"):
+                   mounts=None, machine="l4x4", prefer_us=False, on_demand=False):
         """mounts: {name: upload id} of earlier upload_dir() uploads, each at /kaggle/input/<name>/ (e.g. a model
         uploaded once and used by many experiments). machine: a profile from `me` (l4x4, rtx6000x1, rtx6000x4)."""
         known = self.find(client_key)
@@ -134,7 +134,7 @@ class Client:
             return known
         up = self.upload_dir(folder)
         body = {"kind": "box", "client_key": client_key, "upload_id": up["id"], "entry": entry, "hours": hours,
-                "network": network, "resume": resume, "env": env or {}, "note": note, "machine": machine}
+                "network": network, "resume": resume, "env": env or {}, "note": note, "machine": machine, **({"prefer_us": True} if prefer_us else {}), **({"on_demand": True} if on_demand else {})}
         if mounts:
             body["mounts"] = dict(mounts)
         return self._call("POST", "/v1/jobs", json=body).json()["job"]["id"]
@@ -270,6 +270,8 @@ def main(argv=None):
     p.add_argument("--mount", action="append", default=[],
                    help="NAME=UPLOAD_ID: an earlier upload-dir at /kaggle/input/NAME/ (repeatable)")
     p.add_argument("--note", default="")
+    p.add_argument("--prefer-us", action="store_true", help="prefer US zones (fast GCS-cache boots)")
+    p.add_argument("--on-demand", action="store_true", help="on-demand VM instead of Spot (about $4/h for l4x4; max 1)")
     p.add_argument("--machine", default="l4x4",
                    help="box type: l4x4 (4x L4, the Kaggle setup), rtx6000x1 or rtx6000x4 (RTX PRO 6000 96 GB); `me` lists them")
     p = sub.add_parser("upload-dir", help="upload a folder once (e.g. model weights); prints its upload id")
@@ -291,7 +293,8 @@ def main(argv=None):
         env = dict(x.split("=", 1) for x in a.env)
         mounts = dict(x.split("=", 1) for x in a.mount)
         jid = c.submit_box(a.client_key, a.dir, a.entry, hours=a.hours, network=a.network, resume=not a.no_resume,
-                           env=env, note=a.note, mounts=mounts, machine=a.machine)
+                           env=env, note=a.note, mounts=mounts, machine=a.machine,
+                           prefer_us=a.prefer_us, on_demand=a.on_demand)
         print(summary(c.job(jid)))
     elif a.cmd == "upload-dir":
         up = c.upload_dir(a.dir)
