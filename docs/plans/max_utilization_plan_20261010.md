@@ -1736,3 +1736,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   contaminated). Baseline per Bubba (Boss's 64k run, 10-22): 77 reached, 27 solved. The cap explains at most +4; the
   other ~+7 on fewer outputs is run-to-run variance (or a counting difference — the Boss's records are not local).
   Ronen's same-notebook 64k replicate (started 16:00) decides it. Tail never fired (coverage-limited).
+- 10-23 18:40 CT — **Today's entry submitted (Son, 23:22 UTC = 18:22 CT), PENDING.** Son's stack with REAP-256 (skip-4
+  refill), 56–64 lanes, long runs with continue-capped second pass, `--tail-priority short`. Score watcher
+  arc2-score-watch-1023 → work/submission_watch/score_20261023.txt. Scoring note (Jack): report ARC-2 results as
+  per-item % (correct/172); Mark's 80k timed run = 56/172 = 32.6 % final, Flash-Next alone 40/172 = 23.3 %.
