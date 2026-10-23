@@ -1581,3 +1581,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   weighting 50.6/52.0/57.5 %. Shorter-trace tie-break is a small free gain at 3–4 answers. Next once same-setup passes
   exist: training-pair check when a rule/program is given, NVARC top as a voter. Jack's view (#arc-2): multi-pass
   needs a chooser (majority, weighting, slotting, re-ranking).
+- 10-22 21:37 CT — **Tiered tail (Jack: "we should queue tests of that"):** `direct_arm.py --tail-priority tiered`: idle lanes
+  re-run (1) no-answer outputs, (2) answers after ≥60k tokens, (3) answers under 15k tokens, (4) first/follow-up
+  disagreements, (5) empty slot 2; reruns of answered outputs vote with the first answer and follow-up (slot-1 ties
+  keep the first answer, slot-2 ties prefer independent reruns; NVARC-gated slot 2 untouched). Test added (6 pass).
+  Entry runtime now defaults to tiered. Box pair on the 30-panel, FP8 KV, 20 lanes, 2-h window: fnxacc-036 (basic
+  order, on-demand, running) vs fnxacc-037 (tiered, Spot + prefer-US, queued). Tier rates from past runs: ≥60k-token
+  answers ~24 % right, <15k ~31 %, 15–60k ~46–56 % (small mixed sample).
