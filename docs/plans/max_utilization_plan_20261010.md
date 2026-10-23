@@ -1516,3 +1516,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   14/30 reached → MTP closed for our vLLM L4 entry** (bf16 draft experts + draft KV cost resident lanes). Son's v6 runs
   MTP on SGLang with fp8 draft KV — different path, not tested by us. Son: the top-4 partial expert loading is a separate
   local experiment, not in v6; he is pushing his ARC-2 material now.
+- 10-22 19:35 CT — **Eval-set timed run (markbarney) is INVALID as a capability test: thinking was off.** C25's visible
+  path passes `--no-think` (meant for the short canaries); the timed build lifted the caps (65k, xhigh) but not that
+  flag. Run manifest: no_think True, all 172 first attempts 'stop', median 9.6k tokens, reasoning empty. Result:
+  2 h 15 total, NVARC 36 min (reduced augmentation), Flash-Next drained all 120 tasks; 26/167 outputs per Bubba's scoring,
+  23 from NVARC (whose original model trained on public eval, so inflated) → Flash-Next without thinking added ~3. Fix:
+  c26 client_command drops --no-think (and restores min-useful-tokens) when cfg timed_visible_seconds; timed notebook
+  rebuilt with the tail pass as well. A rerun needs ~18 quota-h on a teammate account (Ronen ~9 h left, Boss ~18 h);
+  reset Fri 19:00 CT.

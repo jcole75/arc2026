@@ -68,6 +68,11 @@ def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     argv = ORIGINAL_CLIENT_COMMAND(py, bundle, panel, direct, cfg, hidden, now, deadline)
     if cfg["direct_followup_gate"]:
         argv += ["--nvarc-submission", "/kaggle/working/nvarc_submission.json"]
+    if cfg.get("timed_visible_seconds") and "--no-think" in argv:
+        # timed TEST build: C25's visible path disables thinking for the short canary panel; the timed run must think
+        # like the hidden run (10-22 eval-set run on markbarney had --no-think: median 9.6k tokens, +3 solves)
+        argv.remove("--no-think")
+        argv += ["--min-useful-tokens", str(cfg.get("direct_min_useful_tokens", 49152))]
     if cfg.get("direct_tail_pass"):  # Jack 10-22: never leave clock open; tail attempts run to the hard deadline
         argv += ["--tail-pass", "--tail-max-tries", "2", "--tail-tokens-per-second",
                  str(cfg.get("direct_tail_tokens_per_second", 18.0))]
