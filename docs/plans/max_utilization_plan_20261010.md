@@ -1724,3 +1724,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   share `arc2fnx-s48-bundle` and the venv kernel (403 from markbarney now). Builder ready: `scripts/notebook_fnx_s48.py
   --kernel-owner <acct> --timed-seconds 14400 --speed-minutes 0`. (3) GH200 q60 (13:25): resume the 102k-capped outputs
   of the two unpruned NVFP4 eval120 runs to 131k (Son's "run to completion" question).
+- 10-23 16:05 CT — **q60 result: Flash-Next past 102k (GH200, unpruned NVFP4, Son's continue_capped to 131,072 total).**
+  57 outputs that hit 102,400 in the two eval120 runs (27 + 30) resumed from their own reasoning: 43 answered (75 %),
+  **5 solved** (1 + 4: 7b3084d4, 142ca369, 271d71e2, 64efde09, 65b59efc), 11 hit 131k again; 0.85M extra tokens =
+  **5.9 solves/M** (vs 8.4/M for 88→100k, 9.5/M for 64→80k, ~7.3/M first-pass average). Full curve per run, eval120:
+  64k → 63, 80k → ~70–77, 100k → ~76–83, 131k → +0.5–2 more. Running to completion still pays at the margin but
+  flattens past ~100k; most late answers are wrong (38 of 43). Supports Son's run-long plan with a soft stop ~120–130k.
