@@ -59,3 +59,38 @@ GH200 (ARC-3's mask_ladder, ~minutes per mask) after their block, then panel run
 - Job `flashnext_vllm/jobs/fnx_ladder` (box, rtx6000x1): ARC-3's image recipe (vllm 0.30 torch + transformers 5.18 +
   fla 0.5.2), Albucino download, teacher_session with `--modes w4 --int3-layers ""` (ARC-2 serves no int3 layers),
   base arm = keep384_jack (tagged base375 for the paired diffs), held = 15 % of the fnxreap-001 tasks.
+
+## 10-22 23:51 CT — held-KL ladder (fnxladder-002, rtx6000x1, 25 min, $0.64)
+Held: 14 sequences / 126k target tokens from 13 ARC-2 training tasks (none in the KD train split); teacher = unpruned
+Albucino W4A16 (all 512 experts, FP8 PLE); plain W4, no int3. Paired = sequence bootstrap vs keep384_jack ("base375").
+fnxladder-001 died at load (EMFILE: one fd per memmapped tensor) -> one shared mmap per file.
+
+| mask | held KL | top-1 agree | paired vs jack (95 % CI) |
+|---|---|---|---|
+| unpruned | 0 (sanity) | 1 | |
+| keep384_reapsum_tau | **0.00258** | 0.9806 | −0.00073 [−0.00084, −0.00064] |
+| keep384_reapsum_uniform | 0.00274 | 0.9795 | −0.00057 [−0.00069, −0.00045] |
+| keep384_mass_tau | 0.00285 | 0.9796 | −0.00046 [−0.00054, −0.00038] |
+| keep384_reap_tau | 0.00298 | 0.9779 | −0.00033 [−0.00061, −0.00015] |
+| keep384_mass_uniform | 0.00312 | 0.9782 | −0.00019 [−0.00033, +0.00003] |
+| **keep384_jack** (served) | 0.00331 | 0.9776 | — |
+| keep384_reap_uniform | 0.00333 | 0.9763 | +0.00002 [−0.00031, +0.00017] |
+| keep320_reapsum_tau | **0.00450** | 0.9753 | +0.00119 [+0.00090, +0.00144] |
+| keep320_reapsum_uniform | 0.00458 | 0.9739 | +0.00127 |
+| keep320_reap_tau | 0.00503 | 0.9715 | +0.00172 |
+| keep320_reap_uniform | 0.00523 | 0.9702 | +0.00192 |
+| keep320_mass_uniform | 0.00535 | 0.9725 | +0.00204 |
+| keep320_mass_tau | 0.00547 | 0.9736 | +0.00216 |
+
+Reading: REAP × frequency beats routing mass at both sizes (−10 % KL at 384, −18 % at 320), equal-tau beats uniform at
+384; REAP-mean is between. Caveat: the held tasks come from the same ARC-2 training capture the masks were built from
+(different tasks, same distribution), while keep384_jack came from another capture; the eval panel decides. All KLs are
+small (top-1 ≥ 97 %); a 30-output panel cannot resolve 384-vs-384 differences, so the panels target the question that
+matters: keep384_reapsum_tau and keep320_reapsum_tau (speed) vs the jack references (16/16/18).
+Panels fnxreapacc-001..004 submitted 23:59 (fnxacc-030's config: rtx6000x1 TP1, 16 lanes, INT8 dense, FP8 KV, seeds
+20261022/20261021, uneven via ARC2_FNX_PER_LAYER_EXPERTS). The train teacher cache (904k targets, 513 MB) came back too.
+
+## 10-23 00:04 CT — router KD on keep320_reapsum_tau (fnxkd-001)
+train.py logit KD, fp32 master routers, lr 2e-5, 2 epochs / 100 min, held KL every 10 steps; exports
+pruned-routers.safetensors under the served names (arc2-routers-v1). Serving: fnx_acc FNX_ACC_ROUTERS=<file> swaps it in
+after prune (fnx_dp2.apply_routers checks names/shapes/dtypes; model dirs tagged by the file's sha).
