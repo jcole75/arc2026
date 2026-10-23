@@ -1554,3 +1554,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   held-out panel). Handed to the moeprune session with a request for a feasibility/scoping note first (memory per step
   for a ~180B-total MoE, GH200 vs rtx6000x4, wall time, what to cut to land a checkpoint in 4–5 days). The GH200 comes
   back from ARC-3 if the plan needs it (agreement currently runs to 22:00 CT 10-23).
+- 10-22 20:50 CT — **moeprune scoping (REAP → restore → RL on the real Flash-Next):** experts ~121B params (W4: 64 GB
+  unpruned, 48 GB keep-384, 40 GB keep-320), dense ~7B; no HF implementation, so restore must reuse ARC-3's router-KD
+  loop (W4 frozen, exact-torch DeltaNet, 63 GiB peak) on the GH200. (1) REAP: ~1 day on boxes (capture MoE inputs of
+  ~100k tokens via an extended routing_capture.py, offline per-expert gate×‖output‖ from dequantised W4, masks at
+  keep-384/320 via make_uneven_masks.py, ≥2 panel replicates each; ~$40–60). (2) Router-KD restore: ~1.5 days, needs a
+  GH200 night + teacher-cache pass; throughput risk 40–56 grad tok/s until ARC-3's bulk-dequant fix. (3) RL: judged
+  not feasible in 4–5 days (≈15 h per step at a 64k cap; near-zero reward at 16k; vLLM+trainer time-sharing untested);
+  fallback rejection-sampling fine-tuning ≈2 GH200 days. Confirmed to moeprune: calibration = C23b training traces (+
+  fresh training-task traces from boxes), served experts = Albucino rev c6af9fee; go on step 1 tonight. RL cut put to Jack.
