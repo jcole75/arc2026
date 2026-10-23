@@ -1588,3 +1588,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Entry runtime now defaults to tiered. Box pair on the 30-panel, FP8 KV, 20 lanes, 2-h window: fnxacc-036 (basic
   order, on-demand, running) vs fnxacc-037 (tiered, Spot + prefer-US, queued). Tier rates from past runs: ≥60k-token
   answers ~24 % right, <15k ~31 %, 15–60k ~46–56 % (small mixed sample).
+- 10-22 22:56 CT — **REAP step 1 (moeprune):** capture done (unpruned Albucino, 89 ARC-2 training outputs, 73/75 answered
+  solved; 60k token rows × 48 layers; offline recompute within 0.3–0.55 % of the server's MoE output). 12 masks (mass /
+  REAP-mean / REAP×freq × uniform / equal-tau × keep-384 / 320). Early read: REAP-mean keeps only 94 % of routing mass at
+  keep-384 (worst layers 85–89 %) vs keep384_jack 98.7 % and mass-tau 99.1 % — consistent with Son's "non-REAP better";
+  REAP×freq ≈ mass (Jaccard ~0.93 vs jack). ARC-3's router-KD loop adapted to Albucino (FP8 PLE, arc2-keep-v1 masks,
+  exact token reproduction on all 89 traces). fnxladder-001 (rtx6000x1, ≤3.5 h) = held KL for all 13 masks + teacher
+  cache; then panels for the best 1–2 (≥2 replicates), router KD on the winner. Spend so far ~$2.30.
