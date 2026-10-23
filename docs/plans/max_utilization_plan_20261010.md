@@ -1716,3 +1716,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   his s56fix load test on 56 lanes (eval60 half): 33 first answers, no errors, 15 cut at 65,536 while fresh puzzles
   waited and queued to resume in a second pass (continue-capped design), one answer already "thinking in place";
   55 running / 1 waiting, 16 preemptions. No fallback from our side needed today.
+- 10-23 13:40 CT — **Teammate Kaggle hours before the 19:00 CT reset (Jack: "use up Mark and Ronen's hours"):**
+  (1) markbarney: `arc2026-fnx-fp8kv-cap80k-evaltimed4h-20261023` RUNNING since ~13:38 — the same v3 FP8-KV 20-lane
+  entry and 4.5-h eval-set timed protocol as the Boss's 10-22 run (64k cap: 77/172 reached, 27 solved), with the cap
+  raised to 81,920. Real-hardware check of the desk cap finding (coverage-limited stack: predicts fewer reached,
+  same-or-more solved). (2) Ronen (9.2 h left per Bubba): reserved for a timed run of Son's entry; waiting on Son to
+  share `arc2fnx-s48-bundle` and the venv kernel (403 from markbarney now). Builder ready: `scripts/notebook_fnx_s48.py
+  --kernel-owner <acct> --timed-seconds 14400 --speed-minutes 0`. (3) GH200 q60 (13:25): resume the 102k-capped outputs
+  of the two unpruned NVFP4 eval120 runs to 131k (Son's "run to completion" question).
