@@ -379,3 +379,10 @@ Router-weight gradients, same masked model + KD loss, 3 calib traces × 8k token
 0.142970 (torch); global cosine 0.943, worst layer 0.646 (layer 2), then layers 5/0/9/3/10/4/20 at 0.80–0.90 (early layers
 worst); norm ratio 0.86–1.08; FLA_FLASH_QLA=0 identical. Off, but much less than ARC-3's Flash-Next (0.31), and
 router KD on the exact path matched the fla trajectory (above).
+
+## Stopped (10-22 ~20:30 CT)
+The user stopped the PoC on learning that every result is on small synthetic forge puzzles (in-domain calibration and
+eval) and none on ARC-AGI-2: GPU time goes to work that can score. Parked jobs (gh200_queue/parked/): ARC-2 eval of
+the PoC models, full-attention RL control, seed-4 repeat. What carries over to the competition: REAP ranking (4× lower
+KL than routing mass; fixed Flash-Next's 50 % collapse in ARC-3's harness), searched per-layer budgets, end-to-end
+router KD > layer-local, `train_router.py --window` for long prompts, the fla-backward parity check.
