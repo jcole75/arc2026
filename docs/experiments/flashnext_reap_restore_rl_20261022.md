@@ -135,3 +135,11 @@ memory access → NCCL error, all 50 requests failed); rerun fnxspeed340-002 sub
 Router KD on keep320_reapsum_tau (fnxkd-002, 93 steps / 2 epochs of 904k targets, $1.76): held KL 0.004545 → 0.004363
 (−4 %, all 48 layers changed); routers in /media/jcole75/8T/arc2026-runs/fnxkd-002 (to download). Not panelled: the
 keep-384 lesson says held KL on training replies does not predict eval accuracy, and −4 % is well inside panel noise.
+
+## 10-23 06:25 CT — keep340_tau speed rerun crashed the same way; line on hold
+fnxspeed340-002 ($1.10) repeated fnxspeed340-001 exactly: server ready, then ~100 s into the client a CUDA illegal
+memory access -> NCCL "unhandled cuda error", all 50 requests failed. Same job/bundle/env as fnxspeed320-001, which ran
+65 min clean with keep320_reapsum_tau: per engine 253 tok/s mean at 14.6 running, KV peak 80-84 % of 1.24M tokens.
+Both masks have per-layer counts divisible by 4 (keep340_tau 236-408, keep320_reapsum_tau 212-400). Cause not isolated
+(the job is fnx_acc_k340 at 24 seqs/engine with the BF16 indexer, not necessarily byte-identical to v6). Per Lattice: no
+more spend on this line until Son decides; his next ask would be a 48-lane eval120 speed pair.
