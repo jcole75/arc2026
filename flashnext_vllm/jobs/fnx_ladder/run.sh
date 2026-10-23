@@ -43,6 +43,20 @@ if ! (cd $J/src && $PYK scripts.router_kd.bench_experts --device cuda --experts 
   fi
 fi
 echo "$(ct) expert path $ROUTER_KD_EXPERT_PATH gemm $ROUTER_KD_GEMM" >> $W/steps.txt
+if [ "${MODE:-ladder}" = kd ]; then
+  # router KD (logit only, fp32 masters) on KD_MASK against the shipped teacher cache (fnxladder-002), held KL every 10 steps;
+  # exports kd/router-override{,-last}/pruned-routers.safetensors (arc2-routers-v1) for fnx_acc FNX_ACC_ROUTERS
+  cd $J/src && PYTHONPATH=$J/src PYTHONDONTWRITEBYTECODE=1 FLA_FLASH_QLA=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+    $V/bin/python -u -m scripts.router_kd.train --config $M --dense $M --experts dense --device cuda --no-vision \
+    --kernels ${KERNELS:-torch_segmented} --examples $J/examples --teacher $J/teacher --mask $J/masks/${KD_MASK:?} \
+    --out $W/kd --lr ${LR:-2e-5} --epochs ${EPOCHS:-2} --budget-min ${KD_BUDGET_MIN:-100} --save-every 10 \
+    --max-held-tokens ${MAX_HELD_TOKENS:-600000} > $W/kd.log 2>&1
+  rc=$?
+  echo "$(ct) train rc=$rc" >> $W/steps.txt
+  tail -5 $W/kd.log
+  exit $rc
+fi
 MASKS="base375=$J/masks/keep384_jack.json"
 for f in $J/masks/keep*_*_*.json; do t=$(basename $f .json); MASKS="$MASKS $t=$f"; done
 LADDER_ARGS=""; [ "${LADDER:-1}" = 1 ] || LADDER_ARGS="--skip-ladder"

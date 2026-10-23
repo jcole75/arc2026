@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import math
 import shutil
@@ -44,6 +45,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from scripts.router_kd import checkpoint as ck
 from scripts.router_kd import data
 from scripts.router_kd import kd
 from scripts.router_kd import long_context as lc
@@ -82,8 +84,12 @@ def replace_dir(final: Path, write) -> dict[str, Any]:
 def export_override(rows: dict[int, torch.Tensor], plan: dict[str, Any], out_dir: Path, *, source: dict[str, Any],
                     validate_plan: bool = True) -> dict[str, Any]:
     """Router rows (fp32, kept order = ascending original id) -> ``out_dir`` in the ``arc-router-override-v1`` format, then the round trip
-    through ``expert_prune.load_router_override`` + ``router_override_tensors`` must return the same BF16 bits."""
-    from scripts import expert_prune as ep  # noqa: PLC0415
+    through ``expert_prune.load_router_override`` + ``router_override_tensors`` must return the same BF16 bits.
+    Without ARC-3's expert_prune (ARC-2 staging): :func:`export_arc2_routers` instead."""
+    try:
+        from scripts import expert_prune as ep  # noqa: PLC0415
+    except ImportError:
+        return export_arc2_routers(rows, plan, out_dir, source=source)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     layers = sorted(rows)
@@ -108,6 +114,31 @@ def export_override(rows: dict[int, torch.Tensor], plan: dict[str, Any], out_dir
         if not np.array_equal(back[li], tensors[ep.router_override_tensor_names(li)[0]][1]):
             raise ValueError(f"round trip: layer {li} differs")
     return {"dir": str(out_dir), "manifest_sha256": sha, "layers": len(layers)}
+
+
+ARC2_ROUTERS = "pruned-routers.safetensors"
+
+
+def export_arc2_routers(rows: dict[int, torch.Tensor], plan: dict[str, Any], out_dir: Path, *, source: dict[str, Any]) -> dict[str, Any]:
+    """ARC-2 serving format (2026-10-23): the kept router rows in BF16 under the served names, i.e. a drop-in replacement for the
+    ``pruned-routers.safetensors`` that ``arc2vllm/prune_experts.py`` writes for the same mask (rows in ascending original-id order, which
+    is prune_experts' remap order), plus ``routers.json`` (mask sha256, per-layer counts, source).  Read back and checked bit for bit."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tensors = {}
+    for li in sorted(rows):
+        if rows[li].shape[0] != len(plan["kept"][li]):
+            raise ValueError(f"layer {li}: {rows[li].shape[0]} rows, mask keeps {len(plan['kept'][li])}")
+        tensors[w4.ROUTER_NAME.format(layer=li)] = rows[li].detach().to(torch.bfloat16).cpu().contiguous()
+    ck.write_safetensors(out_dir / ARC2_ROUTERS, tensors, {"mask_sha256": plan["sha256"]})
+    back = ck.SafetensorsFile(out_dir / ARC2_ROUTERS)
+    for name, t in tensors.items():
+        if not torch.equal(back.get(name), t):
+            raise ValueError(f"round trip: {name} differs")
+    sha = hashlib.sha256((out_dir / ARC2_ROUTERS).read_bytes()).hexdigest()
+    (out_dir / "routers.json").write_text(json.dumps({"format": "arc2-routers-v1", "mask_sha256": plan["sha256"], "file": ARC2_ROUTERS,
+                                                      "sha256": sha, "kept_counts": {str(li): int(rows[li].shape[0]) for li in sorted(rows)},
+                                                      "source": source}, indent=1) + "\n")
+    return {"dir": str(out_dir), "routers_sha256": sha, "layers": len(rows)}
 
 
 # --------------------------------------------------------------------------------------------------------------------------- loop

@@ -245,7 +245,13 @@ def main():
     d.phase_entry()
     # FNX_ACC_KEEP / FNX_ACC_MASK: a harder prune (e.g. 320 + keep320_arc2.json; dev40 10-15: prune25 22/40, prune37.5
     # 19/40) frees expert memory for KV → more resident lanes on L4; the GCS cache is keyed by the model dir name.
-    d.set_keep(int(os.environ.get("FNX_ACC_KEEP", "384")), os.environ.get("FNX_ACC_MASK", "keep384_jack.json"), False)
+    # FNX_ACC_UNEVEN=1: per-layer kept counts (equal-tau masks, e.g. keep384_reapsum_tau.json; ARC2_FNX_PER_LAYER_EXPERTS plugin)
+    uneven = os.environ.get("FNX_ACC_UNEVEN") == "1"
+    d.set_keep(int(os.environ.get("FNX_ACC_KEEP", "384")), os.environ.get("FNX_ACC_MASK", "keep384_jack.json"), uneven)
+    if uneven:
+        d.EXTRA_ENV["ARC2_FNX_PER_LAYER_EXPERTS"] = "1"
+    if os.environ.get("FNX_ACC_ROUTERS"):  # KD-trained routers for FNX_ACC_MASK (router_kd/train.py export, make_job.py --routers)
+        d.set_routers(os.environ["FNX_ACC_ROUTERS"])
     # GCS model cache (Jack's bucket, FNX_GCS_BUCKET): a US box fetches the finished INT8-dense model directory in a
     # few minutes instead of hybrid download (7-8 min) + prune + requant; a miss (or a European zone) falls back.
     if os.environ.get("FNX_ACC_REPO"):  # a different checkpoint (e.g. a bf16 full fine-tune) in place of the hybrid

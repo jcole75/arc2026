@@ -87,7 +87,8 @@ def main() -> int:
                  "input_ids": [rng.randrange(vocab) for _ in range(n)], "target_start": n // 2}
             fh.write(json.dumps(e) + "\n")
             rows.append(e)
-    sel = {s: {"ids": [e["id"] for e in rows if e["split"] == s]} for s in ("train", "held")}
+    sel = {s: {"ids": [e["id"] for e in rows if e["split"] == s],
+               "targets": sum(len(e["input_ids"]) - e["target_start"] for e in rows if e["split"] == s)} for s in ("train", "held")}
     (ex / "selection.json").write_text(json.dumps(sel))
     tc = info["config"].text_config
     masks = []
@@ -104,6 +105,19 @@ def main() -> int:
     print(json.dumps({"rc": rc, "arms": {k: v["kl_token_mean"] for k, v in lad["arms"].items()}, "sanity": lad["sanity_unpruned_kl"]}))
     assert rc == 0 and abs(lad["sanity_unpruned_kl"]) < 1e-4
     assert lad["arms"]["keep_x_uniform/w4"]["kl_token_mean"] > 0
+    # router KD on the second mask with the same teacher cache: ARC-2 export (pruned-routers.safetensors under the served names)
+    from scripts.router_kd import train  # noqa: PLC0415
+
+    rc = train.main(["--config", str(cfg_dir), "--dense", str(lay["albucino"]), "--experts", "dense", "--device", "cpu", "--no-vision",
+                     "--kernels", "torch", "--examples", str(ex), "--teacher", str(tmp / "teacher"), "--mask", masks[1].split("=", 1)[1],
+                     "--out", str(tmp / "kd"), "--lr", "1e-3", "--targets-per-step", "64", "--max-window", "64", "--margin", "8",
+                     "--eval-every", "2", "--chunk", "32"])
+    exp = ck.SafetensorsFile(tmp / "kd" / "router-override" / train.ARC2_ROUTERS)
+    kept = rm.kept_from_mask(masks[1].split("=", 1)[1])[0]
+    shapes = {n: tuple(exp.meta(n)["shape"]) for n in exp.names()}
+    want = {f"model.language_model.layers.{li}.mlp.gate.weight": (len(kept[li]), tc.hidden_size) for li in kept}
+    print(json.dumps({"train_rc": rc, "exported": len(shapes)}))
+    assert rc == 0 and shapes == want, (shapes, want)
     print("albucino tiny test OK", tmp)
     return 0
 

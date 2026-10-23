@@ -18,6 +18,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--examples", type=Path, required=True)
     ap.add_argument("--masks", type=Path, required=True)
+    ap.add_argument("--teacher", type=Path, default=None, help="teacher cache dir to ship (MODE=kd)")
     a = ap.parse_args()
     out = HERE / "_job"
     shutil.rmtree(out, ignore_errors=True)
@@ -32,6 +33,8 @@ def main():
     shutil.copy2(ROOT / "masks/keep384_jack.json", out / "masks/keep384_jack.json")
     for f in sorted(a.masks.glob("keep*_*_*.json")):
         shutil.copy2(f, out / "masks" / f.name)
+    if a.teacher:
+        shutil.copytree(a.teacher, out / "teacher")
     (out / "run.sh").write_bytes((HERE / "run.sh").read_bytes().replace(b"\r\n", b"\n"))
     manifest = {str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.rglob("*")) if p.is_file()}
     (out / "BUNDLE_MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")
