@@ -166,7 +166,8 @@ def main():
                 fn()
                 fb.event("phase_end", phase=name)
         dp.phase_entry()
-        dp.set_keep(340, "keep340_tau.json", True)
+        # FNX_K340_KEEP / FNX_K340_MASK (Jack 10-23): another uneven mask on the same stack, e.g. 320 + keep320_reapsum_tau.json
+        dp.set_keep(int(os.environ.get("FNX_K340_KEEP", "340")), os.environ.get("FNX_K340_MASK", "keep340_tau.json"), True)
         for name in ARMS:
             if fb.done(f"acc_{name}"):
                 fb.event("skip_done", phase=f"acc_{name}")
