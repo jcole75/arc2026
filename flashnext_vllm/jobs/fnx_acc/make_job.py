@@ -29,6 +29,7 @@ FILES = {
     # 10-23 ladder winners (fnxladder-002: REAP x frequency, equal-tau counts; held KL 0.00258 / 0.00450 vs keep384_jack 0.00331)
     "keep384_reapsum_tau.json": ROOT / "masks/reap_arc2/keep384_reapsum_tau.json",
     "keep320_reapsum_tau.json": ROOT / "masks/reap_arc2/keep320_reapsum_tau.json",
+    "keep256_reapsum_tau.json": ROOT / "masks/reap_arc2/keep256_reapsum_tau.json",  # Jack 10-23: REAP-256 panel
     "arc-agi-2_training_challenges.json": REPO / "data/arc-agi-2_training_challenges.json",
     "direct_arm.py": REPO / "scripts/direct_arm.py", "arcprize_system_prompt.txt": REPO / "scripts/arcprize_system_prompt.txt",
     "eval120_challenges.json": REPO / "data/arc-agi-2_evaluation_challenges.json",
