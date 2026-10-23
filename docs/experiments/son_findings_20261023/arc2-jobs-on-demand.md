@@ -36,7 +36,7 @@ job could be launched as Spot by the old dispatcher.
 - Fix (arc2-jobs a6cd222, dispatcher revision arc2-jobs-dispatch-00005-pzw, deployed 23-Oct): an unknown create keeps its operation name; the next
   check reads it, and a late "no" counts as the zone refusing (unbilled; the zone joins the sweep; the next zone is
   tried in the same check). Billing starts at the first check that sees the box past PROVISIONING/STAGING.
-- RTX: works, but Spot capacity is tight. 7 of Jack's rtx6000x1 jobs finished after 1-4 preemptions; the one
+- RTX: works, but Spot capacity is tight. 6 of Jack's rtx6000x1 jobs finished, 5 of them after 1 or more preemptions; the one
   rtx6000x4 job needed 17 attempts (78 of 80 creates refused, almost all within 150 s, so not this bug).
 - Still possible after the fix: no on-demand 4x L4 anywhere for hours. The job then waits, with its launch_errors
   in `status`, at no cost.
