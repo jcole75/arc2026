@@ -245,6 +245,16 @@ def disable_layer_mse(model) -> None:
 
 
 def kept_from_mask(path: Path | str, expected_sha256: str | None = None) -> tuple[dict[int, list[int]], dict[str, Any]]:
+    raw = Path(path).read_bytes()
+    head = json.loads(raw)
+    if head.get("format") == "arc2-keep-v1":  # ARC-2 masks (flashnext_vllm/masks, make_reap_masks.py): {"keep": {layer: [ids]}}
+        import hashlib  # noqa: PLC0415
+
+        sha = hashlib.sha256(raw).hexdigest()
+        if expected_sha256 and sha != expected_sha256:
+            raise ck.CheckpointError(f"{path}: sha256 {sha} != {expected_sha256}")
+        kept = {int(k): sorted(int(e) for e in v) for k, v in head["keep"].items()}
+        return kept, dict(head, sha256=sha, kept=kept)
     from scripts import expert_prune as ep  # noqa: PLC0415
 
     plan = ep.load_mask(path, expected_sha256)

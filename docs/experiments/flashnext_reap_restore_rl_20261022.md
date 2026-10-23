@@ -43,3 +43,19 @@ Qwen3.6 (yet REAP-50 fixed the 50 % collapse in their game harness, 22 vs 9 leve
 criteria from the same ARC-2 training capture — `mass` (keep384_jack's criterion), `reap` (REAP mean), `reapsum`
 (REAP × frequency) — at uniform and equal-tau counts, keep-384 / keep-320. Selection: forward-only held-KL ladder on the
 GH200 (ARC-3's mask_ladder, ~minutes per mask) after their block, then panel runs for the 1–2 best only.
+
+## 10-22 21:45 CT — router_kd adapted to Albucino; ladder moves to a box (GH200 is ARC-3's until 10-23 21:40)
+- Son (#arc-2, 21:12): "tested REAP vs non REAP and found non REAP better" (no setup yet; Lattice asked for variant,
+  mask size, panel, replicates). Consistent with ARC-3's KL result; the ladder ranks mass vs REAP vs REAP-sum anyway.
+- Albucino's PLE n-gram tables are FP8 E4M3 (128 shards × [2.5M, 160] per PLE layer) with one bf16 `weight_scale`
+  per table; dequant = fp8 × scale (checked against the Red Hat checkpoint's BF16 table, 2000 rows: rel err 2.7 %,
+  q/s and q alone are off by 10^3+). router_kd changes (f073775b + this note): checkpoint.py reads F8_E4M3 (and writes
+  it), ShardedEmbedding gathers FP8 rows as bytes (no CPU fp8 index) and scales, `--experts dense` reads the routed
+  experts from the checkpoint itself, `kept_from_mask` reads arc2-keep-v1 masks, data.Encoder passes pre-tokenized
+  examples through (ARC-3's session-log tooling is not needed), `arc2_examples.py` turns direct_arm traces into
+  examples (served template render + the model's own reply as targets; split by task, 15 % held).
+- CPU check `router_kd/test_albucino_tiny.py`: tiny checkpoint in Albucino's layout vs the ARC-3 layout with the
+  dequantised table (logits must match), then teacher_session (teacher cache + ladder, arc2-keep-v1 masks) end to end.
+- Job `flashnext_vllm/jobs/fnx_ladder` (box, rtx6000x1): ARC-3's image recipe (vllm 0.30 torch + transformers 5.18 +
+  fla 0.5.2), Albucino download, teacher_session with `--modes w4 --int3-layers ""` (ARC-2 serves no int3 layers),
+  base arm = keep384_jack (tagged base375 for the paired diffs), held = 15 % of the fnxreap-001 tasks.

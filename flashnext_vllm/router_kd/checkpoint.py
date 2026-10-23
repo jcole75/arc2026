@@ -157,13 +157,13 @@ def write_safetensors(path: Path | str, tensors: dict[str, Any], metadata: dict[
     import torch  # noqa: PLC0415
 
     tags = {torch.bfloat16: "BF16", torch.float16: "F16", torch.float32: "F32", torch.int32: "I32", torch.int64: "I64",
-            torch.uint8: "U8", torch.int8: "I8", torch.bool: "BOOL", torch.float64: "F64", torch.int16: "I16"}
+            torch.uint8: "U8", torch.int8: "I8", torch.bool: "BOOL", torch.float64: "F64", torch.int16: "I16", torch.float8_e4m3fn: "F8_E4M3"}
     header: dict[str, Any] = {"__metadata__": dict(metadata or {})}
     blobs, offset = [], 0
     for name, t in tensors.items():
         t = t.detach().contiguous().cpu()
         tag = tags[t.dtype]
-        data = (t.view(torch.int16) if t.dtype == torch.bfloat16 else t).numpy().tobytes()
+        data = (t.view(torch.int16) if t.dtype == torch.bfloat16 else t.view(torch.uint8) if t.dtype == torch.float8_e4m3fn else t).numpy().tobytes()
         header[name] = {"dtype": tag, "shape": list(t.shape), "data_offsets": [offset, offset + len(data)]}
         offset += len(data)
         blobs.append(data)
