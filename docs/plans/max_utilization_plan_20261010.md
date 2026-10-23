@@ -1688,3 +1688,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   solves/M per slice; nothing measured above 102k, ~15 % still capped there, so consider a soft stop ~110–120k); 64 ×
   131k far exceeds the KV pool (~1.2M tokens/engine at 320 experts), so expect preemptions; REAP-256 is untested on eval
   (at 384 the best-KL mask lost on eval), offered a 30-panel of a REAP-256 mask (~$1/run, rtx) before he submits.
+- 10-23 08:00 CT — **Second-answer economics (desk, Son asked; four GH200 FN eval120 runs, 102k cap):** a second independent
+  run adds +19 (64k cap) / +22 (100k) outputs of 172 over one run (same model two seeds: 83 / 76 → 99 either), i.e.
+  ~2–3 solves per M rerun tokens vs 8–9.5/M for raising the cap → cap first, reruns only with leftover time. Rerun
+  priority by gain per M tokens of the rerun, by first-answer class: answered <15k 5.4/M (9 % of outputs), 15–40k 3.4/M
+  (24 %), 40–64k 2.1/M (20 %), 64k+ 2.0/M (29 %), no answer 1.8/M (18 %; highest hit rate 15 % but most tokens).
+  Agreement signal: first answer right 88 % when another run agrees, 27 % when it disagrees. Cheapest slot-2 sources
+  stay NVARC top (free) and the ≤16k follow-up. (The 037/038 panel reruns flipped 0 wrong of ~8 — small sample; pooled
+  rate ~30 % for answered-wrong.) Caveat: NVFP4 checkpoints; pairs mixing prune12/prune25/unpruned inflate diversity.
