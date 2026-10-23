@@ -1644,3 +1644,13 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   **Reading across 037+038 (~70 tail requests): the tail pass, with or without resume, added 0 solves on this panel and
   lost none.** It is harmless filler for idle lanes, not a score lever; keep it on v6 (it only spends idle time, and v6
   has ~2 h idle with 98k context ≈ 28k resume room) but do not count on it. Not re-testing on the 20-lane stack.
+- 10-23 04:30 CT — **REAP panels complete (moeprune; 30-panel, rtx TP1 / FP8 KV, ~$1 each):** keep384_jack 16/18/16 (median
+  16); keep320_reapsum_tau 17/14/15 (median 15); keep340_tau (v6's mask) 13/14 (13.5); keep384_reapsum_tau 12/13 (dropped).
+  Paired per-output diffs: 320reapsum − 340tau = +1.8 [−2.0, +5.7]; 320reapsum − jack384 = −1.3 [−3.7, +1.3]. L4x4 at the
+  v6 shape (DP2×TP2+EP4, INT4 KV, 24 seqs/engine, 98k): KV pool 1,240,755 vs 1,113,226 tokens per engine (+11.5 %),
+  weights 13.85 vs 14.4 GiB/GPU; keep320 504 tok/s overall at ~30 running lanes (holdout30 cannot fill 48; a 48-lane
+  number needs eval120). keep340 speed box crashed at 100 s (CUDA illegal memory access → NCCL); rerun fnxspeed340-002
+  running. Router KD on keep320 (fnxkd-002, $1.76): held KL −4 %, not panelled (inside noise). **Recommendation:**
+  `flashnext_vllm/masks/reap_arc2/keep320_reapsum_tau.json` as a drop-in for keep340_tau in v6 (uneven,
+  ARC2_FNX_PER_LAYER_EXPERTS=1) — same-or-better accuracy, ~11 % more KV per engine; v6 canary is Son's call. Line
+  spend 10-22/23 ≈ $16.
