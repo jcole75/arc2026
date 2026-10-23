@@ -1528,3 +1528,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   box and the download failed its own check (155.5 of 186 GB, snapshot_download returned an error; likely a file pattern
   or disk issue in the FULL-kind path, not investigated). $2.39 spent. Not rerun: the 27B ThinkingCap precedent (5/50 vs
   10/50) sets a low prior, and Jack is fine to skip it. Revisit only on new evidence.
+- 10-22 19:56 CT — **CORRECTION (moeprune) to the 10-22 morning memory-hole RL entry:** the matched bf16 full-attention
+  pre-RL baseline is 32.9 %, not the FP8-served 38.5 %. Paired, bf16, 468 tasks: pre-RL W2048 17.9 / full 32.9 %;
+  after 20 RL steps under the window W2048 25.4 % (+7.5, p 0.0009) / full 40.4 % (+7.5, p 0.0003); 10 steps W2048 19.0 %
+  (n.s.). RL lifted BOTH modes equally and the window gap stayed ~15 points — it did NOT "recover a third of the gap";
+  the gain is a shorter, more decisive model (full-attention cap hits 62.6 → 41.2 %). Implication for the 27B: ordinary
+  RL may buy the same windowed gain, so window-specific RL infrastructure may be unnecessary. Tonight the window
+  continuation (q58l) is replaced by a full-attention RL control (same start, 20 steps, evaluated under W2048 and full;
+  ~11 h, preempted at ARC-3's 08:00 claim, finishes after their block).
