@@ -1536,3 +1536,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   RL may buy the same windowed gain, so window-specific RL infrastructure may be unnecessary. Tonight the window
   continuation (q58l) is replaced by a full-attention RL control (same start, 20 steps, evaluated under W2048 and full;
   ~11 h, preempted at ARC-3's 08:00 claim, finishes after their block).
+- 10-22 20:19 CT — **Jack stopped the moeprune PoC** (small synthetic forge puzzles; GPU time should go to things that can
+  score). Its queued jobs are parked in gh200_queue/parked/; only q58k (router KD for ARC-3, ~20 min) finishes. Carry-over
+  findings: REAP re-rank (~4× lower KL than routing mass), searched per-layer counts, end-to-end router KD > layer-local.
+  GH200 tonight: q59 (Flash-Next prune25 eval120 seed 3 on the old SGLang path, 9.5 h, ends ~06:00 before ARC-3's 08:00
+  claim) is the only queued job; kept as filler (a second seed for the prune25 eval120 rate).
