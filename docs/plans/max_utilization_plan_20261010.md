@@ -1549,3 +1549,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   until the GH200 frees); (2) **fnxacc-036**: tail-pass measurement on an on-demand US L4 box (FP8 KV, 20 lanes, entry
   client = second guess + tail pass, 2-h window so the queue drains and the tail runs); (3) next: port the tail pass +
   FP8 settings onto Son's v6 stack for tomorrow's entry. boxjobs client gained --prefer-us / --on-demand.
+- 10-22 20:49 CT — **Jack: "REAP re-rank the Flash-Next, then restore, then RL it."** The PoC recipe on the real model:
+  REAP + searched counts mask → router-KD restore (end-to-end, fp32 masters) → short RL (LoRA, ARC-2 training tasks,
+  held-out panel). Handed to the moeprune session with a request for a feasibility/scoping note first (memory per step
+  for a ~180B-total MoE, GH200 vs rtx6000x4, wall time, what to cut to land a checkpoint in 4–5 days). The GH200 comes
+  back from ARC-3 if the plan needs it (agreement currently runs to 22:00 CT 10-23).
