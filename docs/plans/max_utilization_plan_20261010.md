@@ -1626,3 +1626,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   second-half 549 tok/s vs 457/517 for reapsum384. Replicate fnxreapacc-004 running; a third if it agrees. fnxkd-001
   died at its first checkpoint (export key name; fixed, test added); fnxkd-002 (KD on keep320_reapsum_tau) queued.
   If keep320 holds over replicates it is a candidate mask for Son's v6 (fewer experts = more lanes on L4).
+- 10-23 02:15 CT — **fnxacc-037 result (tiered tail, FP8 KV, 20 lanes, 2-h window, 1 Spot preemption, ~$5):** 16/30,
+  the same as the no-tail FP8 runs (16/16/18). 39 tail requests: (a) 8 fresh reruns of no-answer outputs all capped
+  again at ~64k (0/8) — b9e38dc0, faa9f03d, 7666fa5d, 5545f144, eee78d87, 2b83f449, 28a6681f, 78332cb0; Son's resume
+  rescued eee78d87 and 28a6681f, so resume, not rerun, is the right first move for capped outputs; (b) reruns of
+  answered outputs re-confirmed 7 right answers by vote (bf45cf4b, 16de56c4, f931b4a8, 31f7f899, 291dc1e1, 1ae2feb7) and
+  flipped no right answer away; none turned a wrong answer right (7b5033c1, dbff022c, d35bdbdc, 3dc255db, 97d7923e,
+  b0039139, 4c3d4a41, 247ef758 stayed wrong); (c) ~12 late launches were cut by the clock (length at 9–28k).
+  Reading: tiered reruns are safe (no losses) but bought nothing on this panel; fnxacc-038 (same + `--tail-resume`)
+  tests whether resuming the capped ones does. Preemption restarted the client mid-tail, so try counts are offset.
