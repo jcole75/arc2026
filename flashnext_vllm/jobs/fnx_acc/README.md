@@ -67,3 +67,4 @@ Arms (`fnx_acc.py` ARMS): `stock` (INT4 dense, INT4 KV), `ssm32`, `ssm32_bf16kv`
 bf16 KV keep lanes ≤ 10 (16 lanes thrashed: 10 running / 6 waiting / KV 198%). Outputs: `/kaggle/working/acc/<arm>/
 {score.json, summary.json, server.log, metrics.jsonl, direct/records.jsonl, direct/submission.json, direct/traces/}`.
 Scoring is in `score()`; `events.jsonl` carries `progress` every 10 min and `score` per arm.
+| fnxacc-035 int8dense_fp8kv_mtp2 (4x L4 TP4+EP4, FP8 KV, **vLLM qwen4_exp_mtp, 2 draft tokens**, 16 lanes; resumed once) | INT8 | fp8_e4m3 | fp32 | 16 | 14 of 30 (11/3) | 10 | 7 | **149 (L4)**; 42 KV preemptions. MTP is a net loss on L4 in vLLM: the bf16 draft experts and draft KV eat the memory that sets resident lanes |

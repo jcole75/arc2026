@@ -1512,3 +1512,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   Not changed: the 12-h safety margins (hidden cap 11 h 45, archive reserve 10 min) — the submission is written at
   the end, so a run killed at 12 h scores nothing; tighten only after a timed run shows the archive step's real duration.
 - 10-22 18:19 CT — **Son submitted the 10-22 entry (~18:17 CT)** on his Flash-Next stack (v5). Score expected ~10-23 morning.
+- 10-22 19:19 CT — **fnxacc-035 (FP8 KV + MTP-2, vLLM, L4, 16 lanes): 149 tok/s, 42 KV preemptions, 7/10 answered solved,
+  14/30 reached → MTP closed for our vLLM L4 entry** (bf16 draft experts + draft KV cost resident lanes). Son's v6 runs
+  MTP on SGLang with fp8 draft KV — different path, not tested by us. Son: the top-4 partial expert loading is a separate
+  local experiment, not in v6; he is pushing his ARC-2 material now.
