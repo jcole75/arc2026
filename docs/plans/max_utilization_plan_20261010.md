@@ -1683,3 +1683,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   a fresh restart. Caveats: GH200 NVFP4 checkpoints, not v6's keep340 INT8; L4 decode is slower at depth and longer
   caps cost lanes (v6 98k context fits an ~88k cap). Proposal to Son: v6 with cap 81,920 (or 88k) as the next entry
   test. GH200 not needed for this; no GH200 job queued.
+- 10-23 07:25 CT — **Son's next submission plan (#arc-2 07:17):** REAP-256 with 4 experts skipped, 131k context × 64
+  lanes, each puzzle runs to completion (no cap). Our input to him: the cap data supports running long to ≥100k (8–9.5
+  solves/M per slice; nothing measured above 102k, ~15 % still capped there, so consider a soft stop ~110–120k); 64 ×
+  131k far exceeds the KV pool (~1.2M tokens/engine at 320 experts), so expect preemptions; REAP-256 is untested on eval
+  (at 384 the best-KL mask lost on eval), offered a 30-panel of a REAP-256 mask (~$1/run, rtx) before he submits.
