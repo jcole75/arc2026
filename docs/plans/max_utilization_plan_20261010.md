@@ -1635,3 +1635,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   b0039139, 4c3d4a41, 247ef758 stayed wrong); (c) ~12 late launches were cut by the clock (length at 9–28k).
   Reading: tiered reruns are safe (no losses) but bought nothing on this panel; fnxacc-038 (same + `--tail-resume`)
   tests whether resuming the capped ones does. Preemption restarted the client mid-tail, so try counts are offset.
+- 10-23 03:50 CT — **fnxacc-038 result (tiered tail + `--tail-resume`, same config, 1 preemption, ~$6):** 18/30, but all
+  18 came from first answers (first-answer right 18, final two slots 18; tail gained 0, lost 0) — the +2 over 037 is
+  seed noise (panel spread ±4–5). Resume ran on 6 capped outputs (2b83f449, dd6b8c4b, 5545f144, faa9f03d, 7666fa5d,
+  b9e38dc0): 2 answered (both wrong), 4 capped again. Room was only ~12k extra tokens because the box job's context is
+  81,920 (65,536 cap + prompt); Son's rescues needed +2.6k–6k, so room was not the only issue, but this is a weak test.
+  31 tail requests in all; 5 rerun answers right, all on outputs already solved.
+  **Reading across 037+038 (~70 tail requests): the tail pass, with or without resume, added 0 solves on this panel and
+  lost none.** It is harmless filler for idle lanes, not a score lever; keep it on v6 (it only spends idle time, and v6
+  has ~2 h idle with 98k context ≈ 28k resume room) but do not count on it. Not re-testing on the 20-lane stack.
