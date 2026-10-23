@@ -1701,3 +1701,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   fallback decision from Jack (candidates: the 39.31 27B notebook again, or a v6 variant if Son leaves one built).
   Our side: fnxacc-039 crash-checks `--tail-priority short --tail-resume` on a real server; REAP-256 panels
   (fnxreapacc-008/009) running.
+- 10-23 08:45 CT — **REAP-256 panels (moeprune, $1.84):** keep256_reapsum_tau 14/30 and 12/30 (10 / 9 capped, ~495 tok/s
+  2nd half on rtx TP1). Comparators: keep340_tau 13/14; keep320_reapsum_tau 17/14/15; jack384 16/18/16. Paired diffs:
+  256 − 340 = −0.5 [−4.0, +3.0]; 256 − 320 = −2.3 [−6.2, +1.0]; 256 − jack384 = −3.7 [−6.5, −1.3]. **keep-256 ≈ v6's
+  keep-340 on accuracy with 84 fewer experts/layer**; keep-320 stays the accuracy pick. Single-GPU tok/s barely moves
+  (top-10 decode either way); the L4 gain is KV memory: estimated (linear from 320 vs 340, not measured) ~2.3 GiB/GPU
+  lighter, ~1.6M KV tokens/engine (+45 % vs keep340). Supports Son's 64-lane × 131k plan; measuring needs his load test.
