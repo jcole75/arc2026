@@ -1654,3 +1654,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   `flashnext_vllm/masks/reap_arc2/keep320_reapsum_tau.json` as a drop-in for keep340_tau in v6 (uneven,
   ARC2_FNX_PER_LAYER_EXPERTS=1) — same-or-better accuracy, ~11 % more KV per engine; v6 canary is Son's call. Line
   spend 10-22/23 ≈ $16.
+- 10-23 05:55 CT — **fnxspeed340-002 ($1.10) crashed like 001:** ~100 s into the client, CUDA illegal memory access → NCCL
+  "unhandled cuda error", all 50 requests failed. Same bundle/env as fnxspeed320-001, which ran 65 min clean (per engine
+  253 tok/s mean at 14.6 running, KV peak 80–84 % of 1.24M). Both masks EP4-aligned; cause not isolated. Job is
+  fnx_acc_k340 (24 seqs/engine, BF16 indexer, INT4 KV), maybe not byte-identical to v6. keep340_tau 2/2 crashes vs
+  keep320_reapsum_tau 0/1 at this shape — flagged to Son. REAP line on hold pending Son; line spend ≈ $17.
