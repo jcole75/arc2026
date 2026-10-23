@@ -143,3 +143,8 @@ memory access -> NCCL "unhandled cuda error", all 50 requests failed. Same job/b
 Both masks have per-layer counts divisible by 4 (keep340_tau 236-408, keep320_reapsum_tau 212-400). Cause not isolated
 (the job is fnx_acc_k340 at 24 seqs/engine with the BF16 indexer, not necessarily byte-identical to v6). Per Lattice: no
 more spend on this line until Son decides; his next ask would be a 48-lane eval120 speed pair.
+
+## 10-23 — ARC-3 replicates the criterion ordering on their Flash-Next
+At their base375 per-layer counts (plain W4, 12 held sequences): REAP-sum 0.0498 < gate-mass 0.0525 (paired −5.1 %, CI
+excludes 0, 10/12 sequences) < REAP-mean 0.077. REAP-sum vs gate-mass Jaccard 0.90. Their KD on the REAP-sum mask
+(3 epochs) is running; their earlier gate-mass KD: 0.0529 → 0.0491 (−7.1 %, data-limited).
