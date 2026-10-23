@@ -1524,3 +1524,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   c26 client_command drops --no-think (and restores min-useful-tokens) when cfg timed_visible_seconds; timed notebook
   rebuilt with the tail pass as well. A rerun needs ~18 quota-h on a teammate account (Ronen ~9 h left, Boss ~18 h);
   reset Fri 19:00 CT.
+- 10-22 19:44 CT — **fnxacc-034 (ThinkingCap-Flash-Next FP8 panel) closed without a score**: after 6 Spot preemptions it got a
+  box and the download failed its own check (155.5 of 186 GB, snapshot_download returned an error; likely a file pattern
+  or disk issue in the FULL-kind path, not investigated). $2.39 spent. Not rerun: the 27B ThinkingCap precedent (5/50 vs
+  10/50) sets a low prior, and Jack is fine to skip it. Revisit only on new evidence.
