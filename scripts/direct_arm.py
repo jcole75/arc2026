@@ -385,8 +385,8 @@ def main():
                          "(/tokenize + /v1/completions, vLLM) instead of starting over; later tries start fresh")
     ap.add_argument("--tail-resume-total", type=int, default=100000,
                     help="generated tokens per resumed output, first pass included")
-    ap.add_argument("--tail-priority", choices=["basic", "tiered"], default="basic",
-                    help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up")
+    ap.add_argument("--tail-priority", choices=["basic", "tiered", "short"], default="basic",
+                    help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up; short: answered outputs by ascending first-pass tokens (most solves per rerun token), no-answer outputs last, same voting")
     args = ap.parse_args()
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
                         or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
@@ -888,11 +888,27 @@ def main():
                         return t, j, (1 if n == 0 else 2)
         return None
 
+    def short_candidate():
+        info = first_info()
+        with lock:
+            ok = [(t, j) for t, j in order if (t, j) in main_done and (t, j) not in inflight
+                  and tries.get((t, j), 0) < args.tail_max_tries]
+            answered = [k for k in ok if sub[k[0]][k[1]]["attempt_1"] not in (None, [[0]])]
+            if answered:  # fewest reruns first, then shortest first answer
+                t, j = min(answered, key=lambda k: (tries.get(k, 0), info.get(k, {}).get("tokens", 0)))
+                return t, j, 2
+            if ok:
+                t, j = ok[0]
+                return t, j, 1
+        return None
+
     def tail_candidate():
         if tail_budget() < args.tail_min_tokens:
             return None
         if args.tail_priority == "tiered":
             return tiered_candidate()
+        if args.tail_priority == "short":
+            return short_candidate()
         with lock:
             for want in ("attempt_1", "attempt_2"):
                 for t, j in order:
@@ -938,7 +954,7 @@ def main():
         final_grid = frame.record(rec, grid, None)
         with lock:
             slot = sub[t][j]
-            if grid is not None and args.tail_priority == "tiered" and slot["attempt_1"] not in (None, [[0]]):
+            if grid is not None and args.tail_priority in ("tiered", "short") and slot["attempt_1"] not in (None, [[0]]):
                 # vote among the first answer, the follow-up (slot 2 if filled) and every tail rerun; slot 1 ties keep
                 # the first answer, slot 2 ties prefer independent reruns over the follow-up
                 c = cands[(t, j)]

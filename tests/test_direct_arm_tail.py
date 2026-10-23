@@ -103,3 +103,18 @@ def test_tail_resume_continues_capped_reasoning(tmp_path, monkeypatch):
     assert tail and tail[0]["resumed"] and tail[0]["first_pass_tokens"] == 5
     assert sub["a"][0]["attempt_1"] == [[5]], "the resumed reasoning's answer fills the capped output"
     assert not any("prompt" in b and "max_tokens" in b for b in seen[:2]), "main pass never uses completions"
+
+
+def test_short_priority_reruns_shortest_answer_first(tmp_path, monkeypatch):
+    def reply_tok(grid, tokens):
+        return io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps(grid), "reasoning_content": "r"},
+              "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": tokens}}).encode())
+    def answer(body, n):
+        a = "[[3]]" in body["messages"][0]["content"].split("--Test Input--")[-1]
+        if body["seed"] == 7:          # task a answered after 50k tokens, task b after 5k
+            return reply_tok([[1]], 50000) if a else reply_tok([[9]], 5000)
+        return reply_tok([[5]], 1000)
+    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "short", "--tail-max-tries", "1"], answer)
+    tail = [r for r in recs if r.get("tail")]
+    assert [r["task"] for r in tail] == ["b", "a"], "the shortest first answer is re-run first"
+    assert sub["b"][0]["attempt_1"] == [[9]] and sub["b"][0]["attempt_2"] == [[5]], "a tie keeps the first answer in slot 1"
