@@ -21,6 +21,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +ll128    NCCL_PROTO=LL,LL128 NCCL_ALGO=Ring for the all-reduces
   +u90      --gpu-memory-utilization 0.90 (PP2: the last stage holds lm_head + MTP and OOMed at 0.94)
   +nvq      nvidia/Qwen3.8-27B-NVFP4 (ModelOpt; FP4 MLPs + lm_head) instead of unsloth's
+  +dp2      data parallel 2 x tensor parallel 2 (pair with +car: custom all-reduce works on 2 PCIe GPUs)
 """
 from __future__ import annotations
 
@@ -66,7 +67,7 @@ def download(kind="nvfp4"):
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -80,7 +81,12 @@ def argv(spec: str) -> tuple[list, dict, int]:
          "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94", "--enable-cumem-allocator",
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
-    a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2] if "pp2" in mods else ["--tensor-parallel-size", 4]
+    if "pp2" in mods:
+        a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2]
+    elif "dp2" in mods:  # two engines of TP2: vLLM's custom / FlashInfer all-reduce only run on <= 2 PCIe-only GPUs
+        a += ["--tensor-parallel-size", 2, "--data-parallel-size", 2]
+    else:
+        a += ["--tensor-parallel-size", 4]
     if "car" not in mods:
         a += ["--disable-custom-all-reduce"]
     if mtp:
