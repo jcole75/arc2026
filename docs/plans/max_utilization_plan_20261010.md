@@ -1811,3 +1811,7 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   independent rerun and ~13.5/M for the 64→80k cap on Son's stack). Kept: `--tail-branch` stays off by default;
   the disagreement signal (first answer right only 10–15 % when a branch disagrees) could order slots but adds little.
   GH200 handed to ARC-3 at 06:01 (their e55 baseline pair, ~to 11:30 CT).
+- 10-24 06:15 CT — **Son's 10-23 entry scored 41.81 — new team best** (+2.5 over 39.31; +5.8 over his 10-22 v6 at
+  35.97). Changes vs v6: REAP-256 mask (more KV → 56–64 lanes), continue-capped second pass, short-first tail reruns.
+  Next-entry candidates from tonight's data: cap ≈ 80k instead of 64k + resume (on his stack 64k→80k = 33→43 solved
+  in-run), keeping keep256 and ~56 lanes.
