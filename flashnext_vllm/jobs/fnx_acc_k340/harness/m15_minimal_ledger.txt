@@ -1,0 +1,9 @@
+Find the transformation that maps each input grid to its output grid, and apply it to the test input. Answer with the output grid only.
+
+{training_examples}
+TEST INPUT:
+{test_input}
+
+Scan the demonstrations once and build a compact immutable ledger: input/output shapes, palette-role changes, count changes, symmetry or periodicity, changed bounding boxes, and one sentence per pair. Search using this ledger. Re-read raw grids only when a proposed rule conflicts with a ledger fact. Before answering, verify the selected rule against every training pair.
+
+Your response:

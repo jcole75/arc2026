@@ -1,0 +1,9 @@
+Find the transformation that maps each input grid to its output grid, and apply it to the test input. Answer with the output grid only.
+
+{training_examples}
+TEST INPUT:
+{test_input}
+
+Once a rule passes every training pair, name its nearest alternative and the observed fact that rejects it. Inspect the test input only for novel regimes: unseen counts, orientations, topology, boundary contact, or tie cases. Continue searching only if such a regime activates an unsupported branch. Otherwise execute the verified rule and stop.
+
+Your response:

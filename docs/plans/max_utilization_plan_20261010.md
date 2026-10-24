@@ -1869,3 +1869,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   low, and at xhigh it injects "think carefully… validate key assumptions, consider plausible alternatives"; medium
   injects nothing. Round 3 (running, 2 seeds, fresh panel 7666fa5d, 135a2760, 67e490f4 + medium f931b4a8, 58490d8a):
   baseline at xhigh/medium/low, typed slots xhigh/medium, minimal xhigh/medium, typed slots on the minimal prompt.
+- 10-24 16:50 CT — **Harness round 3 (2 seeds × 5 fresh items: 7666fa5d, 135a2760, 67e490f4 + medium f931b4a8, 58490d8a):**
+  slots-on-minimal 8/10 at −17 % tokens; minimal 8/10 at −15 %; baseline (xhigh) 7/10 at 62.9k; typed slots 5/10 −16 %;
+  **effort medium / low cut tokens 43–77 % but solves collapse** (base medium 2/10, low 2/10, minimal medium 1/10,
+  slots medium 3/10) → the xhigh setting (and its injected "think carefully… consider plausible alternatives" text)
+  carries the accuracy; effort reduction closed. Across rounds 1–3 the minimal prompt is the stable winner (≈ −15 to −19 %
+  tokens, solves ≥ baseline). Round 4 (xhigh, fresh panel 8f215267, c4d067a0, a395ee82 + medium 9385bd28, a251c730):
+  stacks on the minimal prompt (slots, novelty gate, ledger, slots+novelty, "commit once a rule fits all pairs") and
+  one control: medium effort with the xhigh instruction text placed in the user prompt.
