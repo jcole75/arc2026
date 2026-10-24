@@ -1815,3 +1815,6 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   35.97). Changes vs v6: REAP-256 mask (more KV → 56–64 lanes), continue-capped second pass, short-first tail reruns.
   Next-entry candidates from tonight's data: cap ≈ 80k instead of 64k + resume (on his stack 64k→80k = 33→43 solved
   in-run), keeping keep256 and ~56 lanes.
+- 10-24 07:40 CT — Son (#arc-2): **9 submissions left**; next entries should "stuff the 2nd pass"; local runs give
+  good guidance; eval set and private set look closely matched. Our proposal: time the first pass of his exact entry
+  (80k cap, long NVARC) as a free Kaggle timed test before spending a slot; needs his notebook pushed + inputs shared.
