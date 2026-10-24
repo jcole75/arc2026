@@ -1842,3 +1842,14 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   n40+nvq (nvidia/Qwen3.8-27B-NVFP4, ModelOpt) 300, KV full → closed. **Best 27B on 4×L4: unsloth NVFP4, TP4, MTP-2,
   56 lanes, INT4 KV = 585 tok/s steady** (+14 % over the n32 entry recipe at 515; standard FP8 KV tops out ~48 lanes /
   564–574). Pending: n56+int4kv+b4k, n56+int4kv+ll128 (box E); INT4 KV accuracy (q27acc-a).
+- 10-24 14:50 CT — **Harness search round 1 (RTX PRO 6000, Flash-Next keep256 INT8/FP8 KV, 32 lanes, 80k cap, seed
+  20261024, 13 variants × 5 items):** d8e07eb2 never ran (prompt + 80k cap > 98k max-model-len → HTTP 400 for every
+  variant) and `--effort high` returns 400 on Flash-Next's template, so the read is on 4 items: minimal prompt 4/4 at
+  47.4k mean tokens, three-hypotheses 4/4 at 49.8k, list-what-changed 4/4 at 51.6k, verify-cell-by-cell 4/4 at 61.7k,
+  rule-first 3/4 at 35.3k (43.4k on solves), baseline 3/4 at 56.8k (one capped), digits format 2/5 at 77k (3 capped).
+  Best ≈ −15 % tokens vs baseline with +1 solve — one seed, far from the 50 % goal. Round 2 (two seeds on two RTX boxes):
+  baseline, minimal, hypotheses, diff, rule-first, verify-cells + Codex's sparse-patch, ledger, typed-slots,
+  incumbent-rival, novelty-gate; fresh panel 409aa875, 8f3a5a89, 36a08778, 45a5af55 (always solved, 43–50k) + 247ef758
+  (medium, 3/4); prompts ≤ 7k tokens so the 80k cap fits.
+  27B speed: n56+INT4 KV+FlashInfer PCIe all-reduce 266 (and the n40 arm hung at 0 tok/s) → closed; Humming (per-quant)
+  586 / 544 at n56 / n40 → no gain; DP2×TP2 + custom all-reduce 520 → closed. Every serving lever lands ≤ ~585 tok/s.
