@@ -1771,3 +1771,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   into the entry path ahead of the result: `direct_arm.py --tail-branch N` (answered outputs' first tail try
   continues from their own reasoning minus the last N tokens; the grid votes like tiered/short), cfg
   `direct_tail_branch`, builder `--tail-branch N`, Son's s48 builder `--tail-branch N`. Test added (115 pass).
+- 10-23 22:40 CT — **Son's stack, keep256, 56 lanes, eval120 — both boxes preempted together at ~1 h 50 min (snapshot
+  read, same elapsed time):** 64k cap: 70 outputs finished, 21 solved, **30 capped with no answer**, 0 solves > 64k;
+  56 running / 0 waiting; 733 tok/s. 96k cap: 33 finished, 20 solved, 0 capped yet, **3 solves > 64k**; 44 running /
+  12 waiting (KV full, 27 preemptions); 705 tok/s. So far the 96k arm matches the 64k arm's solves on half the finished
+  outputs, with most of its lanes still deep in long traces; KV is the binding limit at 96k × 56 lanes (supports the
+  256 mask + Son's KV fixes). Both resume after restart (outputs restored); final read when they finish. The 64-lane box
+  (fnxv6-256-c64-l64b) was preempted at the same moment. GH200 q61 was preempted by an ARC-3 re-claim after 6 min;
+  re-queued as q61b ahead of q62.
