@@ -56,8 +56,37 @@ def scheduler_args(cfg) -> list[str]:
             "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))]
 
 
+def with_template(argv: list[str], bundle, cfg) -> list[str]:
+    """cfg direct_template (relative to the inline bundle) replaces the client's --template: e.g. the minimal prompt
+    of Jack's 24-Oct harness rounds (scripts/fnx_prompt_minimal.txt: -15 to -19% thinking tokens, solves >= the ARC
+    Prize prompt in rounds 1-3)."""
+    if cfg.get("direct_template") and "--template" in argv:
+        argv[argv.index("--template") + 1] = str(Path(bundle) / cfg["direct_template"])
+    return argv
+
+
+TAIL_FLAGS = {"--tail-pass": 0, "--tail-resume": 0, "--tail-max-tries": 1, "--tail-tokens-per-second": 1,
+              "--tail-priority": 1, "--tail-resume-total": 1, "--tail-branch": 1, "--tail-min-tokens": 1}
+
+
+def without_tail(argv: list[str]) -> list[str]:
+    """The client argv minus the tail pass (flag -> number of values it takes)."""
+    out, i = [], 0
+    while i < len(argv):
+        if argv[i] in TAIL_FLAGS:
+            i += 1 + TAIL_FLAGS[argv[i]]
+            continue
+        out.append(argv[i])
+        i += 1
+    return out
+
+
 def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
-    argv = _C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline)
+    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg)
+    if not hidden and cfg.get("visible_tail") is False:
+        # Son, 24-Oct: a shorter rehearsal. The public panel checks first answers and follow-ups; the tail's resumes
+        # and reruns on four tasks took ~15 of a 33-minute rehearsal and are covered by the eval boxes
+        argv = without_tail(argv)
     if hidden:
         argv += scheduler_args(cfg)
     if hidden or not cfg.get("visible_speed_minutes"):
@@ -66,7 +95,8 @@ def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     if inputs is None:
         return argv
     speed_panel, speed_dir, sol = inputs
-    speed = _C26_CLIENT(py, bundle, speed_panel, speed_dir, cfg, True, now, deadline) + scheduler_args(cfg)
+    speed = with_template(_C26_CLIENT(py, bundle, speed_panel, speed_dir, cfg, True, now, deadline), bundle, cfg) \
+        + scheduler_args(cfg)
     for flag in ("--nvarc-submission",):  # public tasks: no NVARC handoff to gate on
         if flag in speed:
             i = speed.index(flag)

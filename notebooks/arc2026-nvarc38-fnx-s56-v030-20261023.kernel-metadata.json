@@ -1,0 +1,29 @@
+{
+  "id": "sonphamorg/arc2026-nvarc38-fnx-s56-v030-20261023",
+  "title": "arc2026-nvarc38-fnx-s56-v030-20261023",
+  "code_file": "arc2026-nvarc38-fnx-s56-v030-20261023.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "machine_shape": "NvidiaL4",
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461",
+  "dataset_sources": [
+    "sonphamorg/arc2fnx-s56-bundle",
+    "mirzamilanfarabi/qwen3-8-flash-next-w4a16-fp8ple-albucino"
+  ],
+  "model_sources": [
+    "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"
+  ],
+  "kernel_sources": [
+    "sorokin/pip-install-unsloth-flash-patch",
+    "sonphamorg/arc2fnx-venv-vllm030",
+    "sonphamorg/arc2fnx-s48-overlay-build",
+    "sonphamorg/arc2fnx-s56-cache"
+  ],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ]
+}

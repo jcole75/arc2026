@@ -11,6 +11,8 @@ and keeps only what Flash-Next runs:
             NVARC top to gate on: with the zero bank the gate would skip every follow-up and every rerun)
   sources   the inline runtime cells of the s56h entry (direct_arm.py, the system prompt, c23c-c27, the speed check),
             with their original SHA-256 checks; no NVARC solver, ARCsmith or OpenCode sources
+  prompt    Jack's minimal prompt (24-Oct harness rounds 1-3: -15 to -19% thinking tokens, solves >= the ARC Prize
+            prompt; scripts/fnx_prompt_minimal.txt, inline, cfg direct_template -> C27 swaps the client's --template)
   final     the C27 controller over the whole clock (hidden: start + hidden_max_seconds - reserve, ~11.6 h of
             Flash-Next), then on visible runs a five-check acceptance of the Flash-Next-only path
 Inputs: <owner>/arc2fnx-s56h-bundle, the public hybrid, kernel outputs arc2fnx-venv-vllm030, arc2fnx-s48-overlay-build
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import shutil
@@ -61,6 +64,10 @@ answer forced before the 98,304 context limit. Then unanswered puzzles play on (
 one continues its own reasoning, answer forced at the limit), then answered puzzles get
 a second attempt, fewest first-pass thinking tokens first. Slots: attempt 1's answer,
 then attempt 2's; when they agree, a follow-up answer ("suppose it is wrong").
+
+Prompt: the minimal one ("Find the transformation that maps each input grid to its
+output grid, and apply it to the test input. Answer with the output grid only."), which
+used 15-19% fewer thinking tokens than the ARC Prize prompt at equal or better solves.
 
 A complete zero-grid submission is written in the first cell, before any install or
 model. Public runs: four public evaluation tasks with no-thinking requests, then a
@@ -185,12 +192,18 @@ def main() -> int:
     if missing:
         raise SystemExit(f"s56h entry lacks inline sources {sorted(missing)}")
     cfg = api.literal(base, "SETTINGS")
-    cfg.update(run_id=SLUG, fnx_only=True, direct_followup_gate=False,
+    prompt = (HERE / "fnx_prompt_minimal.txt").read_text(encoding="utf-8")
+    prompt_rel = "scripts/fnx_prompt_minimal.txt"
+    # visible_tail False + a 5-minute speed check (Son, 24-Oct: shorter rehearsals); the hidden run is unchanged
+    cfg.update(run_id=SLUG, fnx_only=True, direct_followup_gate=False, direct_template=prompt_rel,
+               visible_tail=False, visible_speed_minutes=5,  # fnx_s48_speedcheck.py skips windows under 5 min
                fnx_config="stack56h, Flash-Next only (s48_config.py in the bundle dataset)")
     settings_cell = next(c for c in cells if "SETTINGS = {" in source(c) and "flashnext-vllm" in source(c))
     settings_text = nfv.settings_source(cfg)
     assert "'fnx_only': True" in settings_text and "'direct_followup_gate': False" in settings_text
     sha = {rel: sha_all[rel] for rel in KEEP}
+    sha[prompt_rel] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    prompt_cell = code(f"%%writefile {INLINE}/{prompt_rel}\n" + prompt)
     inline_cell = (f"from pathlib import Path\nINLINE_ROOT = Path({INLINE!r})\n"
                    f"INLINE_SOURCE_SHA256 = {json.dumps(sha, indent=1)}\n"
                    "for relative_name in INLINE_SOURCE_SHA256:\n"
@@ -199,7 +212,7 @@ def main() -> int:
                     code(SETUP), dict(settings_cell, source=settings_text.splitlines(keepends=True), outputs=[],
                                       execution_count=None),
                     code(inline_cell)] + [dict(files[rel], outputs=[], execution_count=None) for rel in KEEP]
-                   + [code(FINAL)],
+                   + [prompt_cell, code(FINAL)],
           "metadata": base["metadata"], "nbformat": base["nbformat"], "nbformat_minor": base["nbformat_minor"]}
     nb["metadata"] = {k: v for k, v in base["metadata"].items() if k in ("kernelspec", "language_info")}
     meta = dict(id=f"{a.owner}/{SLUG}", title=SLUG, code_file=SLUG + ".ipynb", language="python",
@@ -220,7 +233,8 @@ def main() -> int:
     print(json.dumps({"notebook": str(out), "push_dir": str(a.push_dir), "cells": len(nb["cells"]),
                       "inline_sources": list(sha), "settings": {k: cfg[k] for k in (
                           "fnx_only", "direct_followup_gate", "llm_streams", "hidden_max_seconds",
-                          "hidden_archive_reserve_seconds", "direct_tail_priority", "direct_tail_max_tries")},
+                          "hidden_archive_reserve_seconds", "direct_tail_priority", "direct_tail_max_tries",
+                          "direct_template", "visible_tail", "visible_speed_minutes")},
                       "kernel_metadata": meta}, indent=1))
     return 0
 
