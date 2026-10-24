@@ -102,7 +102,9 @@ def argv(spec: str) -> tuple[list, dict, int]:
     if "car" not in mods and "fipc" not in mods:
         a += ["--disable-custom-all-reduce"]
     if "hum" in mods:  # Humming W4A16 instead of Marlin for the NVFP4 MLPs (never auto-picked on CUDA in 0.30)
-        a += ["--linear-backend", "humming"]
+        # only for the NVFP4 W4A16 MLPs: a global --linear-backend humming also hits the FP8 lm_head (ParallelLMHead has
+        # no input_size -> AttributeError at load, 10-24)
+        a += ["--kernel-config", json.dumps({"linear_backend_per_quant": {"nvfp4_w4a16": "humming"}})]
     if mtp:
         a += ["--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": mtp})]
     if "nohost" not in mods:
