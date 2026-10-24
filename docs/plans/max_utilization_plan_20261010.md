@@ -1747,3 +1747,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   independent second run (+19–22 of 172 on full coverage, GH200 pairs; slot 1 right 88 % when two runs agree), which
   needs the speed work first — consistent with Jack (10-23): "filling both slots … after we get speed going well".
   Speed boxes queued 19:45: fnxv6-256-c64-l56 / -c96-l56 / -c64-l64 (Son's stack, keep256, eval120, 150-min windows).
+- 10-23 20:40 CT — **Ronen's 64k replicate (Bubba):** same timed notebook as the Boss's 10-22 run: Flash-Next reached 74,
+  solved 33 (10-22: 77 / 27); median answer ~54k tokens, 29 capped. On the 66 smallest outputs (by answer size)
+  10-22 solved 18 vs 24 tonight → identical 64k runs differ by ~6 solves. **Cap test on real Kaggle timing, 20-lane
+  stack:** 64k → 27, 33 solved (77 / 74 reached); 80k → 38 (66 reached). Direction favours 80k (more solved on fewer
+  reached) but within ~noise; the desk curve (+10/run at full coverage, at ≥ the first-pass solves/M) remains the main
+  evidence. Box pair fnxv6-256-c64-l56 vs -c96-l56 (Son's stack, 56 lanes) is the next read.
