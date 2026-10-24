@@ -1761,3 +1761,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (10-14, 83 solved at 102k). Reads: branch ≠ first rate; branch right where first wrong (slot-2 gain); agreement →
   slot-1 accuracy; solves per M tokens vs a full second run (~2–3/M). Next if it pays: the same on Son's stack from
   tonight's box traces, then a `--branch-pass` tail mode in direct_arm.py.
+- 10-23 21:45 CT — **Timed tests now match a hidden run on NVARC:** in visible mode NVARC's settings.py drops to
+  TRAIN_AUG_PERMUTE_N 1 and 2 inference / 2 rescore augmentations (the 10-22/23 timed runs: NVARC answered 47/172 in
+  36 min, giving Flash-Next extra clock). Timed builds (`--fnx-timed-visible-seconds`, also Son's s48 builder) now
+  neutralize those three lines and update the frozen runtime hash guard to match; the contract check accepts exactly
+  that paired edit. Non-timed builds unchanged (builder tests pass).
