@@ -1818,3 +1818,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-24 07:40 CT — Son (#arc-2): **9 submissions left**; next entries should "stuff the 2nd pass"; local runs give
   good guidance; eval set and private set look closely matched. Our proposal: time the first pass of his exact entry
   (80k cap, long NVARC) as a free Kaggle timed test before spending a slot; needs his notebook pushed + inputs shared.
+- 10-24 07:50 CT — **27B speed push (Jack's goal: max tok/s from any 27B variant, short speed runs then accuracy).**
+  Team (#arc-2): 27B is the hedge for Qwen 4; Son wants a 27B-only submission before the end ("we will cry on Nov 4"
+  if 27B turns out better). New box job `flashnext_vllm/jobs/q27_speed` (vLLM 0.30 from PyPI, unsloth/Qwen3.8-27B-NVFP4
+  @f0b7c9e, Jack's entry recipe + Son's lossless pool, eval120 at lanes+1 for 22-min windows, steady tok/s from min 6).
+  Box q27speed-a: n32, n32+mtp3, n32+car (custom all-reduce on), n32+pp2 (PP2×TP2). Box q27speed-b: n40,
+  n48+int4kv, n56+int4kv, n32+mtp1. Reference: Son's n32 kvmax 348 steady.
