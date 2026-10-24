@@ -1,0 +1,27 @@
+[
+ {
+  "name": "c01_sparse_patch",
+  "template": "c01_sparse_patch.txt",
+  "args": []
+ },
+ {
+  "name": "c02_ledger",
+  "template": "c02_ledger.txt",
+  "args": []
+ },
+ {
+  "name": "c07_typed_slots",
+  "template": "c07_typed_slots.txt",
+  "args": []
+ },
+ {
+  "name": "c08_incumbent_rival",
+  "template": "c08_incumbent_rival.txt",
+  "args": []
+ },
+ {
+  "name": "c12_novelty_gate",
+  "template": "c12_novelty_gate.txt",
+  "args": []
+ }
+]
