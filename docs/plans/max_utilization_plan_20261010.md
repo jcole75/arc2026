@@ -1753,3 +1753,11 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   stack:** 64k → 27, 33 solved (77 / 74 reached); 80k → 38 (66 reached). Direction favours 80k (more solved on fewer
   reached) but within ~noise; the desk curve (+10/run at full coverage, at ≥ the first-pass solves/M) remains the main
   evidence. Box pair fnxv6-256-c64-l56 vs -c96-l56 (Son's stack, 56 lanes) is the next read.
+- 10-23 21:05 CT — **Late-branch second answers (Jack's idea):** "do a second pass where you drop the last 8k of thinking
+  and the answer". `scripts/branch_resume.py` (+ test): for each answered first attempt, tokenize prompt + reasoning, drop
+  the last 8,192 reasoning tokens, continue via /v1/completions with a new seed (≤16k new), parse the grid; records
+  same_as_first. Cost per branch ~8–16k tokens vs ~50k for a rerun, and the prefix is cached on the first-pass server.
+  GH200 q61 queued (runs when ARC-3 releases, ~midnight): all answered outputs of the unpruned NVFP4 eval120 run
+  (10-14, 83 solved at 102k). Reads: branch ≠ first rate; branch right where first wrong (slot-2 gain); agreement →
+  slot-1 accuracy; solves per M tokens vs a full second run (~2–3/M). Next if it pays: the same on Son's stack from
+  tonight's box traces, then a `--branch-pass` tail mode in direct_arm.py.
