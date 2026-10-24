@@ -75,8 +75,10 @@ def nvrtc_env() -> dict:
 
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
+    if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
+        mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -114,6 +116,8 @@ def argv(spec: str) -> tuple[list, dict, int]:
     env = {} if {"car", "fipc"} & set(mods) else {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
     if "hum" in mods:
         env.update(nvrtc_env())
+    if "fcar" in mods:
+        env["ARC2_FNX_FORCE_CAR"] = "1"
     if "fipc" in mods:  # FlashInfer PCIe-IPC all-reduce (vLLM PR 53576); needs flashinfer >= 0.7 (Q27_FLASHINFER)
         env["VLLM_ALLREDUCE_USE_FLASHINFER_PCIE_IPC"] = "1"
     if "ll128" in mods:  # decode all-reduces are small: NCCL's low-latency protocols, ring algorithm

@@ -31,6 +31,12 @@ def main():
             data = data.replace(b"\r\n", b"\n")
         (out / name).write_bytes(data)
         manifest[name] = hashlib.sha256(data).hexdigest()
+    # the env-gated plugin wheel (fnx_boot.phase_env installs it): ARC2_FNX_FORCE_CAR for the +fcar arm
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "wheel", "-q", "--no-deps", "-w", str(out), str(ROOT / "fnx/plugins")],
+                   check=True)
+    for whl in out.glob("arc2_fnx_plugins-*.whl"):
+        manifest[whl.name] = hashlib.sha256(whl.read_bytes()).hexdigest()
     (out / "BUNDLE_MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(out, len(manifest), "files", sum((out / n).stat().st_size for n in manifest) // 1024, "KiB")
 
