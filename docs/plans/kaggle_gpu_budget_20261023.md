@@ -15,10 +15,10 @@ Jack 10-23: "be sure to budget on kaggle gpu hours over the next 7 days." Every 
 | account | start (after reset) | already committed | role this week | reserve kept |
 |---|---|---|---|---|
 | Jack (jcole75, shared with ARC-3) | 60.0 (read 00:12 UTC 10-24; ARC-3 pair ~6 h pending) | ARC-3 share 40 h (Jack 10-22; ARC-3 expects 30–36 h, ≤ 6 h per UTC day) | ARC-2: 20 h for entry canaries + one spare | ≥ 10 h of ARC-2's 20 until Thu |
-| Son | ? | — | his own rehearsals/canaries for entries | his call |
-| Boss (Bubba) | ? | — | timed tests | 2 h (Bubba's rule) |
-| Ronen (scizical, via Bubba) | ? | ~3 h (10-23 64k rerun crosses the reset) | timed tests | 1 h |
-| Mark (markbarney, our token) | ? | — | timed tests (Jack 10-23: use teammates' hours); he also runs CASMI26/RSNA | 2 h |
+| Son | 30 (24 spendable, Bubba 19:12) | — | his own rehearsals/canaries for entries | 6 h (his) |
+| Boss (Bubba) | 30 (28 spendable) | — | timed tests: up to 2 (Sun, Wed) ≈ 18 h, owner OK pending | 2 h (Bubba's rule) |
+| Ronen (scizical, via Bubba) | 30 (−~3 for the 10-23 rerun) | ~3 h | timed tests: up to 2 (Sat, Tue) ≈ 18 h, owner OK pending | 1 h |
+| Mark (markbarney, our token) | ? (likely 30; read his page) | — | timed tests (Jack 10-23: use teammates' hours); he also runs CASMI26/RSNA | 2 h |
 
 ## Plan (one timed test per day max, each answering one entry decision)
 | day | account | test (only if it decides that day's entry) |
@@ -39,3 +39,5 @@ goes below its reserve before Thursday; no timed test starts without a stated qu
 - Timed tests must use the long (hidden-run) NVARC setting from 10-24 on (the 10-22/10-23 timed runs used visible-mode
   fast NVARC, which gave Flash-Next extra clock).
 - Experiments that are not real-L4-timing questions go to the GH200 or arc2-jobs boxes, not Kaggle.
+
+Accounts other than Jack's have 30 h/week (Bubba 10-23 19:12). Jack asked the owners (10-23 18:58) whether this use is acceptable given their other competitions; timed tests on an account wait for its owner's OK.
