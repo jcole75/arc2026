@@ -20,6 +20,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +fp8w     Qwen/Qwen3.8-27B-FP8 weights (block-128 W8A8 FP8) instead of NVFP4
   +ll128    NCCL_PROTO=LL,LL128 NCCL_ALGO=Ring for the all-reduces
   +u90      --gpu-memory-utilization 0.90 (PP2: the last stage holds lm_head + MTP and OOMed at 0.94)
+  +nvq      nvidia/Qwen3.8-27B-NVFP4 (ModelOpt; FP4 MLPs + lm_head) instead of unsloth's
 """
 from __future__ import annotations
 
@@ -35,7 +36,9 @@ import fnx_boot as fb  # noqa: E402  (venv, server helpers, events; its Flash-Ne
 
 MODELS = {"nvfp4": ("unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4d86ae099c7", fb.MODELS / "q27nvfp4"),
           # Qwen's own block-128 FP8 (W8A8 dynamic, FP8 tensor cores on sm89), 30.9 GB, with its MTP head
-          "fp8": ("Qwen/Qwen3.8-27B-FP8", "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a", fb.MODELS / "q27fp8")}
+          "fp8": ("Qwen/Qwen3.8-27B-FP8", "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a", fb.MODELS / "q27fp8"),
+          # NVIDIA ModelOpt NVFP4: every MLP and lm_head in FP4 (unsloth keeps lm_head + last 8 MLPs in FP8), 21.9 GB
+          "nvq": ("nvidia/Qwen3.8-27B-NVFP4", "482ca0f3832238542f8f5295dde86b5f22711d80", fb.MODELS / "q27nvq")}
 MODEL = MODELS["nvfp4"][2]
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
@@ -63,15 +66,16 @@ def download(kind="nvfp4"):
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
     batch = 2048 if "b2k" in mods else 4096 if "b4k" in mods else 8192
-    model = MODELS["fp8" if "fp8w" in mods else "nvfp4"][2]
+    kind = "fp8" if "fp8w" in mods else "nvq" if "nvq" in mods else "nvfp4"
+    model = MODELS[kind][2]
     a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", PORT,
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
-         *([] if "fp8w" in mods else ["--quantization", "compressed-tensors"]),
+         *(["--quantization", "compressed-tensors"] if kind == "nvfp4" else []),
          "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
          "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94", "--enable-cumem-allocator",
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
@@ -112,7 +116,8 @@ def arm(spec: str):
     d = fb.OUT / f"q27_{tag}"
     d.mkdir(exist_ok=True)
     a, env, lanes = argv(spec)
-    download("fp8" if "fp8w" in spec.split("+") else "nvfp4")
+    m = spec.split("+")
+    download("fp8" if "fp8w" in m else "nvq" if "nvq" in m else "nvfp4")
     ready = fb.start_server(a, d / "server.log", env_extra=env, port=PORT, ready_timeout=2400)
     if not ready:
         fb.mark(f"q27_{tag}", ok=False, reason="server")
