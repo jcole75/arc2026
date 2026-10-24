@@ -22,6 +22,8 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +u90      --gpu-memory-utilization 0.90 (PP2: the last stage holds lm_head + MTP and OOMed at 0.94)
   +nvq      nvidia/Qwen3.8-27B-NVFP4 (ModelOpt; FP4 MLPs + lm_head) instead of unsloth's
   +dp2      data parallel 2 x tensor parallel 2 (pair with +car: custom all-reduce works on 2 PCIe GPUs)
+  +fipc     FlashInfer PCIe-IPC all-reduce (env Q27_FLASHINFER=0.7.2.post1 upgrades flashinfer at env time)
+  +hum      --linear-backend humming for the NVFP4 MLPs
 """
 from __future__ import annotations
 
@@ -67,7 +69,7 @@ def download(kind="nvfp4"):
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -87,13 +89,17 @@ def argv(spec: str) -> tuple[list, dict, int]:
         a += ["--tensor-parallel-size", 2, "--data-parallel-size", 2]
     else:
         a += ["--tensor-parallel-size", 4]
-    if "car" not in mods:
+    if "car" not in mods and "fipc" not in mods:
         a += ["--disable-custom-all-reduce"]
+    if "hum" in mods:  # Humming W4A16 instead of Marlin for the NVFP4 MLPs (never auto-picked on CUDA in 0.30)
+        a += ["--linear-backend", "humming"]
     if mtp:
         a += ["--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": mtp})]
     if "nohost" not in mods:
         a += ["--kv-offloading-size", "32", "--kv-offloading-backend", "native"]
     env = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    if "fipc" in mods:  # FlashInfer PCIe-IPC all-reduce (vLLM PR 53576); needs flashinfer >= 0.7 (Q27_FLASHINFER)
+        env["VLLM_ALLREDUCE_USE_FLASHINFER_PCIE_IPC"] = "1"
     if "ll128" in mods:  # decode all-reduces are small: NCCL's low-latency protocols, ring algorithm
         env.update(NCCL_PROTO="LL,LL128", NCCL_ALGO="Ring")
     return a, env, lanes
@@ -163,6 +169,12 @@ def main():
     fb.event("start", job="q27_speed", arms=ARMS, minutes=MINUTES, budget=fb.BUDGET)
     if not fb.PY.exists():  # /tmp is wiped on a Spot restart while /kaggle/working (and its .done marks) is restored
         fb.phase_env()
+        fi = os.environ.get("Q27_FLASHINFER")  # e.g. 0.7.2.post1: the PCIe-IPC all-reduce workspace arrived in 0.7.0
+        if fi:
+            fb.run([sys.executable, "-m", "uv", "pip", "install", "--python", fb.PY, f"flashinfer-python=={fi}"],
+                   log=fb.OUT / "env" / "flashinfer.log", timeout=1800)
+            fb.run([fb.PY, "-c", "import flashinfer, flashinfer.comm as c; print(flashinfer.__version__, "
+                    "hasattr(c, 'PcieIpcAllReduceWorkspace'))"], log=fb.OUT / "env" / "flashinfer_probe.txt", check=False)
     download()
     for spec in ARMS:
         if fb.left() < (MINUTES + 15) * 60:
