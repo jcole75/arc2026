@@ -118,6 +118,7 @@ class Options:
     fnx_timed_task_limit: int = 0         # flashnext-vllm timed TEST: 0 = all public evaluation tasks, else the first N (sorted ids)
     tail_pass: bool = False               # flashnext-vllm: spend leftover clock on capped outputs and empty second slots
     tail_resume: bool = False             # flashnext-vllm: the first tail try of a capped output resumes its reasoning
+    tail_branch: int = 0                  # flashnext-vllm: tail tries of answered outputs branch, dropping this many reasoning tokens
     fnx_overlay_dataset: str | None = None  # flashnext-vllm: overlay dataset (default jcole75/arc2fnx-k384jack-overlay)
     thinking_budget: int | None = None    # 27B: vLLM thinking_token_budget per request (soft commit nudge at 80%, hard cut at 100%)
     no_follow_up: bool = False            # 27B: no second-guess/follow-up turn (one pass per output)
@@ -816,6 +817,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fnx-timed-nvarc-seconds", type=int, default=5400, metavar="N", help="timed TEST: NVARC primary-pass seconds")
     parser.add_argument("--tail-pass", action="store_true", help="flashnext-vllm: tail attempts with leftover clock (capped outputs, then empty second slots)")
     parser.add_argument("--tail-resume", action="store_true", help="flashnext-vllm: capped outputs resume their own reasoning on the first tail try")
+    parser.add_argument("--tail-branch", type=int, default=0, help="flashnext-vllm: answered outputs' first tail try branches from their reasoning minus the last N tokens")
     parser.add_argument("--fnx-timed-task-limit", type=int, default=0, metavar="N", help="timed TEST: first N evaluation tasks (0 = all)")
     parser.add_argument("--batched-tokens", type=int, default=8192, help="vLLM max-num-batched-tokens; e.g. 2048 or 4096")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)

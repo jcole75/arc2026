@@ -78,6 +78,8 @@ def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
                  str(cfg.get("direct_tail_tokens_per_second", 18.0)), "--tail-priority", cfg.get("direct_tail_priority", "tiered")]
         if cfg.get("direct_tail_resume"):  # Son 10-22: capped outputs continue their own reasoning (+3/30 on FN INT8)
             argv += ["--tail-resume", "--tail-resume-total", str(cfg.get("direct_tail_resume_total", 100000))]
+        if cfg.get("direct_tail_branch"):  # Jack 10-23: second answers branch from the first reasoning minus its tail
+            argv += ["--tail-branch", str(int(cfg["direct_tail_branch"]))]
     return argv
 
 

@@ -181,6 +181,7 @@ def build(options, api):
         ssm_state_dtype=options.fnx_ssm_state,
         direct_tail_pass=bool(options.tail_pass),
         direct_tail_resume=bool(getattr(options, "tail_resume", False)),
+        direct_tail_branch=int(getattr(options, "tail_branch", 0) or 0),
         overlay_dataset_name=options.fnx_overlay_dataset or OVERLAY,
         server_startup_seconds=3000, token_stall_minutes=10, gpu_release_timeout_seconds=60,
         gpu_max_used_mib_before_launch=512, poll_seconds=5,

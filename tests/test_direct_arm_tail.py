@@ -118,3 +118,23 @@ def test_short_priority_reruns_shortest_answer_first(tmp_path, monkeypatch):
     tail = [r for r in recs if r.get("tail")]
     assert [r["task"] for r in tail] == ["b", "a"], "the shortest first answer is re-run first"
     assert sub["b"][0]["attempt_1"] == [[9]] and sub["b"][0]["attempt_2"] == [[5]], "a tie keeps the first answer in slot 1"
+
+
+def test_tail_branch_reruns_answer_from_trimmed_reasoning(tmp_path, monkeypatch):
+    def answer(body, n):
+        if "tokens" in body:
+            return io.BytesIO(json.dumps({"prompt": "<|im_start|>assistant\n<think>\n"}).encode())
+        if "messages" in body and "max_tokens" not in body:
+            return io.BytesIO(json.dumps({"tokens": list(range(100))}).encode())
+        if "prompt" in body and "max_tokens" not in body:
+            return io.BytesIO(json.dumps({"tokens": list(range(20000))}).encode())
+        if "prompt" in body:
+            assert len(body["prompt"]) == 100 + 20000 - 8192, "reasoning minus the dropped tail"
+            return io.BytesIO(json.dumps({"choices": [{"text": "again\n</think>\n[[7]]", "finish_reason": "stop"}],
+                                          "usage": {"prompt_tokens": 11908, "completion_tokens": 900}}).encode())
+        return reply([[9]] if "[[3]]" in body["messages"][0]["content"].split("--Test Input--")[-1] else [[4]])
+    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "short", "--tail-branch", "8192",
+                                                  "--tail-max-tries", "1", "--context-tokens", "131072"], answer)
+    tail = [r for r in recs if r.get("tail")]
+    assert tail and all(r.get("branched") and r["dropped_tokens"] == 8192 for r in tail)
+    assert sub["a"][0]["attempt_1"] == [[9]] and sub["a"][0]["attempt_2"] == [[7]], "branch answer fills slot 2"

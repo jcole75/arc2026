@@ -74,6 +74,8 @@ def main() -> int:
     ap.add_argument("--slug", default=None, help="kernel slug (default: the entry slug, or an evaltimed slug)")
     ap.add_argument("--tail-pass", action="store_true",
                     help="after the first pass, spend the clock left to the hard deadline on tiered tail attempts")
+    ap.add_argument("--tail-branch", type=int, default=0,
+                    help="with --tail-pass: answered outputs' first tail try branches from their reasoning minus N tokens")
     ap.add_argument("--tail-resume", action="store_true",
                     help="with --tail-pass: the first tail try of a capped output continues its own reasoning")
     ap.add_argument("--push-dir", type=Path, default=Path(r"D:\codex-work\arc2-vllm-fnx\jobs\fnx_s48_kaggle\_kaggle\entry"))
@@ -105,7 +107,7 @@ def main() -> int:
     options = api.Options(llm="flashnext-vllm", llm_streams=48, max_context=98304, sglang_batched_tokens=4096,
                           kv_dtype="bf16", fnx_kv_cache="int4_per_token_head", fnx_moe_backend="marlin",
                           fnx_dense_bits="INT8", fnx_ssm_state="bfloat16", followup_gate=True, visible_skip=False,
-                          direct_max_tokens=65536, tail_pass=a.tail_pass, tail_resume=a.tail_resume,
+                          direct_max_tokens=65536, tail_pass=a.tail_pass, tail_resume=a.tail_resume, tail_branch=a.tail_branch,
                           **({"fnx_timed_visible_seconds": a.timed_seconds} if a.timed_seconds else {}))
     options.validate()
     nb, report = nfv.build(options, api)
