@@ -1877,3 +1877,12 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   tokens, solves ≥ baseline). Round 4 (xhigh, fresh panel 8f215267, c4d067a0, a395ee82 + medium 9385bd28, a251c730):
   stacks on the minimal prompt (slots, novelty gate, ledger, slots+novelty, "commit once a rule fits all pairs") and
   one control: medium effort with the xhigh instruction text placed in the user prompt.
+- 10-24 17:45 CT — **Harness round 4 (2 seeds, fresh panel 8f215267, c4d067a0, a395ee82 + medium 9385bd28, a251c730, all
+  xhigh):** minimal + novelty gate 10/10 at −2 % tokens; slots-on-minimal 8/10 −3 %; baseline 8/10 (46.1k); minimal +
+  slots + novelty 7/10 −12 %; minimal + ledger 6/10 −13 %; minimal + "commit once a rule fits" 6/10; minimal 6/10;
+  medium effort with the xhigh instruction text in the user prompt 2/10 at −53 % → it is the effort setting, not the
+  wording, that carries accuracy. Pooled rounds 2–4: slots-on-minimal 16/20 (80 %) at −13 % tokens, minimal 23/30 (77 %)
+  at −11 %, baseline 21/30 (70 %). **Best harness so far ≈ −11 to −13 % tokens with +7–10 pts solved (≈ +30 % solves
+  per token); every route to −50 % tokens (effort medium/low, commit-early wording) loses most solves.** Validation at
+  scale queued: 60 unused eval outputs (seed 20261031), one RTX box each for baseline, slots-on-minimal, minimal +
+  novelty gate (hs-v60-*).
