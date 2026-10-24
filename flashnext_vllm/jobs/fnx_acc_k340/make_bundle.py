@@ -37,6 +37,8 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     manifest = {}
+    for f in sorted((ROOT / "jobs/fnx_acc_k340/harness").glob("*")):  # harness search: flat h_<name> files
+        FILES["h_" + f.name] = f
     for name, src in FILES.items():
         data = src.read_bytes()
         if name.endswith((".sh", ".py")):
