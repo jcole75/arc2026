@@ -1791,3 +1791,16 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   64→80k cap). As a confidence signal: first answer right 66 % when the branch agrees (59/90), 15 % when it disagrees
   (2/13). Reading: an 8k-back branch mostly re-derives the same answer — low diversity, small slot-2 gain. q62
   (drop 16k, ≤24k new) running now tests whether a deeper branch buys diversity.
+- 10-24 03:20 CT — **96k box done (Son's stack, keep256 INT8, INT4 KV, 56 lanes, eval120; one preemption, resumed; ~$17,
+  over the per-test budget because the preemption re-ran the window):** 114 outputs finished, **44 solved**, 31 capped
+  at 96k; 11 of the 44 solves used more than 64k tokens. Re-scored at lower caps within the same run:
+  | cap | solved | tokens | marginal solves/M |
+  |---|---|---|---|
+  | 48k | 22 | 4.66M | — |
+  | 64k | 33 | 5.66M | 11.0 |
+  | **80k** | **43** | 6.40M | **13.5** |
+  | 96k | 44 | 6.98M | 1.7 |
+  Same shape as the GH200 desk curve, now on Son's actual stack: **64k → 80k adds ~30 % more solves at the best
+  marginal rate of any slice; past ~80k almost nothing.** Recommendation for the entry: cap ≈ 80–84k (not 64k, not
+  run-to-completion); keep256's 1.65M KV/engine leaves room for ~56 lanes at 80k (this run: 44 running / 12 waiting
+  at 96k).
