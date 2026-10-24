@@ -66,6 +66,13 @@ def download(kind="nvfp4"):
     fb.event("download", model=kind, gb=round(size / 1e9, 1), seconds=round(time.time() - t))
 
 
+def nvrtc_env() -> dict:
+    """Humming JIT-compiles with NVRTC; libnvrtc dlopens libnvrtc-builtins by name, so its directory goes on
+    LD_LIBRARY_PATH (else 'NVRTCCompiler run failed' at init, 10-24; same fix as jobs/fnx_int3)."""
+    dirs = sorted({str(q.parent) for q in fb.VENV.rglob("libnvrtc-builtins.so*")})
+    return {"LD_LIBRARY_PATH": ":".join(dirs + [x for x in os.environ.get("LD_LIBRARY_PATH", "").split(":") if x])}
+
+
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
@@ -103,6 +110,8 @@ def argv(spec: str) -> tuple[list, dict, int]:
     # expandable segments only with cumem: vLLM refuses the host KV tier (OffloadingConnector) with expandable
     # segments unless cumem is on, and the IPC all-reduce arms run without cumem
     env = {} if {"car", "fipc"} & set(mods) else {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    if "hum" in mods:
+        env.update(nvrtc_env())
     if "fipc" in mods:  # FlashInfer PCIe-IPC all-reduce (vLLM PR 53576); needs flashinfer >= 0.7 (Q27_FLASHINFER)
         env["VLLM_ALLREDUCE_USE_FLASHINFER_PCIE_IPC"] = "1"
     if "ll128" in mods:  # decode all-reduces are small: NCCL's low-latency protocols, ring algorithm
