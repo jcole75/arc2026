@@ -57,6 +57,8 @@ def main():
     for spec in a.routers:
         name, _, path = spec.partition("=")
         FILES[name] = Path(path)
+    for f in sorted((HERE.parent / "fnx_acc_k340" / "harness").glob("*")):  # harness search (10-24): flat h_<name> files
+        FILES["h_" + f.name] = f
     out = HERE / "_job"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
