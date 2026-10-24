@@ -85,6 +85,38 @@ Jack's 23-Oct finding (64k -> 80k cap adds ~10 solves per run at 9.5 solves/M) r
 up to ~25%. Scaling w48m's 167% peak by 80/65 gives ~205%: an 80k cap at 48 lanes would just touch the pool limit with
 M1 + M2 alone, and fit with the packing fix + M4 (~+14% by estimate). 56-64 lanes at 80k also need the next lever below.
 
+## Rolling window at the 64k cap (24-Oct)
+Son's question: when an output reaches the 64k cap, can it keep thinking on a compressed context (the prompt + the
+first 2k + the last 10k reasoning tokens) instead of holding the full context's KV?
+
+Test (box arc2fnx-rwtest-1024, $3.24): the 35 outputs that ran to the 65,536 cap in the 24-Oct REAP-256 + MTP-1 run
+at 64 lanes (keep256_reap experts, ltk + p2p + M1 + M2, 1,248-token KV block; 1,059.7 steady tok/s, 32 / 76 solved),
+each continued for up to 16,384 more tokens on the same served model, in two arms. A continuation still thinking at
+its limit then gets direct_arm's forced-answer phrase and 2,048 tokens to answer. Script
+jobs/fnx_acc_k340/rolling_window_test.py (fnx_acc.py `FNX_ACC_RWTEST`).
+
+| arm | context at resume | answered on its own | solved | solved incl. forced | new tokens | solves/M |
+|---|---|---|---|---|---|---|
+| full: prompt + all 64k reasoning (what an 80k cap gives the same output) | 70.9k | 8 | 5 | 7 | 520k | 13.5 |
+| compressed: prompt + first 2k + a gap line + last 10k | 17.4k | 5 | 2 | 4 | 541k | 7.4 |
+
+- Compressed never solved an item that full missed. It needed the forced answer on 2 that full solved on its own
+  (7666fa5d, dd6b8c4b), and missed 80a900e0 (a wrong answer after 5.3k tokens), 71e489b6 and 8698868d.
+- Full context's 13.5 solves/M (forced answers included) matches Jack's 64k -> 80k figure from his 96k box on Son's
+  stack (33 -> 43 solved, 13.5/M).
+- Two fresh 80k-cap eval120 runs on the same stack (unsharded, and with indexer sharding) sampled the same 35 items
+  again: 4 / 29 and 4 / 22 of the ones they completed were solved, mostly by different outputs that ended under 65k.
+  They are a per-item reference, not the same outputs.
+- Forcing an answer at the limit added 2 solves in each arm. The eval120 client leaves length-capped outputs unparsed
+  (35 at the 64k cap, 24 and 16 in the two 80k runs).
+- Verdict: compressing at 64k loses about half of the 64k-80k solves. Keep the full context (an 80k cap); a rolling
+  window is not worth building for this range.
+- Caveat: run before the INT4-KV hadacore odd-row fix (`ARC2_FNX_HADA_PAD=128`, from the kernel session). Both arms
+  shared one server, so the comparison holds; absolute solve rates may read slightly low.
+
+Per-item CSV: [fn-rwtest-r256k-mtp-l64.csv](fn-rwtest-r256k-mtp-l64.csv) (task, test_index; per arm: outcome, context,
+finish, new tokens; cap80 / cap80ish: finish, completion tokens and solved / wrong in the fresh 80k runs).
+
 ## Next KV levers
 - Lossless: shard the indexer's compressed keys by token across the TP pair (each rank stores half, scores its half,
   exact top-k merge of the candidates): 768 -> 384 B/token/GPU of indexer keys (~+10% lanes), and it halves indexer
@@ -93,4 +125,4 @@ M1 + M2 alone, and fit with the packing fix + M4 (~+14% by estimate). 56-64 lane
   prefills and would need that bug fixed), 8-bit GDN state (~+5% at 55k).
 
 Downloads on Son's PC: D:\codex-work\arc2-vllm-fnx\out\e120-c48-final, e120-w48m-final, e120-w56m-final,
-e120-w64m-final, e120-w64m-cut1, phaseb-final.
+e120-w64m-final, e120-w64m-cut1, phaseb-final; rolling window D:\codex-work\arc2-dl\rwtest-final.
