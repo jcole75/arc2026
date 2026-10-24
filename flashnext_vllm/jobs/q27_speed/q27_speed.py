@@ -139,7 +139,7 @@ def arm(spec: str):
 
 def main():
     fb.event("start", job="q27_speed", arms=ARMS, minutes=MINUTES, budget=fb.BUDGET)
-    if not (fb.OUT / "phases" / "env.done").exists():
+    if not fb.PY.exists():  # /tmp is wiped on a Spot restart while /kaggle/working (and its .done marks) is restored
         fb.phase_env()
     download()
     for spec in ARMS:
