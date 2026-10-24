@@ -80,7 +80,10 @@ def argv(spec: str) -> tuple[list, dict, int]:
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
          *(["--quantization", "compressed-tensors"] if kind == "nvfp4" else []),
          "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
-         "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94", "--enable-cumem-allocator",
+         "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
+         # cumem (VMM) buffers cannot be shared over CUDA IPC: custom / FlashInfer all-reduce failed graph capture with
+         # custom_all_reduce.cuh:164 'invalid argument' (10-24), so those arms keep the stock allocator
+         *([] if {"car", "fipc"} & set(mods) else ["--enable-cumem-allocator"]),
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
     if "pp2" in mods:
