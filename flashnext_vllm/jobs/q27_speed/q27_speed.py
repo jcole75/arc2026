@@ -18,6 +18,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +nohost   no host KV tier         +b4k      4096 batched tokens   +b2k  2048 batched tokens
   +u975     --gpu-memory-utilization 0.975 (Son's M4: +5.7 % pool on Flash-Next)
   +fp8w     Qwen/Qwen3.8-27B-FP8 weights (block-128 W8A8 FP8) instead of NVFP4
+  +ll128    NCCL_PROTO=LL,LL128 NCCL_ALGO=Ring for the all-reduces
 """
 from __future__ import annotations
 
@@ -61,7 +62,7 @@ def download(kind="nvfp4"):
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "fp8w"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "fp8w", "ll128"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -82,6 +83,8 @@ def argv(spec: str) -> tuple[list, dict, int]:
     if "nohost" not in mods:
         a += ["--kv-offloading-size", "32", "--kv-offloading-backend", "native"]
     env = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    if "ll128" in mods:  # decode all-reduces are small: NCCL's low-latency protocols, ring algorithm
+        env.update(NCCL_PROTO="LL,LL128", NCCL_ALGO="Ring")
     return a, env, lanes
 
 
