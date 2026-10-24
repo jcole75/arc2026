@@ -1740,3 +1740,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   refill), 56–64 lanes, long runs with continue-capped second pass, `--tail-priority short`. Score watcher
   arc2-score-watch-1023 → work/submission_watch/score_20261023.txt. Scoring note (Jack): report ARC-2 results as
   per-item % (correct/172); Mark's 80k timed run = 56/172 = 32.6 % final, Flash-Next alone 40/172 = 23.3 %.
+- 10-23 20:05 CT — **Slot fill on Mark's 80k timed run (172 outputs):** slot 1 filled 81, **slot 2 filled 51** (121 empty);
+  79 outputs had no answer at all (never reached). On the 66 reached: Flash-Next answered 52 / right 38; the follow-up
+  ran on 29 and turned 2 wrong→right; NVARC's top (fast visible NVARC, present on only 20) rescued 1; NVARC's second 0.
+  So slot 2 added 3 here; the waste is empty slots, not wrong slot-2 choices. Best slot-2 filler measured: an
+  independent second run (+19–22 of 172 on full coverage, GH200 pairs; slot 1 right 88 % when two runs agree), which
+  needs the speed work first — consistent with Jack (10-23): "filling both slots … after we get speed going well".
+  Speed boxes queued 19:45: fnxv6-256-c64-l56 / -c96-l56 / -c64-l64 (Son's stack, keep256, eval120, 150-min windows).
