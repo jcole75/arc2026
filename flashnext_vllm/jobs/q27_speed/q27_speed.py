@@ -16,6 +16,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +pp2      pipeline 2 x tensor 2 (all-reduce over 2 GPUs instead of 4)
   +int4kv   --kv-cache-dtype int4_per_token_head (lossy; Son: fades at depth with Triton attention)
   +nohost   no host KV tier         +b4k      4096 batched tokens   +b2k  2048 batched tokens
+  +u975     --gpu-memory-utilization 0.975 (Son's M4: +5.7 % pool on Flash-Next)
 """
 from __future__ import annotations
 
@@ -57,7 +58,7 @@ def download():
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -65,7 +66,7 @@ def argv(spec: str) -> tuple[list, dict, int]:
     a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", MODEL, "--host", "127.0.0.1", "--port", PORT,
          "--served-model-name", "fnx", "--quantization", "compressed-tensors", "--distributed-executor-backend", "mp",
          "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
-         "--gpu-memory-utilization", "0.94", "--enable-cumem-allocator",
+         "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.94", "--enable-cumem-allocator",
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
     a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2] if "pp2" in mods else ["--tensor-parallel-size", 4]
