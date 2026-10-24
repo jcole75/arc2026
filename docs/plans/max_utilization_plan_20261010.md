@@ -1853,3 +1853,19 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   (medium, 3/4); prompts ≤ 7k tokens so the 80k cap fits.
   27B speed: n56+INT4 KV+FlashInfer PCIe all-reduce 266 (and the n40 arm hung at 0 tok/s) → closed; Humming (per-quant)
   586 / 544 at n56 / n40 → no gain; DP2×TP2 + custom all-reduce 520 → closed. Every serving lever lands ≤ ~585 tok/s.
+- 10-24 16:05 CT — **Harness round 2 (2 seeds × 5 fresh items × 11 variants, RTX, Flash-Next keep256, 80k cap):**
+  | variant | solved /10 | mean tokens | vs baseline |
+  |---|---|---|---|
+  | minimal prompt | 9 | 47.8k | −19 % |
+  | typed slots (Codex) | 9 | 48.2k | −18 % |
+  | ledger (Codex) | 8 | 48.5k | −18 % |
+  | list what changed | 8 | 50.4k | −14 % |
+  | novelty gate (Codex) | 7 | 45.0k | −24 % |
+  | sparse patch (Codex) | 6 | 52.0k | −12 % |
+  | **baseline** | **6** | 58.9k | 0 |
+  | incumbent/rival, verify-cells, hypotheses, rule-first | 4–5 | 53–61k | −9 to +4 % |
+  Minimal and typed slots hold up across rounds (round 1: minimal 4/4 at −17 %). Best so far ≈ −19 % tokens with +3
+  solves of 10 — short of the 50 % goal. Finding: Flash-Next's template accepts only reasoning_effort xhigh / medium /
+  low, and at xhigh it injects "think carefully… validate key assumptions, consider plausible alternatives"; medium
+  injects nothing. Round 3 (running, 2 seeds, fresh panel 7666fa5d, 135a2760, 67e490f4 + medium f931b4a8, 58490d8a):
+  baseline at xhigh/medium/low, typed slots xhigh/medium, minimal xhigh/medium, typed slots on the minimal prompt.
