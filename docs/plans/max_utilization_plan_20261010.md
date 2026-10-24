@@ -1779,3 +1779,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   256 mask + Son's KV fixes). Both resume after restart (outputs restored); final read when they finish. The 64-lane box
   (fnxv6-256-c64-l64b) was preempted at the same moment. GH200 q61 was preempted by an ARC-3 re-claim after 6 min;
   re-queued as q61b ahead of q62.
+- 10-24 01:40 CT — **64-lane box done (Son's stack, keep256, 64k cap, eval120, 150-min window after one preemption,
+  ~$9):** 86 outputs finished (45 answered, **41 capped with no answer**), 27 solved; 86 never launched in the window.
+  KV pool **1.65M tokens per engine** measured (keep340 1.11M → +48 %, matching the +45 % estimate). Lanes: mean 60.9
+  running / 2.7 waiting — at 64k the 256 mask fits ~64 lanes. Nearly half of finished outputs hit 64k: the cap is
+  the main waste on this stack, consistent with the desk curve. 96k box still running (decides the cap).
