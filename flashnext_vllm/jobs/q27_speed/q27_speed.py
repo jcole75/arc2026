@@ -17,6 +17,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +int4kv   --kv-cache-dtype int4_per_token_head (lossy; Son: fades at depth with Triton attention)
   +nohost   no host KV tier         +b4k      4096 batched tokens   +b2k  2048 batched tokens
   +u975     --gpu-memory-utilization 0.975 (Son's M4: +5.7 % pool on Flash-Next)
+  +fp8w     Qwen/Qwen3.8-27B-FP8 weights (block-128 W8A8 FP8) instead of NVFP4
 """
 from __future__ import annotations
 
@@ -30,8 +31,10 @@ from pathlib import Path
 os.environ.setdefault("BUDGET_SECONDS", str(4 * 3600))
 import fnx_boot as fb  # noqa: E402  (venv, server helpers, events; its Flash-Next phases are not run)
 
-REPO, REV = "unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4d86ae099c7"
-MODEL = fb.MODELS / "q27nvfp4"
+MODELS = {"nvfp4": ("unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4d86ae099c7", fb.MODELS / "q27nvfp4"),
+          # Qwen's own block-128 FP8 (W8A8 dynamic, FP8 tensor cores on sm89), 30.9 GB, with its MTP head
+          "fp8": ("Qwen/Qwen3.8-27B-FP8", "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a", fb.MODELS / "q27fp8")}
+MODEL = MODELS["nvfp4"][2]
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
 WARM = float(os.environ.get("Q27_WARM", "6"))  # minutes ignored at the start (prefill burst, ramp)
@@ -40,31 +43,33 @@ PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def download():
-    if (fb.OUT / "phases" / "q27dl.done").exists() and (MODEL / "config.json").exists():
+def download(kind="nvfp4"):
+    repo, rev, model = MODELS[kind]
+    if (model / "config.json").exists():
         return
-    d = fb.OUT / "q27dl"
+    d = fb.OUT / f"q27dl_{kind}"
     d.mkdir(exist_ok=True)
     code = ("from huggingface_hub import snapshot_download\n"
-            f"snapshot_download({REPO!r}, revision={REV!r}, local_dir={str(MODEL)!r}, max_workers=16)\n"
+            f"snapshot_download({repo!r}, revision={rev!r}, local_dir={str(model)!r}, max_workers=16)\n"
             "print('DOWNLOAD_OK', flush=True)\n")
     t = time.time()
     fb.run([fb.PY, "-c", code], log=d / "download.log", env=dict(fb.ENV_BASE, HF_HUB_ENABLE_HF_TRANSFER="1"))
-    size = sum(f.stat().st_size for f in MODEL.rglob("*") if f.is_file())
-    fb.event("download", gb=round(size / 1e9, 1), seconds=round(time.time() - t))
-    fb.mark("q27dl", gb=round(size / 1e9, 1))
+    size = sum(f.stat().st_size for f in model.rglob("*") if f.is_file())
+    fb.event("download", model=kind, gb=round(size / 1e9, 1), seconds=round(time.time() - t))
 
 
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "fp8w"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
     batch = 2048 if "b2k" in mods else 4096 if "b4k" in mods else 8192
-    a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", MODEL, "--host", "127.0.0.1", "--port", PORT,
-         "--served-model-name", "fnx", "--quantization", "compressed-tensors", "--distributed-executor-backend", "mp",
+    model = MODELS["fp8" if "fp8w" in mods else "nvfp4"][2]
+    a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", PORT,
+         "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
+         *([] if "fp8w" in mods else ["--quantization", "compressed-tensors"]),
          "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
          "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.94", "--enable-cumem-allocator",
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
@@ -103,6 +108,7 @@ def arm(spec: str):
     d = fb.OUT / f"q27_{tag}"
     d.mkdir(exist_ok=True)
     a, env, lanes = argv(spec)
+    download("fp8" if "fp8w" in spec.split("+") else "nvfp4")
     ready = fb.start_server(a, d / "server.log", env_extra=env, port=PORT, ready_timeout=2400)
     if not ready:
         fb.mark(f"q27_{tag}", ok=False, reason="server")
