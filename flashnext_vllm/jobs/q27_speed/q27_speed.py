@@ -24,6 +24,9 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +dp2      data parallel 2 x tensor parallel 2 (pair with +car: custom all-reduce works on 2 PCIe GPUs)
   +fipc     FlashInfer PCIe-IPC all-reduce (env Q27_FLASHINFER=0.7.2.post1 upgrades flashinfer at env time)
   +hum      --linear-backend humming for the NVFP4 MLPs
+  +fp8o     Qwen/Qwen3.8-27B BF16 quantized online by vLLM (--quantization fp8: per-tensor W8A8, CUTLASS FP8 GEMMs on
+            sm89 instead of the block-128 path of the Qwen FP8 checkpoint), FP8 KV
+  env Q27_VLLM=0.32.0 installs that vLLM over 0.30 at env time (newer GDN / MTP / kernel code, same flags)
 """
 from __future__ import annotations
 
@@ -41,7 +44,9 @@ MODELS = {"nvfp4": ("unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4
           # Qwen's own block-128 FP8 (W8A8 dynamic, FP8 tensor cores on sm89), 30.9 GB, with its MTP head
           "fp8": ("Qwen/Qwen3.8-27B-FP8", "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a", fb.MODELS / "q27fp8"),
           # NVIDIA ModelOpt NVFP4: every MLP and lm_head in FP4 (unsloth keeps lm_head + last 8 MLPs in FP8), 21.9 GB
-          "nvq": ("nvidia/Qwen3.8-27B-NVFP4", "482ca0f3832238542f8f5295dde86b5f22711d80", fb.MODELS / "q27nvq")}
+          "nvq": ("nvidia/Qwen3.8-27B-NVFP4", "482ca0f3832238542f8f5295dde86b5f22711d80", fb.MODELS / "q27nvq"),
+          # BF16 original (~54 GB) for vLLM's online FP8 (+fp8o)
+          "bf16": ("Qwen/Qwen3.8-27B", "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0", fb.MODELS / "q27bf16")}
 MODEL = MODELS["nvfp4"][2]
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
@@ -73,27 +78,31 @@ def nvrtc_env() -> dict:
     return {"LD_LIBRARY_PATH": ":".join(dirs + [x for x in os.environ.get("LD_LIBRARY_PATH", "").split(":") if x])}
 
 
+def kind_of(mods) -> str:
+    return "fp8" if "fp8w" in mods else "nvq" if "nvq" in mods else "bf16" if "fp8o" in mods else "nvfp4"
+
+
 def argv(spec: str) -> tuple[list, dict, int]:
     head, *mods = spec.split("+")
     if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
         mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
     batch = 2048 if "b2k" in mods else 4096 if "b4k" in mods else 8192
-    kind = "fp8" if "fp8w" in mods else "nvq" if "nvq" in mods else "nvfp4"
+    kind = kind_of(mods)
     model = MODELS[kind][2]
     a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", PORT,
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
-         *(["--quantization", "compressed-tensors"] if kind == "nvfp4" else []),
+         *(["--quantization", "compressed-tensors"] if kind == "nvfp4" else ["--quantization", "fp8"] if kind == "bf16" else []),
          "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
          "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
          # cumem (VMM) buffers cannot be shared over CUDA IPC: custom / FlashInfer all-reduce failed graph capture with
          # custom_all_reduce.cuh:164 'invalid argument' (10-24), so those arms keep the stock allocator
          *([] if {"car", "fipc"} & set(mods) else ["--enable-cumem-allocator"]),
-         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
+         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind == "bf16" else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
     if "pp2" in mods:
         a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2]
@@ -149,7 +158,7 @@ def arm(spec: str):
     d.mkdir(exist_ok=True)
     a, env, lanes = argv(spec)
     m = spec.split("+")
-    download("fp8" if "fp8w" in m else "nvq" if "nvq" in m else "nvfp4")
+    download(kind_of(m))
     ready = fb.start_server(a, d / "server.log", env_extra=env, port=PORT, ready_timeout=2400)
     if not ready:
         fb.mark(f"q27_{tag}", ok=False, reason="server")
@@ -189,6 +198,10 @@ def main():
     fb.event("start", job="q27_speed", arms=ARMS, minutes=MINUTES, budget=fb.BUDGET)
     if not fb.PY.exists():  # /tmp is wiped on a Spot restart while /kaggle/working (and its .done marks) is restored
         fb.phase_env()
+        ver = os.environ.get("Q27_VLLM")  # e.g. 0.32.0 over the 0.30 env
+        if ver:
+            fb.run([sys.executable, "-m", "uv", "pip", "install", "--python", fb.PY, f"vllm=={ver}"],
+                   log=fb.OUT / "env" / "vllm_upgrade.log", timeout=2400)
         fi = os.environ.get("Q27_FLASHINFER")  # e.g. 0.7.2.post1: the PCIe-IPC all-reduce workspace arrived in 0.7.0
         if fi:
             fb.run([sys.executable, "-m", "uv", "pip", "install", "--python", fb.PY, f"flashinfer-python=={fi}"],
@@ -196,6 +209,8 @@ def main():
             fb.run([fb.PY, "-c", "import flashinfer, flashinfer.comm as c; print(flashinfer.__version__, "
                     "hasattr(c, 'PcieIpcAllReduceWorkspace'))"], log=fb.OUT / "env" / "flashinfer_probe.txt", check=False)
     download()
+    fb.run([fb.PY, "-c", "import vllm, torch; print(vllm.__version__, torch.__version__)"],
+           log=fb.OUT / "env" / "versions.txt", check=False)
     for spec in ARMS:
         if fb.left() < (MINUTES + 15) * 60:
             fb.event("skip", arm=spec, reason="budget")
