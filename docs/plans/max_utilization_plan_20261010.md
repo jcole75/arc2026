@@ -1766,3 +1766,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   36 min, giving Flash-Next extra clock). Timed builds (`--fnx-timed-visible-seconds`, also Son's s48 builder) now
   neutralize those three lines and update the frozen runtime hash guard to match; the contract check accepts exactly
   that paired edit. Non-timed builds unchanged (builder tests pass).
+- 10-23 22:10 CT — GH200: ARC-3 holds the GPU (memcons pair, claimed 18:24); our runner is alive and starts q61
+  (branch, drop 8k) on their RELEASE line, then q62 (branch, drop 16k, ≤24k new) — ~8 h queued. Branch pass built
+  into the entry path ahead of the result: `direct_arm.py --tail-branch N` (answered outputs' first tail try
+  continues from their own reasoning minus the last N tokens; the grid votes like tiered/short), cfg
+  `direct_tail_branch`, builder `--tail-branch N`, Son's s48 builder `--tail-branch N`. Test added (115 pass).
