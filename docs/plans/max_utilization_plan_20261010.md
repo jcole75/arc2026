@@ -1837,3 +1837,8 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   | n40+fp8w (Qwen/Qwen3.8-27B-FP8) | 276 | half speed; KV full; FP8 closed (box D cancelled) |
   Reading: the 27B is near compute/comm-bound — lanes add little past 40, MTP-2 and the entry flags are already
   right; best so far = INT4 KV at 56 lanes (585, +14 % over n32) if accuracy holds. Pending: PP2×TP2, n56 (FP8 KV).
+- 10-24 11:30 CT — 27B speed, more arms: n64+int4kv 574 (KV 99.6 % — past the knee); n40+pp2+u90 413 (−25 % vs TP4:
+  pipeline bubbles outweigh the smaller all-reduce; the first PP2 try at util 0.94 OOMed on the last stage) → PP closed;
+  n40+nvq (nvidia/Qwen3.8-27B-NVFP4, ModelOpt) 300, KV full → closed. **Best 27B on 4×L4: unsloth NVFP4, TP4, MTP-2,
+  56 lanes, INT4 KV = 585 tok/s steady** (+14 % over the n32 entry recipe at 515; standard FP8 KV tops out ~48 lanes /
+  564–574). Pending: n56+int4kv+b4k, n56+int4kv+ll128 (box E); INT4 KV accuracy (q27acc-a).
