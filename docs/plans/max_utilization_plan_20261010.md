@@ -1804,3 +1804,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   marginal rate of any slice; past ~80k almost nothing.** Recommendation for the entry: cap ≈ 80–84k (not 64k, not
   run-to-completion); keep256's 1.65M KV/engine leaves room for ~56 lanes at 80k (this run: 44 running / 12 waiting
   at 96k).
+- 10-24 06:10 CT — **q62: late branch, drop 16k (≤24k new), same 144 outputs:** 26 too short, 22 hit the limit; 92
+  answered, 72 same grid / 20 different; **1 new solve**; 2.16M new tokens = **0.5 new solves/M**. 8k and 16k together
+  rescue 2 distinct outputs. Agreement signal: first right 71 % when the branch agrees (51/72), 10 % when it disagrees
+  (2/20). **Closed: late branching does not buy second answers** (1.4/M at 8k, 0.5/M at 16k vs ~2–3/M for a full
+  independent rerun and ~13.5/M for the 64→80k cap on Son's stack). Kept: `--tail-branch` stays off by default;
+  the disagreement signal (first answer right only 10–15 % when a branch disagrees) could order slots but adds little.
+  GH200 handed to ARC-3 at 06:01 (their e55 baseline pair, ~to 11:30 CT).
