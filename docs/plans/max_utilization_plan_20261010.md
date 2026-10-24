@@ -1824,3 +1824,16 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   @f0b7c9e, Jack's entry recipe + Son's lossless pool, eval120 at lanes+1 for 22-min windows, steady tok/s from min 6).
   Box q27speed-a: n32, n32+mtp3, n32+car (custom all-reduce on), n32+pp2 (PP2×TP2). Box q27speed-b: n40,
   n48+int4kv, n56+int4kv, n32+mtp1. Reference: Son's n32 kvmax 348 steady.
+- 10-24 10:30 CT — **27B speed arms so far (q27_speed, eval120, 22-min windows, steady tok/s from minute 6):**
+  | arm | steady | notes |
+  |---|---|---|
+  | n32 (entry recipe + Son's pool) | 515 | KV 75 % |
+  | n32+mtp1 / +mtp3 | 505 / 492 | MTP-2 is best |
+  | n32+car (custom all-reduce on) | 511 | no gain (GPUs P2P via PHB; FlashInfer AR unsupported at world size 4) |
+  | n40 | 549 | KV 90 % |
+  | n48 / n48+b4k | 564 / 574 | KV 99.8 % — standard KV tops out ~48 lanes even in short windows |
+  | n48+int4kv / n56+int4kv | 555 / 585 | KV 76 % / 86 %; lossy → accuracy box q27acc-a running |
+  | n48+u975 | server failed at init | 0.975 too tight on L4 |
+  | n40+fp8w (Qwen/Qwen3.8-27B-FP8) | 276 | half speed; KV full; FP8 closed (box D cancelled) |
+  Reading: the 27B is near compute/comm-bound — lanes add little past 40, MTP-2 and the entry flags are already
+  right; best so far = INT4 KV at 56 lanes (585, +14 % over n32) if accuracy holds. Pending: PP2×TP2, n56 (FP8 KV).
