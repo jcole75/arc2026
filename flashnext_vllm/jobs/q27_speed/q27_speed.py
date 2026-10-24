@@ -100,7 +100,9 @@ def argv(spec: str) -> tuple[list, dict, int]:
         a += ["--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": mtp})]
     if "nohost" not in mods:
         a += ["--kv-offloading-size", "32", "--kv-offloading-backend", "native"]
-    env = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    # expandable segments only with cumem: vLLM refuses the host KV tier (OffloadingConnector) with expandable
+    # segments unless cumem is on, and the IPC all-reduce arms run without cumem
+    env = {} if {"car", "fipc"} & set(mods) else {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
     if "fipc" in mods:  # FlashInfer PCIe-IPC all-reduce (vLLM PR 53576); needs flashinfer >= 0.7 (Q27_FLASHINFER)
         env["VLLM_ALLREDUCE_USE_FLASHINFER_PCIE_IPC"] = "1"
     if "ll128" in mods:  # decode all-reduces are small: NCCL's low-latency protocols, ring algorithm
