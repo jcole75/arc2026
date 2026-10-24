@@ -14,7 +14,7 @@ Jack 10-23: "be sure to budget on kaggle gpu hours over the next 7 days." Every 
 ## Accounts and roles
 | account | start (after reset) | already committed | role this week | reserve kept |
 |---|---|---|---|---|
-| Jack (jcole75, shared with ARC-3) | 60 | ARC-3 share 40 h (Jack 10-22; ARC-3 expects 30–36 h, ≤ 6 h per UTC day) | ARC-2: 20 h for entry canaries + one spare | ≥ 10 h of ARC-2's 20 until Thu |
+| Jack (jcole75, shared with ARC-3) | 60.0 (read 00:12 UTC 10-24; ARC-3 pair ~6 h pending) | ARC-3 share 40 h (Jack 10-22; ARC-3 expects 30–36 h, ≤ 6 h per UTC day) | ARC-2: 20 h for entry canaries + one spare | ≥ 10 h of ARC-2's 20 until Thu |
 | Son | ? | — | his own rehearsals/canaries for entries | his call |
 | Boss (Bubba) | ? | — | timed tests | 2 h (Bubba's rule) |
 | Ronen (scizical, via Bubba) | ? | ~3 h (10-23 64k rerun crosses the reset) | timed tests | 1 h |
