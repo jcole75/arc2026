@@ -19,6 +19,7 @@ import random
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -153,6 +154,10 @@ SECOND_GUESS = ("Suppose your answer above is wrong. Re-examine the training exa
                 "interpretation of the transformation that is also consistent with all of them (for example one "
                 "you considered and rejected). Apply that alternative to the test input and give a second output "
                 "grid that differs from your first answer. Be brief. End with only the grid.")
+
+# --tail-resume with --tail-force-tokens: closes a resumed output's thinking at its limit (the end phrase of the server's
+# --reasoning-config, so a forced answer reads the same whether the server or the client forced it)
+FORCE_ANSWER = "\n\nI must stop thinking now and give my final answer.\n</think>\n\n"
 
 # 10-21 near-miss analysis: 18-19% of eval120 outputs are same-shape answers with <=5% wrong cells on every stack, so the
 # follow-up turn is spent on execution checking instead of an alternative hypothesis (--self-check replaces SECOND_GUESS).
@@ -385,9 +390,24 @@ def main():
                          "(/tokenize + /v1/completions, vLLM) instead of starting over; later tries start fresh")
     ap.add_argument("--tail-resume-total", type=int, default=100000,
                     help="generated tokens per resumed output, first pass included")
-    ap.add_argument("--tail-priority", choices=["basic", "tiered", "short"], default="basic",
-                    help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up; short: answered outputs by ascending first-pass tokens (most solves per rerun token), no-answer outputs last, same voting")
+    ap.add_argument("--tail-priority", choices=["basic", "tiered", "short", "finish"], default="basic",
+                    help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up; short: answered outputs by ascending first-pass tokens (most solves per rerun token), no-answer outputs last, same voting; finish (Son, 23-Oct): no-answer outputs first (a capped one continues its own reasoning with --tail-resume), and only then reruns of answered outputs, fewest reruns first and then shortest first-pass answer first (every answered output gets a second try before any gets a third), same voting")
+    ap.add_argument("--adaptive-cap", type=int, default=0,
+                    help="first-pass requests stream with room to the context limit, and the server forces the answer "
+                         "--adaptive-answer-tokens before it (thinking_token_budget; needs vLLM --reasoning-config). "
+                         "A request is cut at this many generated tokens only while fresh main jobs still wait or all "
+                         "--long-lanes are busy; a cut request keeps its reasoning for the tail (--tail-resume). Tail "
+                         "reruns stream too, with their answer forced before their clock cap")
+    ap.add_argument("--adaptive-answer-tokens", type=int, default=4096)
+    ap.add_argument("--long-lanes", type=int, default=0,
+                    help="at most this many requests past --adaptive-cap tokens at once (first-pass requests thinking "
+                         "on in place plus tail resumes), so long contexts fit the KV pool; 0 = no limit")
+    ap.add_argument("--tail-force-tokens", type=int, default=2048,
+                    help="--tail-resume: a resumed output that reaches its limit still thinking gets FORCE_ANSWER and "
+                         "up to this many answer tokens, so it ends with an answer; 0 = off")
     args = ap.parse_args()
+    if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
+        ap.error("--adaptive-cap supports single-output requests with --attempts 1")
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
                         or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
                         or args.repair_on_eos):
@@ -548,7 +568,9 @@ def main():
             return json.load(r)
 
     def resume_capped(rec, saved, max_tokens):
-        """Continue a capped request from its own reasoning: chat prompt + reasoning as a raw completion prompt."""
+        """Continue a capped request from its own reasoning: chat prompt + reasoning as a raw completion prompt. With
+        --tail-force-tokens, room for a forced answer is held back, and a resume that still thinks at its limit gets
+        FORCE_ANSWER appended (one more request over the same text) and answers."""
         kw = {"model": args.model}
         prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
                                          "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
@@ -556,8 +578,9 @@ def main():
         if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
             text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
         reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
+        force = args.tail_force_tokens
         extra = min(max_tokens, args.tail_resume_total - saved["tokens"],
-                    args.context_tokens - len(prompt) - len(reasoning) - 64)
+                    args.context_tokens - len(prompt) - len(reasoning) - 64 - force)
         rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
         if extra < args.tail_min_tokens:
             rec.update(finish="no_room", parsed=False)
@@ -566,17 +589,141 @@ def main():
                 "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})}
         c = post_path("/v1/completions", body)
         out_text = c["choices"][0].get("text") or ""
+        usage = c.get("usage") or {}
+        if force and "</think>" not in out_text and c["choices"][0].get("finish_reason") == "length":
+            more = post_path("/tokenize", {**kw, "prompt": out_text + FORCE_ANSWER, "add_special_tokens": False},
+                             120)["tokens"]
+            f = post_path("/v1/completions", dict(body, prompt=prompt + reasoning + more, max_tokens=force))
+            out_text += FORCE_ANSWER + (f["choices"][0].get("text") or "")
+            fu = f.get("usage") or {}
+            usage = {k: (usage.get(k) or 0) + (fu.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
+            rec.update(forced=True, force_finish=f["choices"][0].get("finish_reason"))
+            c = f
         content = out_text.split("</think>", 1)[1] if "</think>" in out_text else ""
         grid = parse_grid(content.split("<|im_end|>", 1)[0])
-        rec.update(finish=c["choices"][0].get("finish_reason"), usage=c.get("usage"), parsed=grid is not None,
+        rec.update(finish=c["choices"][0].get("finish_reason"), usage=usage, parsed=grid is not None,
                    answered_after_think="</think>" in out_text)
+        saved["continued"] = out_text  # the resumed attempt's conversation, for its try 2
         return grid
+
+    long_lanes = {"n": 0}  # requests past --adaptive-cap tokens right now (in-place first passes + tail resumes)
+    long_lock = threading.Lock()
+
+    def long_full():
+        return bool(args.long_lanes) and long_lanes["n"] >= args.long_lanes
+
+    def long_enter():
+        with long_lock:
+            if long_full():
+                return False
+            long_lanes["n"] += 1
+            return True
+
+    def long_exit():
+        with long_lock:
+            long_lanes["n"] -= 1
+
+    def adaptive_post(body, soft, cap=None, min_prompt=0):
+        """--adaptive-cap: one streamed chat request with room to the context limit (cap: at most this many tokens) and
+        the answer forced --adaptive-answer-tokens before it. soft (first pass): the stream is cut at --adaptive-cap
+        generated tokens (finish "length", as the plain cap) while fresh main jobs still wait or every --long-lanes
+        slot is taken; otherwise the request takes a long-lane slot and keeps thinking in place. Closing the stream
+        aborts the request on the server. Returns post()'s response shape plus an "adaptive" block. min_prompt: a
+        floor for the prompt's token count (a chain step's history from its usage: s56pkg-1023, /tokenize counted
+        chain-step messages far below what the chat request carried, and the server refused the room)."""
+        kw = {"model": args.model, "chat_template_kwargs": body["chat_template_kwargs"]}
+        tok = post_path("/tokenize", {**kw, "messages": body["messages"], "add_generation_prompt": True}, 300)
+        n_prompt = max(int(tok["count"]), int(min_prompt or 0))
+        limit = min(args.context_tokens, int(tok.get("max_model_len") or args.context_tokens))
+
+        def request(n_in):
+            room = limit - n_in - 64
+            if cap is not None:
+                room = min(room, cap)
+            room = max(1, room)
+            b = dict(body, max_tokens=room, stream=True,
+                     stream_options={"include_usage": True, "continuous_usage_stats": True},
+                     thinking_token_budget=max(256, room - args.adaptive_answer_tokens))
+            req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
+                                         headers={"Content-Type": "application/json"})
+            return b, room, urllib.request.urlopen(req, timeout=86400)
+
+        n_in, resp, last = n_prompt, None, ""
+        for _ in range(4):
+            try:
+                b, room, resp = request(n_in)
+                break
+            except urllib.error.HTTPError as e:
+                # the room overshot the context (400). vLLM 0.30 states the prompt's count only as a lower bound
+                # ("at least N input tokens": it tokenizes up to the room it was asked to leave), so an exact count
+                # is used as given and a bound halves the room that is left
+                if e.code != 400:
+                    raise
+                last = e.read().decode("utf-8", "replace")[:400]
+                m = re.search(r"contains (at least )?(\d+) input tokens", last)
+                if m and not m.group(1):
+                    n_in = max(int(m.group(2)) + 64, n_in + 1)
+                else:
+                    n_in = n_in + max(1024, (limit - n_in) // 2)
+                if n_in >= limit - 256:
+                    break
+        if resp is None:
+            raise RuntimeError(f"chat request refused (400): {last}")
+        content, reasoning, finish, usage, n, cut, long_held = [], [], None, {}, 0, False, False
+        try:
+            with resp as r:
+                for raw in r:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    chunk = json.loads(data)
+                    if chunk.get("usage"):
+                        usage = chunk["usage"]
+                        n = usage.get("completion_tokens") or n
+                    for c in chunk.get("choices") or []:
+                        d = c.get("delta") or {}
+                        if d.get("content"):
+                            content.append(d["content"])
+                        rd = d.get("reasoning") or d.get("reasoning_content")
+                        if rd:
+                            reasoning.append(rd)
+                        if c.get("finish_reason"):
+                            finish = c["finish_reason"]
+                    if soft and finish is None and not long_held and n >= args.adaptive_cap:
+                        if queue or not long_enter():
+                            cut, finish = True, "length"
+                            break
+                        long_held = True
+        finally:
+            if long_held:
+                long_exit()
+        if not usage:
+            usage = {"prompt_tokens": n_prompt, "completion_tokens": n, "total_tokens": n_prompt + n}
+        return {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning)},
+                             "finish_reason": finish}], "usage": usage,
+                "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
+                             "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
 
     def post(body):
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=86400) as r:
             return json.load(r)
+
+    def try2_messages(history, hist_tokens, followup, cap):
+        """(messages, max_tokens) for an attempt's try 2 (Son, 24-Oct: every attempt with an answer gets one). The
+        attempt's own conversation when it leaves room; otherwise the same conversation without the attempt's
+        reasoning (prompt + its answer), since a first try that thought on in place to the context limit leaves no
+        room for its follow-up. max_tokens < 2048 means no room either way."""
+        room = args.context_tokens - hist_tokens - len(followup) // 2 - 2048
+        if room >= min(cap, 8192):
+            return history, min(cap, room), False
+        slim = [{k: v for k, v in m.items() if k != "reasoning_content"} for m in history]
+        est = sum(len(m.get("content") or "") for m in slim) // 2  # chars / 2 overestimates JSON grid tokens
+        return slim, min(cap, args.context_tokens - est - len(followup) // 2 - 2048), True
 
     def second_guess(t, j, a, history, first, hist_tokens):
         """Same-conversation follow-up asking for a different interpretation; its grid fills attempt_{a + 2}."""
@@ -587,7 +734,10 @@ def main():
             remaining = args.hard_deadline_seconds - (time.time() - t0)
             max_tokens = min(max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
         followup = self_check_prompt(ch[t]) if args.self_check else SECOND_GUESS
-        max_tokens = min(max_tokens, args.context_tokens - hist_tokens - len(followup) // 2 - 2048)
+        if args.tail_priority == "finish":
+            history, max_tokens, slim = try2_messages(history, hist_tokens, followup, max_tokens)
+        else:
+            max_tokens, slim = min(max_tokens, args.context_tokens - hist_tokens - len(followup) // 2 - 2048), False
         if max_tokens < 2048:
             if args.resume:
                 with lock:
@@ -599,7 +749,8 @@ def main():
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + a + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
         rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens,
-               **frame.metadata(), "seed": body["seed"], **({"self_check": True} if args.self_check else {})}
+               **frame.metadata(), "seed": body["seed"], **({"self_check": True} if args.self_check else {}),
+               **({"slim_history": True} if slim else {})}
         started = time.time(); grid = None
         try:
             resp = post(body); c = resp["choices"][0]
@@ -681,7 +832,13 @@ def main():
                    **frame.metadata(), "seed": body["seed"]}
             started = time.time(); grid = None; grid2 = None
             try:
-                resp = post(body); c = resp["choices"][0]
+                if args.adaptive_cap:
+                    # with history, the prompt is at least the earlier turn's prompt + completion + this input
+                    resp = adaptive_post(body, True, min_prompt=hist_tokens + len(user) // 2 if len(msgs) > 1 else 0)
+                    rec["adaptive"] = resp["adaptive"]
+                else:
+                    resp = post(body)
+                c = resp["choices"][0]
                 content = c["message"].get("content") or ""
                 reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
                 answer_part = content.split("Rule:")[0] if args.rule_transfer and k == 0 else content
@@ -770,8 +927,12 @@ def main():
                 with open(out / "requests.jsonl", "a") as fh:
                     fh.write(json.dumps({**rec, "launched_seconds": round(started - t0, 3)}) + "\n")
         try:
-            with urllib.request.urlopen(req, timeout=86400) as r:
-                resp = json.load(r)
+            if args.adaptive_cap and not isinstance(j, tuple):
+                resp = adaptive_post(body, True)
+                rec["adaptive"] = resp["adaptive"]
+            else:
+                with urllib.request.urlopen(req, timeout=86400) as r:
+                    resp = json.load(r)
             c = resp["choices"][0]
             content = c["message"].get("content") or ""
             if isinstance(j, tuple):
@@ -865,9 +1026,106 @@ def main():
             if r.get("second_guess"):
                 d["followup"] = r.get("grid")
             elif r.get("attempt") == 1:
-                d["tokens"] = (r.get("usage") or {}).get("completion_tokens") or 0
+                u = r.get("usage") or {}
+                d["tokens"] = u.get("completion_tokens") or 0
+                d["think"] = (u.get("completion_tokens_details") or {}).get("reasoning_tokens") or d["tokens"]
                 d["grid"] = r.get("grid")
         return info
+
+    # --tail-priority finish (Son, 23-Oct). An attempt is one independent run of an output; a try is one turn of an
+    # attempt (try 1 its answer, try 2 the same conversation's "suppose your answer is wrong" follow-up). Attempt 1 is
+    # the first pass (a resumed cut-off first pass is still attempt 1); attempts 2, 3, ... are fresh tail reruns.
+    resumed_a1 = {}  # (t, j) -> attempt 1's answer when its resume (not the first request) gave it
+    resumed_a1_try2 = {}  # (t, j) -> that resumed attempt 1's try 2
+    tail_hist = collections.defaultdict(list)  # (t, j) -> [[try 1, try 2], ...] for attempts 2, 3, ...
+
+    def blank(g):
+        return g in (None, [[0]])
+
+    def finish_slots(k, info):
+        """Slot 1 = attempt 1's try 1, slot 2 = attempt 2's try 1; when those two agree (or one is missing), the next
+        distinct answer in the order attempt 1's try 2, attempt 2's try 2, then later attempts' tries."""
+        d = info.get(k, {})
+        a1 = d.get("grid") if not blank(d.get("grid")) else resumed_a1.get(k)
+        hist = tail_hist.get(k, [])
+        seq = [a1] + ([hist[0][0]] if hist else []) + [d.get("followup") if not blank(d.get("followup"))
+                                                         else resumed_a1_try2.get(k)] + ([hist[0][1]] if hist else [])
+        for h in hist[1:]:
+            seq += h
+        s1 = next((g for g in seq if not blank(g)), None)
+        s2 = next((g for g in seq if not blank(g) and g != s1), None)
+        return s1, s2
+
+    def tail_followup(t, j, a_n, messages, first, hist_tokens):
+        """Try 2 of a tail attempt: the same follow-up the first pass asks, in that attempt's conversation
+        (hist_tokens: the attempt's prompt + completion tokens, as second_guess sizes it)."""
+        followup = self_check_prompt(ch[t]) if args.self_check else SECOND_GUESS
+        messages, max_tokens, slim = try2_messages(messages, hist_tokens, followup,
+                                                   min(args.second_guess_max_tokens, tail_budget()))
+        if max_tokens < 2048:
+            return None
+        msgs = messages + [{"role": "user", "content": followup}]
+        body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
+                "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
+                "seed": args.seed_base + 1000 * a_n + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
+        rec = {"task": t, "test_index": j, "attempt": 2, "tail": True, "tail_attempt": a_n, "tail_followup": True,
+               "second_guess": True, "max_tokens": max_tokens, **frame.metadata(), "seed": body["seed"],
+               **({"slim_history": True} if slim else {})}
+        started, grid = time.time(), None
+        try:
+            resp = post(body); c = resp["choices"][0]
+            grid = parse_grid(c["message"].get("content") or "")
+            rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                       same_as_first=(grid == first))
+        except Exception as e:  # noqa: BLE001
+            rec.update(error=repr(e)[:300])
+        rec["seconds"] = round(time.time() - started, 1)
+        final_grid = frame.record(rec, grid)
+        return rec, (final_grid if grid is not None else None)
+
+    def finish_record(t, j, rec, resumed, answer, history):
+        """--tail-priority finish: book a tail request (a resume continues attempt 1; a fresh rerun is the next
+        attempt), set both slots by finish_slots, and ask this attempt's try 2 (the follow-up) in the same lane
+        whenever its try 1 answered (Son, 24-Oct: always a second try), unless NVARC's top answer differs from slot 1
+        (the merge then never shows our slot 2)."""
+        k = (t, j)
+
+        def book(r):
+            s1, s2 = finish_slots(k, first_info())
+            slot = sub[t][j]
+            new = [s1 if s1 is not None else slot["attempt_1"], s2 if s2 is not None else slot["attempt_2"]]
+            if new != [slot["attempt_1"], slot["attempt_2"]]:
+                r["filled"] = "slots"
+            slot["attempt_1"], slot["attempt_2"] = new
+            publish()
+            with open(out / "records.jsonl", "a") as fh:
+                fh.write(json.dumps(r) + "\n")
+            print(json.dumps(r), flush=True)
+            return s1, s2
+
+        with lock:
+            if resumed:
+                if answer is not None:
+                    resumed_a1[k] = answer
+                rec["tail_attempt"] = 1
+            else:
+                tail_hist[k].append([answer, None])
+                rec["tail_attempt"] = len(tail_hist[k]) + 1
+            s1, s2 = book(rec)
+            top = gate_top.get(k)
+            need = history is not None and args.second_guess and (top is None or top == s1)
+        if need:
+            a_n = rec["tail_attempt"]
+            u = rec.get("usage") or {}
+            res = tail_followup(t, j, a_n, history, answer, (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0))
+            if res is not None:
+                frec, g2 = res
+                with lock:
+                    if a_n == 1:
+                        resumed_a1_try2[k] = g2
+                    else:
+                        tail_hist[k][a_n - 2][1] = g2
+                    book(frec)
 
     def tiered_candidate():
         info = first_info()
@@ -902,6 +1160,38 @@ def main():
                 return t, j, 1
         return None
 
+    def finish_candidate():
+        """Son, 23-Oct: keep playing each output until it has an answer, then second attempts shortest first.
+        1) An output with no answer: a cut-off first pass continues its own reasoning (--tail-resume; it needs a free
+        --long-lanes slot), an errored or twice-capped one starts over.
+        2) Once no unanswered output can launch, free lanes take second attempts of answered outputs in min-heap order
+        of (attempts so far, first-pass thinking tokens, task size): fewest thinking tokens first, every answered output
+        before any gets a third attempt. A third (and later) attempt only goes to an output whose slot 2 still has no
+        answer distinct from slot 1 (finish_slots). Skipped: outputs whose NVARC top answer differs from our slot 1,
+        since the merge then fills slot 2 with NVARC's top and nothing we rerun can reach the submission. The lists
+        are a few hundred outputs, so a scan per launch."""
+        info = first_info()
+        with lock:
+            ok = [(t, j) for t, j in order if (t, j) in main_done and (t, j) not in inflight
+                  and tries.get((t, j), 0) < args.tail_max_tries]
+            for t, j in ok:
+                if blank(sub[t][j]["attempt_1"]) and not ((t, j) in capped and long_full()):
+                    return t, j, 1
+
+            def useful(k):
+                slot = sub[k[0]][k[1]]
+                top = gate_top.get(k)
+                if blank(slot["attempt_1"]) or (top is not None and top != slot["attempt_1"]):
+                    return False
+                return not tail_hist.get(k) or blank(slot["attempt_2"])
+
+            answered = [k for k in ok if useful(k)]
+            if answered:
+                t, j = min(answered, key=lambda k: (len(tail_hist.get(k, ())), info.get(k, {}).get("think", 0),
+                                                    task_sizes[k[0]]))
+                return t, j, 2
+        return None
+
     def tail_candidate():
         if tail_budget() < args.tail_min_tokens:
             return None
@@ -909,6 +1199,8 @@ def main():
             return tiered_candidate()
         if args.tail_priority == "short":
             return short_candidate()
+        if args.tail_priority == "finish":
+            return finish_candidate()
         with lock:
             for want in ("attempt_1", "attempt_2"):
                 for t, j in order:
@@ -937,11 +1229,24 @@ def main():
         started, grid = time.time(), None
         with lock:
             saved = capped.pop((t, j), None) if which == 1 and sub[t][j]["attempt_1"] in (None, [[0]]) else None
+        long_held = False
+        if saved is not None and args.long_lanes:
+            long_held = long_enter()
+            if not long_held:  # another lane took the last long slot first: hand the try back
+                with lock:
+                    capped[(t, j)] = saved
+                    tries[(t, j)] = n - 1  # next_item counted this try already
+                return
         try:
             if saved is not None:
                 grid = resume_capped(rec, saved, max_tokens)
             else:
-                resp = post(body); c = resp["choices"][0]
+                if args.adaptive_cap:
+                    resp = adaptive_post(body, False, cap=max_tokens)
+                    rec["adaptive"] = resp["adaptive"]
+                else:
+                    resp = post(body)
+                c = resp["choices"][0]
                 content = c["message"].get("content") or ""
                 reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
                 grid = parse_grid(content)
@@ -950,8 +1255,22 @@ def main():
                 grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
+        finally:
+            if long_held:
+                long_exit()
         rec["seconds"] = round(time.time() - started, 1)
         final_grid = frame.record(rec, grid, None)
+        if args.tail_priority == "finish":
+            history = None
+            if grid is not None and rec.get("finish") == "stop":
+                if saved is None:
+                    history = body["messages"] + [{"role": "assistant", "content": content, "reasoning_content": reasoning}]
+                else:  # attempt 1 finished by its resume: its prompt, all of its reasoning and the answer
+                    think, _, after = saved.get("continued", "").partition("</think>")
+                    history = saved["messages"] + [{"role": "assistant", "content": after.split("<|im_end|>", 1)[0],
+                                                    "reasoning_content": saved["reasoning"] + think}]
+            finish_record(t, j, rec, saved is not None, final_grid if grid is not None else None, history)
+            return
         with lock:
             slot = sub[t][j]
             if grid is not None and args.tail_priority in ("tiered", "short") and slot["attempt_1"] not in (None, [[0]]):
@@ -1033,6 +1352,8 @@ def main():
                 else:
                     try:
                         tail_run(*x)
+                    except Exception as e:  # noqa: BLE001  the first pass is banked: a tail fault skips one item
+                        print(json.dumps({"tail_error": repr(e)[:300], "task": x[0], "test_index": x[1]}), flush=True)
                     finally:
                         with lock:
                             inflight.discard((x[0], x[1]))

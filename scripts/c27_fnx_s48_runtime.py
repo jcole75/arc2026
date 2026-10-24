@@ -41,15 +41,32 @@ def _speed_inputs(direct: Path):
     return panel, speed, (sol if sol.is_file() else None)
 
 
+def scheduler_args(cfg) -> list[str]:
+    """Son, 23-Oct: keep playing each puzzle until it has an answer, then second tries shortest first. direct_arm's
+    --adaptive-cap (cut at the soft cap only while fresh puzzles wait, else think on in place with the answer forced
+    before the context limit), --long-lanes (how many may run past the soft cap at once), --tail-priority finish and
+    --tail-force-tokens (a resumed output answers at its limit). C26 adds --tail-pass / --tail-resume / --tail-priority
+    from the same cfg; a later --tail-max-tries overrides C26's 2."""
+    if not cfg.get("direct_adaptive_cap"):
+        return []
+    return ["--adaptive-cap", str(cfg["direct_adaptive_cap"]),
+            "--adaptive-answer-tokens", str(cfg.get("direct_adaptive_answer_tokens", 4096)),
+            "--long-lanes", str(cfg.get("direct_long_lanes", 0)),
+            "--tail-force-tokens", str(cfg.get("direct_tail_force_tokens", 2048)),
+            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))]
+
+
 def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     argv = _C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline)
+    if hidden:
+        argv += scheduler_args(cfg)
     if hidden or not cfg.get("visible_speed_minutes"):
         return argv
     inputs = _speed_inputs(Path(direct))
     if inputs is None:
         return argv
     speed_panel, speed_dir, sol = inputs
-    speed = _C26_CLIENT(py, bundle, speed_panel, speed_dir, cfg, True, now, deadline)
+    speed = _C26_CLIENT(py, bundle, speed_panel, speed_dir, cfg, True, now, deadline) + scheduler_args(cfg)
     for flag in ("--nvarc-submission",):  # public tasks: no NVARC handoff to gate on
         if flag in speed:
             i = speed.index(flag)
@@ -193,10 +210,11 @@ class Controller(c26.Controller):
 
         before = c25.stack_identity()
         c25.atomic_json(self.work / "NVARC_STACK_BEFORE.json", before)
-        receipt = json.loads((self.working / "nvarc_primary_process_receipt.json").read_text())
-        if (receipt.get("status") != "success" or receipt.get("process_returncode") != 0
-                or receipt.get("starter_returncode") != 0):
-            raise RuntimeError("NVARC has not finished successfully; refusing the Flash-Next environment")
+        if not self.cfg.get("fnx_only"):  # fnx_only (Son, 24-Oct): no NVARC in the entry, nothing to wait for
+            receipt = json.loads((self.working / "nvarc_primary_process_receipt.json").read_text())
+            if (receipt.get("status") != "success" or receipt.get("process_returncode") != 0
+                    or receipt.get("starter_returncode") != 0):
+                raise RuntimeError("NVARC has not finished successfully; refusing the Flash-Next environment")
         c25.require_free_gpus(self.work, self.cfg, self.deadline)
         setup_started = time.time()
         setup_end = min(self.deadline - 60, setup_started + self.cfg["server_startup_seconds"])
