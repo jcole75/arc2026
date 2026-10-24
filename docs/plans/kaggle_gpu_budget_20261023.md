@@ -15,9 +15,9 @@ Jack 10-23: "be sure to budget on kaggle gpu hours over the next 7 days." Every 
 | account | start (after reset) | already committed | role this week | reserve kept |
 |---|---|---|---|---|
 | Jack (jcole75, shared with ARC-3) | 60.0 (read 00:12 UTC 10-24; ARC-3 pair ~6 h pending) | ARC-3 share 40 h (Jack 10-22; ARC-3 expects 30–36 h, ≤ 6 h per UTC day) | ARC-2: 20 h for entry canaries + one spare | ≥ 10 h of ARC-2's 20 until Thu |
-| Son | 30 (24 spendable, Bubba 19:12) | — | his own rehearsals/canaries for entries | 6 h (his) |
+| Son | 30 (24 spendable, Bubba 19:12) | — | Son 10-23 20:20: "feel free to use them"; his submission work has priority | 10 h kept for his submissions |
 | Boss (Bubba) | 30 (28 spendable) | — | timed tests: up to 2 (Sun, Wed) ≈ 18 h, owner OK pending | 2 h (Bubba's rule) |
-| Ronen (scizical, via Bubba) | 30 (−~3 for the 10-23 rerun) | ~3 h | timed tests: up to 2 (Sat, Tue) ≈ 18 h, owner OK pending | 1 h |
+| Ronen (scizical, via Bubba) | 30 (−~3 for the 10-23 rerun) | ~3 h | timed tests: up to 2 (Sat, Tue) ≈ 18 h (Son 10-23: Ronen uses his sparingly) | 1 h |
 | Mark (markbarney, our token) | ? (likely 30; read his page) | — | timed tests (Jack 10-23: use teammates' hours); he also runs CASMI26/RSNA | 2 h |
 
 ## Plan (one timed test per day max, each answering one entry decision)
