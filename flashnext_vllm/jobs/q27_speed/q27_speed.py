@@ -26,6 +26,9 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +hum      --linear-backend humming for the NVFP4 MLPs
   +fp8o     Qwen/Qwen3.8-27B BF16 quantized online by vLLM (--quantization fp8: per-tensor W8A8, CUTLASS FP8 GEMMs on
             sm89 instead of the block-128 path of the Qwen FP8 checkpoint), FP8 KV
+  +fp8c     AzatAI/Qwen3.8-27B-FP8-dynamic (compressed-tensors FP8: per-channel weights, dynamic per-token activations)
+  +i8       Freaksterz/Qwen3.8-27B-SmoothQuant-W8A8-INT8 (CUTLASS INT8 W8A8; down/out proj W8A16)
+  +w4       RedHatAI/Qwen3.8-27B-INT4 (W4A16 g128 on every Linear incl. attention: Marlin everywhere, no FP8 GEMMs)
   env Q27_VLLM=0.32.0 installs that vLLM over 0.30 at env time (newer GDN / MTP / kernel code, same flags)
 """
 from __future__ import annotations
@@ -46,7 +49,12 @@ MODELS = {"nvfp4": ("unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4
           # NVIDIA ModelOpt NVFP4: every MLP and lm_head in FP4 (unsloth keeps lm_head + last 8 MLPs in FP8), 21.9 GB
           "nvq": ("nvidia/Qwen3.8-27B-NVFP4", "482ca0f3832238542f8f5295dde86b5f22711d80", fb.MODELS / "q27nvq"),
           # BF16 original (~54 GB) for vLLM's online FP8 (+fp8o)
-          "bf16": ("Qwen/Qwen3.8-27B", "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0", fb.MODELS / "q27bf16")}
+          "bf16": ("Qwen/Qwen3.8-27B", "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0", fb.MODELS / "q27bf16"),
+          # community compressed-tensors checkpoints with MTP heads (found 10-24)
+          "fp8c": ("AzatAI/Qwen3.8-27B-FP8-dynamic", "10c68ff4bfcfa1580bac4624f2592d4b7808a7d1", fb.MODELS / "q27fp8c"),
+          "i8": ("Freaksterz/Qwen3.8-27B-SmoothQuant-W8A8-INT8", "2df4e3b00d4b865d59a7de0dc286fb18fd455a1e", fb.MODELS / "q27i8"),
+          "w4": ("RedHatAI/Qwen3.8-27B-INT4", "91bd022d5b49442a868bc35008f6c21e1860edfa", fb.MODELS / "q27w4")}
+CT = {"nvfp4", "fp8c", "i8", "w4"}  # served with --quantization compressed-tensors
 MODEL = MODELS["nvfp4"][2]
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
@@ -79,6 +87,9 @@ def nvrtc_env() -> dict:
 
 
 def kind_of(mods) -> str:
+    for k in ("fp8c", "i8", "w4"):
+        if k in mods:
+            return k
     return "fp8" if "fp8w" in mods else "nvq" if "nvq" in mods else "bf16" if "fp8o" in mods else "nvfp4"
 
 
@@ -87,7 +98,7 @@ def argv(spec: str) -> tuple[list, dict, int]:
     if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
         mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -96,13 +107,13 @@ def argv(spec: str) -> tuple[list, dict, int]:
     model = MODELS[kind][2]
     a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", PORT,
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
-         *(["--quantization", "compressed-tensors"] if kind == "nvfp4" else ["--quantization", "fp8"] if kind == "bf16" else []),
+         *(["--quantization", "compressed-tensors"] if kind in CT else ["--quantization", "fp8"] if kind == "bf16" else []),
          "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
          "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
          # cumem (VMM) buffers cannot be shared over CUDA IPC: custom / FlashInfer all-reduce failed graph capture with
          # custom_all_reduce.cuh:164 'invalid argument' (10-24), so those arms keep the stock allocator
          *([] if {"car", "fipc"} & set(mods) else ["--enable-cumem-allocator"]),
-         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind == "bf16" else "auto",
+         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind in {"bf16", "fp8c", "i8", "w4"} else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
     if "pp2" in mods:
         a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2]
