@@ -1,0 +1,7 @@
+Find the transformation that maps each input grid to its output grid, and apply it to the test input. Answer with the output grid only.
+
+{training_examples}
+TEST INPUT:
+{test_input}
+
+Your response:

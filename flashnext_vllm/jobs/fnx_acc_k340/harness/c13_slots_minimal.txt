@@ -1,0 +1,9 @@
+Find the transformation that maps each input grid to its output grid, and apply it to the test input. Answer with the output grid only.
+
+{training_examples}
+TEST INPUT:
+{test_input}
+
+Parse the rule into typed slots: constructor (edit, crop, redraw, tile, count, or path), selector, transformation, placement, color mapping, and termination. Fill only slots supported by demonstrations. Keep the constructor fixed unless a whole-example mismatch disproves it; repair lower-level slots first for localized errors. Execute only after all training pairs pass.
+
+Your response:

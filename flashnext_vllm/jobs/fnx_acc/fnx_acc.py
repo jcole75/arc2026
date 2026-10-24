@@ -59,7 +59,8 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         "int8dense_int4kv_hum": ("int4_per_token_head", ["--moe-backend", "humming"], "QUANT8")}
 ARM_ORDER = [a for a in os.environ.get("FNX_ACC_ARMS", "ssm32,ssm32_bf16kv").split(",") if a]
 WINDOW = int(os.environ.get("FNX_ACC_WINDOW", "2700"))
-TARGETS = fb.JOB / "targets30.json"
+TARGETS = fb.JOB / os.environ.get("FNX_ACC_TARGETS", "targets30.json")  # harness search: h_panel_rN.json
+VARIANTS = os.environ.get("FNX_ACC_VARIANTS")  # harness search (Jack 10-24): h_variants_rN.json, one client per variant
 CAP = int(os.environ.get("FNX_ACC_CAP", "65536"))
 CONTEXT = int(os.environ.get("FNX_ACC_CONTEXT", "81920"))
 SEED = os.environ.get("FNX_ACC_SEED", "20261021")
@@ -200,7 +201,21 @@ def run_arm(arm):
         if os.environ.get("FNX_ACC_TAIL_RESUME") == "1":  # capped outputs continue their reasoning on the first tail try
             cmd += ["--tail-resume"]
     fb.event("client_start", arm=arm, window=window, thinking_budget=os.environ.get("FNX_ACC_THINK_BUDGET"))
-    client = subprocess.Popen(cmd, stdout=open(direct / "direct.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+    if VARIANTS:  # every variant's client at once on this server: same panel, cap and seed; outputs under direct/v_<name>
+        cmds = []
+        for v in json.loads((fb.JOB / VARIANTS).read_text()):
+            vc = list(cmd)
+            vc[vc.index("--out") + 1] = str(direct / f"v_{v['name']}")
+            vc[vc.index("--template") + 1] = str(fb.JOB / ("h_" + v["template"]))
+            vc[vc.index("--concurrency") + 1] = str(len(json.loads(TARGETS.read_text())))
+            cmds.append(vc + [str(x) for x in v.get("args", [])])
+        runner = ("import json, subprocess, sys\ncmds = json.loads(sys.argv[1])\n"
+                  "ps = [subprocess.Popen(c) for c in cmds]\nsys.exit(max(p.wait() for p in ps))\n")
+        fb.event("variants_start", n=len(cmds))
+        client = subprocess.Popen([sys.executable, "-c", runner, json.dumps(cmds)], stdout=open(direct / "direct.log", "a"),
+                                  stderr=subprocess.STDOUT, start_new_session=True)
+    else:
+        client = subprocess.Popen(cmd, stdout=open(direct / "direct.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
     t0 = time.time()
     with open(out / "metrics.jsonl", "a") as fh:
         while client.poll() is None and time.time() - t0 < window + 120:

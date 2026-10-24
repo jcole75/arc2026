@@ -1,0 +1,73 @@
+[
+ {
+  "name": "v00_base",
+  "template": "v00_base.txt",
+  "args": []
+ },
+ {
+  "name": "v01_digits",
+  "template": "v00_base.txt",
+  "args": [
+   "--grid-format",
+   "digits"
+  ]
+ },
+ {
+  "name": "v02_rule_first",
+  "template": "v02_rule_first.txt",
+  "args": []
+ },
+ {
+  "name": "v03_verify_cells",
+  "template": "v03_verify_cells.txt",
+  "args": []
+ },
+ {
+  "name": "v04_economy",
+  "template": "v04_economy.txt",
+  "args": []
+ },
+ {
+  "name": "v05_objects",
+  "template": "v05_objects.txt",
+  "args": []
+ },
+ {
+  "name": "v06_hypotheses",
+  "template": "v06_hypotheses.txt",
+  "args": []
+ },
+ {
+  "name": "v07_shape_first",
+  "template": "v07_shape_first.txt",
+  "args": []
+ },
+ {
+  "name": "v08_effort_high",
+  "template": "v00_base.txt",
+  "args": [
+   "--effort",
+   "high"
+  ]
+ },
+ {
+  "name": "v09_diff",
+  "template": "v09_diff.txt",
+  "args": []
+ },
+ {
+  "name": "v10_algorithm",
+  "template": "v10_algorithm.txt",
+  "args": []
+ },
+ {
+  "name": "v11_test_first",
+  "template": "v11_test_first.txt",
+  "args": []
+ },
+ {
+  "name": "v12_minimal",
+  "template": "v12_minimal.txt",
+  "args": []
+ }
+]

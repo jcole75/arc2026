@@ -1,0 +1,9 @@
+Find the transformation that maps each input grid to its output grid, and apply it to the test input. Answer with the output grid only.
+
+{training_examples}
+TEST INPUT:
+{test_input}
+
+As soon as one rule reproduces every training output exactly, apply it to the test input and answer. Do not look for other rules after that.
+
+Your response:

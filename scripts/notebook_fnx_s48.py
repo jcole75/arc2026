@@ -124,8 +124,15 @@ def main() -> int:
                     help="leave the overlay build's output out of the inputs: the runtime builds the checkpoint itself")
     ap.add_argument("--no-cache", action="store_true",
                     help="leave the stack48 compile-cache kernel out of the inputs: kernels compile at boot (~4 min)")
+    ap.add_argument("--kernel-owner", default=None,
+                    help="Kaggle account that runs the notebook (default --owner); inputs stay under --owner")
+    ap.add_argument("--timed-seconds", type=int, default=0,
+                    help="TEST build: visible mode on all public eval tasks with this hidden-run clock (no submission)")
+    ap.add_argument("--slug", default=None, help="kernel slug (default: the entry slug, or an evaltimed slug)")
     ap.add_argument("--tail-pass", action="store_true",
                     help="after the first pass, spend the clock left to the hard deadline on tiered tail attempts")
+    ap.add_argument("--tail-branch", type=int, default=0,
+                    help="with --tail-pass: answered outputs' first tail try branches from their reasoning minus N tokens")
     ap.add_argument("--tail-resume", action="store_true",
                     help="with --tail-pass: the first tail try of a capped output continues its own reasoning")
     ap.add_argument("--stack", choices=["s48", "s56", "s56k", "s56h"], default="s48")
@@ -135,6 +142,9 @@ def main() -> int:
     owner = a.owner
     s56 = a.stack in ("s56", "s56k", "s56h")
     slug = {"s48": SLUG, "s56": SLUG_S56, "s56k": SLUG_S56K, "s56h": SLUG_S56H}[a.stack]
+    if a.slug or a.timed_seconds:
+        slug = a.slug or f"arc2026-fnx-{a.stack}-evaltimed{a.timed_seconds // 3600}h-20261023"
+    kowner = a.kernel_owner or owner
     push_dir = a.push_dir or Path(r"D:\codex-work\arc2-vllm-fnx\jobs\fnx_s48_kaggle\_kaggle") / {
         "s48": "entry", "s56": "entry56", "s56k": "entry56k", "s56h": "entry56h"}[a.stack]
     bundle, build_kernel, venv = (f"{owner}/arc2fnx-{a.stack}-bundle", f"{owner}/arc2fnx-s48-overlay-build",
@@ -153,7 +163,7 @@ def main() -> int:
     nfv.FINAL_CELL = final
 
     def kernel_metadata(code_file=None):
-        return dict(id=f"{owner}/{slug}", title=slug, code_file=code_file or slug + ".ipynb", language="python",
+        return dict(id=f"{kowner}/{slug}", title=slug, code_file=code_file or slug + ".ipynb", language="python",
                     kernel_type="notebook", is_private=True, enable_gpu=True, enable_tpu=False, enable_internet=False,
                     machine_shape="NvidiaL4", docker_image=c25b.DOCKER, dataset_sources=[bundle, nfv.HYBRID],
                     model_sources=[NVARC_MODEL],
@@ -167,7 +177,9 @@ def main() -> int:
                           sglang_batched_tokens=stack.BATCH if s56 else 4096,
                           kv_dtype="bf16", fnx_kv_cache="int4_per_token_head", fnx_moe_backend="marlin",
                           fnx_dense_bits="INT8", fnx_ssm_state="bfloat16", followup_gate=True, visible_skip=False,
-                          direct_max_tokens=65536, tail_pass=a.tail_pass or s56, tail_resume=a.tail_resume or s56)
+                          direct_max_tokens=65536, tail_pass=a.tail_pass or s56, tail_resume=a.tail_resume or s56,
+                          tail_branch=a.tail_branch,
+                          **({"fnx_timed_visible_seconds": a.timed_seconds} if a.timed_seconds else {}))
     options.validate()
     nb, report = nfv.build(options, api)
     settings_at = nb["metadata"]["c25_reference_layout"]["7"]

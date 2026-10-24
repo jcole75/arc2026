@@ -388,6 +388,9 @@ def main():
     ap.add_argument("--tail-resume", action="store_true",
                     help="the first tail try of a capped output without an answer continues its own reasoning "
                          "(/tokenize + /v1/completions, vLLM) instead of starting over; later tries start fresh")
+    ap.add_argument("--tail-branch", type=int, default=0,
+                    help="first tail try of an answered output branches from its own reasoning minus the last N "
+                         "tokens (Jack 10-23: drop the last 8k of thinking and the answer); later tries start fresh")
     ap.add_argument("--tail-resume-total", type=int, default=100000,
                     help="generated tokens per resumed output, first pass included")
     ap.add_argument("--tail-priority", choices=["basic", "tiered", "short", "finish"], default="basic",
@@ -554,12 +557,17 @@ def main():
         return grid, content, reasoning
 
     capped = {}  # (t, j) -> the capped first request and its reasoning, for --tail-resume
+    branchable = {}  # (t, j) -> an answered first request and its reasoning, for --tail-branch
 
     def keep_capped(t, j, rec, msgs, reasoning, grid):
+        saved = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
+                 "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
         if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
             with lock:
-                capped[(t, j)] = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
-                                  "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
+                capped[(t, j)] = saved
+        elif args.tail_pass and args.tail_branch and grid is not None and rec.get("finish") == "stop" and reasoning:
+            with lock:
+                branchable[(t, j)] = saved
 
     def post_path(path, body, timeout=86400):
         req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(),
@@ -567,9 +575,10 @@ def main():
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
 
-    def resume_capped(rec, saved, max_tokens):
-        """Continue a capped request from its own reasoning: chat prompt + reasoning as a raw completion prompt. With
-        --tail-force-tokens, room for a forced answer is held back, and a resume that still thinks at its limit gets
+    def resume_capped(rec, saved, max_tokens, drop=0):
+        """Continue a request from its own reasoning: chat prompt + reasoning as a raw completion prompt. drop > 0
+        branches instead: the last `drop` reasoning tokens are removed and the model re-derives the ending. With
+        --tail-force-tokens, room for a forced answer is held back, and a request that still thinks at its limit gets
         FORCE_ANSWER appended (one more request over the same text) and answers."""
         kw = {"model": args.model}
         prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
@@ -579,9 +588,17 @@ def main():
             text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
         reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
         force = args.tail_force_tokens
-        extra = min(max_tokens, args.tail_resume_total - saved["tokens"],
-                    args.context_tokens - len(prompt) - len(reasoning) - 64 - force)
-        rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
+        if drop:
+            if len(reasoning) - drop < 4096:  # too little left to branch from
+                rec.update(branched=True, finish="too_short", parsed=False)
+                return None
+            reasoning = reasoning[:len(reasoning) - drop]
+            extra = min(max_tokens, args.context_tokens - len(prompt) - len(reasoning) - 64 - force)
+            rec.update(branched=True, dropped_tokens=drop, first_pass_tokens=saved["tokens"], max_tokens=extra)
+        else:
+            extra = min(max_tokens, args.tail_resume_total - saved["tokens"],
+                        args.context_tokens - len(prompt) - len(reasoning) - 64 - force)
+            rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
         if extra < args.tail_min_tokens:
             rec.update(finish="no_room", parsed=False)
             return None
@@ -1217,7 +1234,7 @@ def main():
         return None
 
     def tail_run(t, j, which):
-        n = tries.get((t, j), 0)
+        n = tries.get((t, j), 1) - 1  # next_item already counted this try
         max_tokens = tail_budget()
         body = {"model": args.model, "messages": [{"role": "user", "content": build_prompt(template, ch[t], j)}],
                 "max_tokens": max_tokens,
@@ -1229,17 +1246,20 @@ def main():
         started, grid = time.time(), None
         with lock:
             saved = capped.pop((t, j), None) if which == 1 and sub[t][j]["attempt_1"] in (None, [[0]]) else None
+            branch = branchable.pop((t, j), None) if saved is None and sub[t][j]["attempt_1"] not in (None, [[0]]) else None
         long_held = False
         if saved is not None and args.long_lanes:
             long_held = long_enter()
             if not long_held:  # another lane took the last long slot first: hand the try back
                 with lock:
                     capped[(t, j)] = saved
-                    tries[(t, j)] = n - 1  # next_item counted this try already
+                    tries[(t, j)] = n  # next_item counted this try; n is the count before it
                 return
         try:
             if saved is not None:
                 grid = resume_capped(rec, saved, max_tokens)
+            elif branch is not None:
+                grid = resume_capped(rec, branch, max_tokens, drop=args.tail_branch)
             else:
                 if args.adaptive_cap:
                     resp = adaptive_post(body, False, cap=max_tokens)
@@ -1263,8 +1283,11 @@ def main():
         if args.tail_priority == "finish":
             history = None
             if grid is not None and rec.get("finish") == "stop":
-                if saved is None:
+                if saved is None and branch is None:
                     history = body["messages"] + [{"role": "assistant", "content": content, "reasoning_content": reasoning}]
+                elif branch is not None:  # a --tail-branch attempt: its prompt and answer (its reasoning was cut)
+                    after = branch.get("continued", "").partition("</think>")[2]
+                    history = branch["messages"] + [{"role": "assistant", "content": after.split("<|im_end|>", 1)[0]}]
                 else:  # attempt 1 finished by its resume: its prompt, all of its reasoning and the answer
                     think, _, after = saved.get("continued", "").partition("</think>")
                     history = saved["messages"] + [{"role": "assistant", "content": after.split("<|im_end|>", 1)[0],

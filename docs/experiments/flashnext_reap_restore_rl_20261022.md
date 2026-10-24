@@ -148,3 +148,33 @@ more spend on this line until Son decides; his next ask would be a 48-lane eval1
 At their base375 per-layer counts (plain W4, 12 held sequences): REAP-sum 0.0498 < gate-mass 0.0525 (paired −5.1 %, CI
 excludes 0, 10/12 sequences) < REAP-mean 0.077. REAP-sum vs gate-mass Jaccard 0.90. Their KD on the REAP-sum mask
 (3 epochs) is running; their earlier gate-mass KD: 0.0529 → 0.0491 (−7.1 %, data-limited).
+
+## 10-23 08:45 CT — REAP-256 panel (Jack's ask via Lattice, before Son's next submission)
+keep256_reapsum_tau from the fnxreap-001 capture (equal-tau, EP4-aligned 152–344 per layer, 93.8 % routing mass kept,
+min layer 92.4 %), fnxacc-030 config, $1.84 for both:
+
+| mask | seed 22 | seed 21 | (seed 23) | mean | cap-outs | 2nd-half tok/s (RTX TP1) |
+|---|---|---|---|---|---|---|
+| keep256_reapsum_tau (fnxreapacc-008/009) | 14 | 12 | — | 13.0 | 10 / 9 | 492 / 499 |
+| keep340_tau (v6) | 13 | 14 | — | 13.5 | 8 / 9 | 478 / 528 |
+| keep320_reapsum_tau | 17 | 14 | 15 | 15.3 | 8 / 9 / 8 | 549 / 485 / 482 |
+| keep384_jack | 16 | 16 / 18 (L4) | — | 16.7 | 7–8 | 607 |
+
+Per-output expected-solved differences (output bootstrap 95 %): 256 − 340 = −0.5 [−4.0, +3.0]; 256 − 320 = −2.3
+[−6.2, +1.0]; 256 − jack384 = −3.7 [−6.5, −1.3]. On the 14 outputs jack solves 3/3: 256 solves 89 %, 320 86 %, 340 75 %;
+256 loses on the middle outputs. Reading: keep-256 REAP-sum ≈ v6's keep-340 on accuracy at 84 fewer experts per layer;
+keep-320 stays the accuracy pick. Single-GPU tok/s barely moves with expert count (decode reads top-10 either way); the
+L4 gain is KV memory. Estimate only (linear from 320 vs 340: 0.55 GiB/GPU and +127k KV tokens per engine per 20
+experts/layer): keep-256 ≈ 2.3 GiB/GPU less weight and ≈ 1.6M KV tokens per engine (+45 % vs keep340_tau) — not measured.
+
+## 10-23 — ARC-3 play test: REAP-sum's KL gain does not transfer at ~320 kept either; scope of our claim
+ARC-3 (their Flash-Next, 37.5 % prune, avg 320 kept, 256–400 per layer): held KL gate-mass 0.0525, +KD 0.0491,
+REAP-sum 0.0496, REAP-sum + KD 0.0473 (mask and KD stack on KL). Play (25 games × 4 passes, 9000 s): REAP-sum mask 190
+levels vs gate-mass 209 / 191 — no gain; gate-mass + KD neutral at mid-run.
+Scope correction for our own result: we never panelled a mass-ranked keep-320 mask, so "keep320_reapsum_tau ≥ keep340_tau"
+(+1.8 [−2.0, +5.7], different counts) does NOT show REAP-sum beats mass at equal counts. What the panels support: on
+ARC-2 eval, 320 REAP-sum experts per layer (uneven) are at least as accurate as v6's 340 mass experts, so 20 experts per
+layer (≈ 11.5 % KV pool on L4) come free; held-KL rankings between criteria did not predict eval in either project.
+ARC-3 follow-up: gate-mass + KD override (held KL −7.1 %) played 194 levels vs 209 / 191 without (levels per action
+0.99 / 1.06 of the controls) — neutral; ARC-3 parked router KD. Our keep-320 KD routers (−4 % held KL) stay unpanelled;
+router KD is not pursued further here either.

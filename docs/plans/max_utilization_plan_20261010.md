@@ -1701,3 +1701,179 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   fallback decision from Jack (candidates: the 39.31 27B notebook again, or a v6 variant if Son leaves one built).
   Our side: fnxacc-039 crash-checks `--tail-priority short --tail-resume` on a real server; REAP-256 panels
   (fnxreapacc-008/009) running.
+- 10-23 08:45 CT — **REAP-256 panels (moeprune, $1.84):** keep256_reapsum_tau 14/30 and 12/30 (10 / 9 capped, ~495 tok/s
+  2nd half on rtx TP1). Comparators: keep340_tau 13/14; keep320_reapsum_tau 17/14/15; jack384 16/18/16. Paired diffs:
+  256 − 340 = −0.5 [−4.0, +3.0]; 256 − 320 = −2.3 [−6.2, +1.0]; 256 − jack384 = −3.7 [−6.5, −1.3]. **keep-256 ≈ v6's
+  keep-340 on accuracy with 84 fewer experts/layer**; keep-320 stays the accuracy pick. Single-GPU tok/s barely moves
+  (top-10 decode either way); the L4 gain is KV memory: estimated (linear from 320 vs 340, not measured) ~2.3 GiB/GPU
+  lighter, ~1.6M KV tokens/engine (+45 % vs keep340). Supports Son's 64-lane × 131k plan; measuring needs his load test.
+- 10-23 09:50 CT — **fnxacc-039 (short-first tail + resume smoke, 1-h window, ~$3):** ran clean (no errors), 11/30, but
+  the tail never fired: all 20 lanes held a request the whole hour (running + waiting = 20 at every sample; 15 running /
+  5 waiting on KV at the end), so the first pass never drained. The tail machinery itself ran clean on real servers in
+  037/038 (~70 tail requests); `short` only changes the pick order (mock-tested). Fixed a cosmetic off-by-one in
+  `tail_try` (first tail try was logged as 2; this is why 037/038 tries looked offset); tail seeds shift accordingly.
+- 10-23 12:55 CT — **Son will submit today** (#arc-2). His screenshot (12:50 CT loop check): a Kaggle rehearsal ~32 min in;
+  his s56fix load test on 56 lanes (eval60 half): 33 first answers, no errors, 15 cut at 65,536 while fresh puzzles
+  waited and queued to resume in a second pass (continue-capped design), one answer already "thinking in place";
+  55 running / 1 waiting, 16 preemptions. No fallback from our side needed today.
+- 10-23 13:40 CT — **Teammate Kaggle hours before the 19:00 CT reset (Jack: "use up Mark and Ronen's hours"):**
+  (1) markbarney: `arc2026-fnx-fp8kv-cap80k-evaltimed4h-20261023` RUNNING since ~13:38 — the same v3 FP8-KV 20-lane
+  entry and 4.5-h eval-set timed protocol as the Boss's 10-22 run (64k cap: 77/172 reached, 27 solved), with the cap
+  raised to 81,920. Real-hardware check of the desk cap finding (coverage-limited stack: predicts fewer reached,
+  same-or-more solved). (2) Ronen (9.2 h left per Bubba): reserved for a timed run of Son's entry; waiting on Son to
+  share `arc2fnx-s48-bundle` and the venv kernel (403 from markbarney now). Builder ready: `scripts/notebook_fnx_s48.py
+  --kernel-owner <acct> --timed-seconds 14400 --speed-minutes 0`. (3) GH200 q60 (13:25): resume the 102k-capped outputs
+  of the two unpruned NVFP4 eval120 runs to 131k (Son's "run to completion" question).
+- 10-23 16:05 CT — **q60 result: Flash-Next past 102k (GH200, unpruned NVFP4, Son's continue_capped to 131,072 total).**
+  57 outputs that hit 102,400 in the two eval120 runs (27 + 30) resumed from their own reasoning: 43 answered (75 %),
+  **5 solved** (1 + 4: 7b3084d4, 142ca369, 271d71e2, 64efde09, 65b59efc), 11 hit 131k again; 0.85M extra tokens =
+  **5.9 solves/M** (vs 8.4/M for 88→100k, 9.5/M for 64→80k, ~7.3/M first-pass average). Full curve per run, eval120:
+  64k → 63, 80k → ~70–77, 100k → ~76–83, 131k → +0.5–2 more. Running to completion still pays at the margin but
+  flattens past ~100k; most late answers are wrong (38 of 43). Supports Son's run-long plan with a soft stop ~120–130k.
+- 10-23 18:10 CT — **Mark's 80k-cap eval-set timed run (v3 FP8-KV, 20 lanes, 4.5 h, thinking on):** Flash-Next reached
+  66 of 172 outputs (53 tasks), **solved 38** (first answers; 14 capped; 3.14M tokens); only **4 of the 38 used more
+  than 64k tokens** (4c3d4a41, dd6b8c4b, 135a2760, 247ef758). Final merged submission 56/172 any-slot (NVARC alone 23,
+  contaminated). Baseline per Bubba (Boss's 64k run, 10-22): 77 reached, 27 solved. The cap explains at most +4; the
+  other ~+7 on fewer outputs is run-to-run variance (or a counting difference — the Boss's records are not local).
+  Ronen's same-notebook 64k replicate (started 16:00) decides it. Tail never fired (coverage-limited).
+- 10-23 18:40 CT — **Today's entry submitted (Son, 23:22 UTC = 18:22 CT), PENDING.** Son's stack with REAP-256 (skip-4
+  refill), 56–64 lanes, long runs with continue-capped second pass, `--tail-priority short`. Score watcher
+  arc2-score-watch-1023 → work/submission_watch/score_20261023.txt. Scoring note (Jack): report ARC-2 results as
+  per-item % (correct/172); Mark's 80k timed run = 56/172 = 32.6 % final, Flash-Next alone 40/172 = 23.3 %.
+- 10-23 20:05 CT — **Slot fill on Mark's 80k timed run (172 outputs):** slot 1 filled 81, **slot 2 filled 51** (121 empty);
+  79 outputs had no answer at all (never reached). On the 66 reached: Flash-Next answered 52 / right 38; the follow-up
+  ran on 29 and turned 2 wrong→right; NVARC's top (fast visible NVARC, present on only 20) rescued 1; NVARC's second 0.
+  So slot 2 added 3 here; the waste is empty slots, not wrong slot-2 choices. Best slot-2 filler measured: an
+  independent second run (+19–22 of 172 on full coverage, GH200 pairs; slot 1 right 88 % when two runs agree), which
+  needs the speed work first — consistent with Jack (10-23): "filling both slots … after we get speed going well".
+  Speed boxes queued 19:45: fnxv6-256-c64-l56 / -c96-l56 / -c64-l64 (Son's stack, keep256, eval120, 150-min windows).
+- 10-23 20:40 CT — **Ronen's 64k replicate (Bubba):** same timed notebook as the Boss's 10-22 run: Flash-Next reached 74,
+  solved 33 (10-22: 77 / 27); median answer ~54k tokens, 29 capped. On the 66 smallest outputs (by answer size)
+  10-22 solved 18 vs 24 tonight → identical 64k runs differ by ~6 solves. **Cap test on real Kaggle timing, 20-lane
+  stack:** 64k → 27, 33 solved (77 / 74 reached); 80k → 38 (66 reached). Direction favours 80k (more solved on fewer
+  reached) but within ~noise; the desk curve (+10/run at full coverage, at ≥ the first-pass solves/M) remains the main
+  evidence. Box pair fnxv6-256-c64-l56 vs -c96-l56 (Son's stack, 56 lanes) is the next read.
+- 10-23 21:05 CT — **Late-branch second answers (Jack's idea):** "do a second pass where you drop the last 8k of thinking
+  and the answer". `scripts/branch_resume.py` (+ test): for each answered first attempt, tokenize prompt + reasoning, drop
+  the last 8,192 reasoning tokens, continue via /v1/completions with a new seed (≤16k new), parse the grid; records
+  same_as_first. Cost per branch ~8–16k tokens vs ~50k for a rerun, and the prefix is cached on the first-pass server.
+  GH200 q61 queued (runs when ARC-3 releases, ~midnight): all answered outputs of the unpruned NVFP4 eval120 run
+  (10-14, 83 solved at 102k). Reads: branch ≠ first rate; branch right where first wrong (slot-2 gain); agreement →
+  slot-1 accuracy; solves per M tokens vs a full second run (~2–3/M). Next if it pays: the same on Son's stack from
+  tonight's box traces, then a `--branch-pass` tail mode in direct_arm.py.
+- 10-23 21:45 CT — **Timed tests now match a hidden run on NVARC:** in visible mode NVARC's settings.py drops to
+  TRAIN_AUG_PERMUTE_N 1 and 2 inference / 2 rescore augmentations (the 10-22/23 timed runs: NVARC answered 47/172 in
+  36 min, giving Flash-Next extra clock). Timed builds (`--fnx-timed-visible-seconds`, also Son's s48 builder) now
+  neutralize those three lines and update the frozen runtime hash guard to match; the contract check accepts exactly
+  that paired edit. Non-timed builds unchanged (builder tests pass).
+- 10-23 22:10 CT — GH200: ARC-3 holds the GPU (memcons pair, claimed 18:24); our runner is alive and starts q61
+  (branch, drop 8k) on their RELEASE line, then q62 (branch, drop 16k, ≤24k new) — ~8 h queued. Branch pass built
+  into the entry path ahead of the result: `direct_arm.py --tail-branch N` (answered outputs' first tail try
+  continues from their own reasoning minus the last N tokens; the grid votes like tiered/short), cfg
+  `direct_tail_branch`, builder `--tail-branch N`, Son's s48 builder `--tail-branch N`. Test added (115 pass).
+- 10-23 22:40 CT — **Son's stack, keep256, 56 lanes, eval120 — both boxes preempted together at ~1 h 50 min (snapshot
+  read, same elapsed time):** 64k cap: 70 outputs finished, 21 solved, **30 capped with no answer**, 0 solves > 64k;
+  56 running / 0 waiting; 733 tok/s. 96k cap: 33 finished, 20 solved, 0 capped yet, **3 solves > 64k**; 44 running /
+  12 waiting (KV full, 27 preemptions); 705 tok/s. So far the 96k arm matches the 64k arm's solves on half the finished
+  outputs, with most of its lanes still deep in long traces; KV is the binding limit at 96k × 56 lanes (supports the
+  256 mask + Son's KV fixes). Both resume after restart (outputs restored); final read when they finish. The 64-lane box
+  (fnxv6-256-c64-l64b) was preempted at the same moment. GH200 q61 was preempted by an ARC-3 re-claim after 6 min;
+  re-queued as q61b ahead of q62.
+- 10-24 01:40 CT — **64-lane box done (Son's stack, keep256, 64k cap, eval120, 150-min window after one preemption,
+  ~$9):** 86 outputs finished (45 answered, **41 capped with no answer**), 27 solved; 86 never launched in the window.
+  KV pool **1.65M tokens per engine** measured (keep340 1.11M → +48 %, matching the +45 % estimate). Lanes: mean 60.9
+  running / 2.7 waiting — at 64k the 256 mask fits ~64 lanes. Nearly half of finished outputs hit 64k: the cap is
+  the main waste on this stack, consistent with the desk curve. 96k box still running (decides the cap).
+- 10-24 03:10 CT — **q61b result: late branch, drop the last 8k (GH200, unpruned NVFP4 eval120 run of 10-14, 83/172
+  first-answer solves).** 144 answered outputs branched (14 too short to branch, 25 hit the 16k new-token limit):
+  103 answered, **90 the same grid as the first answer, 13 different**; **2 new solves** (branch right where the
+  first was wrong); 1.40M new tokens = **1.4 new solves per M** (vs ~2–3/M for a full second run and ~9.5/M for a
+  64→80k cap). As a confidence signal: first answer right 66 % when the branch agrees (59/90), 15 % when it disagrees
+  (2/13). Reading: an 8k-back branch mostly re-derives the same answer — low diversity, small slot-2 gain. q62
+  (drop 16k, ≤24k new) running now tests whether a deeper branch buys diversity.
+- 10-24 03:20 CT — **96k box done (Son's stack, keep256 INT8, INT4 KV, 56 lanes, eval120; one preemption, resumed; ~$17,
+  over the per-test budget because the preemption re-ran the window):** 114 outputs finished, **44 solved**, 31 capped
+  at 96k; 11 of the 44 solves used more than 64k tokens. Re-scored at lower caps within the same run:
+  | cap | solved | tokens | marginal solves/M |
+  |---|---|---|---|
+  | 48k | 22 | 4.66M | — |
+  | 64k | 33 | 5.66M | 11.0 |
+  | **80k** | **43** | 6.40M | **13.5** |
+  | 96k | 44 | 6.98M | 1.7 |
+  Same shape as the GH200 desk curve, now on Son's actual stack: **64k → 80k adds ~30 % more solves at the best
+  marginal rate of any slice; past ~80k almost nothing.** Recommendation for the entry: cap ≈ 80–84k (not 64k, not
+  run-to-completion); keep256's 1.65M KV/engine leaves room for ~56 lanes at 80k (this run: 44 running / 12 waiting
+  at 96k).
+- 10-24 06:10 CT — **q62: late branch, drop 16k (≤24k new), same 144 outputs:** 26 too short, 22 hit the limit; 92
+  answered, 72 same grid / 20 different; **1 new solve**; 2.16M new tokens = **0.5 new solves/M**. 8k and 16k together
+  rescue 2 distinct outputs. Agreement signal: first right 71 % when the branch agrees (51/72), 10 % when it disagrees
+  (2/20). **Closed: late branching does not buy second answers** (1.4/M at 8k, 0.5/M at 16k vs ~2–3/M for a full
+  independent rerun and ~13.5/M for the 64→80k cap on Son's stack). Kept: `--tail-branch` stays off by default;
+  the disagreement signal (first answer right only 10–15 % when a branch disagrees) could order slots but adds little.
+  GH200 handed to ARC-3 at 06:01 (their e55 baseline pair, ~to 11:30 CT).
+- 10-24 06:15 CT — **Son's 10-23 entry scored 41.81 — new team best** (+2.5 over 39.31; +5.8 over his 10-22 v6 at
+  35.97). Changes vs v6: REAP-256 mask (more KV → 56–64 lanes), continue-capped second pass, short-first tail reruns.
+  Next-entry candidates from tonight's data: cap ≈ 80k instead of 64k + resume (on his stack 64k→80k = 33→43 solved
+  in-run), keeping keep256 and ~56 lanes.
+- 10-24 07:40 CT — Son (#arc-2): **9 submissions left**; next entries should "stuff the 2nd pass"; local runs give
+  good guidance; eval set and private set look closely matched. Our proposal: time the first pass of his exact entry
+  (80k cap, long NVARC) as a free Kaggle timed test before spending a slot; needs his notebook pushed + inputs shared.
+- 10-24 07:50 CT — **27B speed push (Jack's goal: max tok/s from any 27B variant, short speed runs then accuracy).**
+  Team (#arc-2): 27B is the hedge for Qwen 4; Son wants a 27B-only submission before the end ("we will cry on Nov 4"
+  if 27B turns out better). New box job `flashnext_vllm/jobs/q27_speed` (vLLM 0.30 from PyPI, unsloth/Qwen3.8-27B-NVFP4
+  @f0b7c9e, Jack's entry recipe + Son's lossless pool, eval120 at lanes+1 for 22-min windows, steady tok/s from min 6).
+  Box q27speed-a: n32, n32+mtp3, n32+car (custom all-reduce on), n32+pp2 (PP2×TP2). Box q27speed-b: n40,
+  n48+int4kv, n56+int4kv, n32+mtp1. Reference: Son's n32 kvmax 348 steady.
+- 10-24 10:30 CT — **27B speed arms so far (q27_speed, eval120, 22-min windows, steady tok/s from minute 6):**
+  | arm | steady | notes |
+  |---|---|---|
+  | n32 (entry recipe + Son's pool) | 515 | KV 75 % |
+  | n32+mtp1 / +mtp3 | 505 / 492 | MTP-2 is best |
+  | n32+car (custom all-reduce on) | 511 | no gain (GPUs P2P via PHB; FlashInfer AR unsupported at world size 4) |
+  | n40 | 549 | KV 90 % |
+  | n48 / n48+b4k | 564 / 574 | KV 99.8 % — standard KV tops out ~48 lanes even in short windows |
+  | n48+int4kv / n56+int4kv | 555 / 585 | KV 76 % / 86 %; lossy → accuracy box q27acc-a running |
+  | n48+u975 | server failed at init | 0.975 too tight on L4 |
+  | n40+fp8w (Qwen/Qwen3.8-27B-FP8) | 276 | half speed; KV full; FP8 closed (box D cancelled) |
+  Reading: the 27B is near compute/comm-bound — lanes add little past 40, MTP-2 and the entry flags are already
+  right; best so far = INT4 KV at 56 lanes (585, +14 % over n32) if accuracy holds. Pending: PP2×TP2, n56 (FP8 KV).
+- 10-24 11:30 CT — 27B speed, more arms: n64+int4kv 574 (KV 99.6 % — past the knee); n40+pp2+u90 413 (−25 % vs TP4:
+  pipeline bubbles outweigh the smaller all-reduce; the first PP2 try at util 0.94 OOMed on the last stage) → PP closed;
+  n40+nvq (nvidia/Qwen3.8-27B-NVFP4, ModelOpt) 300, KV full → closed. **Best 27B on 4×L4: unsloth NVFP4, TP4, MTP-2,
+  56 lanes, INT4 KV = 585 tok/s steady** (+14 % over the n32 entry recipe at 515; standard FP8 KV tops out ~48 lanes /
+  564–574). Pending: n56+int4kv+b4k, n56+int4kv+ll128 (box E); INT4 KV accuracy (q27acc-a).
+- 10-24 14:50 CT — **Harness search round 1 (RTX PRO 6000, Flash-Next keep256 INT8/FP8 KV, 32 lanes, 80k cap, seed
+  20261024, 13 variants × 5 items):** d8e07eb2 never ran (prompt + 80k cap > 98k max-model-len → HTTP 400 for every
+  variant) and `--effort high` returns 400 on Flash-Next's template, so the read is on 4 items: minimal prompt 4/4 at
+  47.4k mean tokens, three-hypotheses 4/4 at 49.8k, list-what-changed 4/4 at 51.6k, verify-cell-by-cell 4/4 at 61.7k,
+  rule-first 3/4 at 35.3k (43.4k on solves), baseline 3/4 at 56.8k (one capped), digits format 2/5 at 77k (3 capped).
+  Best ≈ −15 % tokens vs baseline with +1 solve — one seed, far from the 50 % goal. Round 2 (two seeds on two RTX boxes):
+  baseline, minimal, hypotheses, diff, rule-first, verify-cells + Codex's sparse-patch, ledger, typed-slots,
+  incumbent-rival, novelty-gate; fresh panel 409aa875, 8f3a5a89, 36a08778, 45a5af55 (always solved, 43–50k) + 247ef758
+  (medium, 3/4); prompts ≤ 7k tokens so the 80k cap fits.
+  27B speed: n56+INT4 KV+FlashInfer PCIe all-reduce 266 (and the n40 arm hung at 0 tok/s) → closed; Humming (per-quant)
+  586 / 544 at n56 / n40 → no gain; DP2×TP2 + custom all-reduce 520 → closed. Every serving lever lands ≤ ~585 tok/s.
+- 10-24 16:05 CT — **Harness round 2 (2 seeds × 5 fresh items × 11 variants, RTX, Flash-Next keep256, 80k cap):**
+  | variant | solved /10 | mean tokens | vs baseline |
+  |---|---|---|---|
+  | minimal prompt | 9 | 47.8k | −19 % |
+  | typed slots (Codex) | 9 | 48.2k | −18 % |
+  | ledger (Codex) | 8 | 48.5k | −18 % |
+  | list what changed | 8 | 50.4k | −14 % |
+  | novelty gate (Codex) | 7 | 45.0k | −24 % |
+  | sparse patch (Codex) | 6 | 52.0k | −12 % |
+  | **baseline** | **6** | 58.9k | 0 |
+  | incumbent/rival, verify-cells, hypotheses, rule-first | 4–5 | 53–61k | −9 to +4 % |
+  Minimal and typed slots hold up across rounds (round 1: minimal 4/4 at −17 %). Best so far ≈ −19 % tokens with +3
+  solves of 10 — short of the 50 % goal. Finding: Flash-Next's template accepts only reasoning_effort xhigh / medium /
+  low, and at xhigh it injects "think carefully… validate key assumptions, consider plausible alternatives"; medium
+  injects nothing. Round 3 (running, 2 seeds, fresh panel 7666fa5d, 135a2760, 67e490f4 + medium f931b4a8, 58490d8a):
+  baseline at xhigh/medium/low, typed slots xhigh/medium, minimal xhigh/medium, typed slots on the minimal prompt.
+- 10-24 16:50 CT — **Harness round 3 (2 seeds × 5 fresh items: 7666fa5d, 135a2760, 67e490f4 + medium f931b4a8, 58490d8a):**
+  slots-on-minimal 8/10 at −17 % tokens; minimal 8/10 at −15 %; baseline (xhigh) 7/10 at 62.9k; typed slots 5/10 −16 %;
+  **effort medium / low cut tokens 43–77 % but solves collapse** (base medium 2/10, low 2/10, minimal medium 1/10,
+  slots medium 3/10) → the xhigh setting (and its injected "think carefully… consider plausible alternatives" text)
+  carries the accuracy; effort reduction closed. Across rounds 1–3 the minimal prompt is the stable winner (≈ −15 to −19 %
+  tokens, solves ≥ baseline). Round 4 (xhigh, fresh panel 8f215267, c4d067a0, a395ee82 + medium 9385bd28, a251c730):
+  stacks on the minimal prompt (slots, novelty gate, ledger, slots+novelty, "commit once a rule fits all pairs") and
+  one control: medium effort with the xhigh instruction text placed in the user prompt.

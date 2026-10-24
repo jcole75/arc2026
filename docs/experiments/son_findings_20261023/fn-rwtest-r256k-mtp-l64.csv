@@ -1,0 +1,36 @@
+task,test_index,cap80,cap80ish,compressed,compressed_ctx,compressed_finish,compressed_new_tokens,full,full_ctx,full_finish,full_new_tokens
+21897d95,0,not_completed,not_completed,no_answer,18030,length,16384,no_answer,71556,length,16384
+271d71e2,0,length 81920 wrong,not_completed,no_answer,17218,length,16384,wrong,70742,length,16384
+28a6681f,0,not_completed,not_completed,wrong,14308,length,16384,wrong,67832,length,16384
+2b83f449,0,not_completed,stop 76113 wrong,wrong,15701,length,16384,wrong,69227,length,16384
+31f7f899,0,stop 23148 solved,stop 59747 solved,solved,15733,stop,8638,solved,69260,stop,7731
+332f06d7,0,stop 62565 solved,length 81920 wrong,wrong,17598,length,16384,wrong,71125,length,16384
+35ab12c3,0,stop 64580 wrong,stop 75622 solved,wrong,19225,length,16384,no_answer,72751,length,16384
+3dc255db,0,stop 61312 wrong,stop 52212 wrong,wrong,15004,stop,16167,wrong,68531,length,16384
+446ef5d2,0,length 81920 wrong,length 81920 wrong,wrong,16262,length,16384,wrong,69788,length,16384
+4c3d4a41,0,length 81920 wrong,stop 32544 solved,wrong,14594,length,16384,wrong,68119,stop,8259
+4e34c42c,0,length 81920 wrong,not_completed,wrong,17789,length,16384,wrong,71315,length,16384
+5545f144,0,length 81920 wrong,not_completed,wrong,16027,length,16384,wrong,69552,length,16384
+581f7754,0,not_completed,not_completed,wrong,16624,length,16384,wrong,70150,length,16384
+5dbc8537,0,length 81920 wrong,length 81920 wrong,wrong,16799,length,16384,wrong,70325,length,16384
+6ffbe589,0,length 81920 wrong,length 81920 wrong,wrong,18115,length,16384,no_answer,71642,length,16384
+71e489b6,0,length 81920 wrong,length 81920 wrong,wrong,17986,length,16384,solved_forced,71513,length,16384
+7666fa5d,0,length 81920 wrong,length 81920 wrong,solved_forced,16034,length,16384,solved,69558,stop,8003
+7b3084d4,0,length 81920 wrong,length 81920 wrong,wrong,17464,length,16384,wrong,70989,length,16384
+800d221b,0,length 81920 wrong,length 81920 wrong,no_answer,19444,length,16384,no_answer,72971,length,16384
+80a900e0,0,length 81920 wrong,stop 68674 solved,wrong,19580,stop,5341,solved,73107,stop,16375
+8698868d,0,stop 63078 solved,length 81920 wrong,wrong,19478,length,16384,solved_forced,73005,length,16384
+898e7135,0,length 81920 wrong,length 81920 wrong,no_answer,19616,length,16384,no_answer,73141,length,16384
+9385bd28,0,length 81920 wrong,not_completed,wrong,17007,length,16384,wrong,70532,stop,13229
+9bbf930d,0,length 81920 wrong,length 81920 wrong,wrong,18517,length,16384,wrong,72044,length,16384
+abc82100,0,length 81920 wrong,not_completed,wrong,17706,length,16384,wrong,71232,length,16384
+b6f77b65,0,length 81920 wrong,not_completed,wrong,16988,length,16384,wrong,70512,length,16384
+b9e38dc0,0,not_completed,not_completed,wrong,16861,length,16384,wrong,70388,length,16384
+d59b0160,0,stop 59592 wrong,length 81920 wrong,solved,17584,stop,7974,solved,71111,stop,3711
+da515329,0,length 81920 wrong,length 81920 wrong,no_answer,19540,length,16384,no_answer,73067,length,16384
+db695cfb,0,stop 55582 solved,not_completed,wrong,17993,stop,11195,wrong,71519,stop,12320
+dd6b8c4b,0,length 81920 wrong,not_completed,solved_forced,14749,length,16384,solved,68275,stop,8323
+de809cff,0,length 81920 wrong,length 81920 wrong,no_answer,19694,length,16384,no_answer,73220,length,16384
+edb79dae,0,length 81920 wrong,length 81920 wrong,no_answer,19625,length,16384,wrong,73152,length,16384
+f560132c,0,not_completed,not_completed,wrong,17786,length,16384,no_answer,71309,length,16384
+faa9f03d,0,stop 72337 wrong,stop 66345 wrong,wrong,16000,length,16384,wrong,69526,length,16384

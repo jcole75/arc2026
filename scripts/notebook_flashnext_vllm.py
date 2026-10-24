@@ -36,7 +36,7 @@ _TP(INLINE_VALIDATION_INFO['challenge_path']).write_text(_tj.dumps(_panel) + '\\
 _started = float(INLINE_VALIDATION_INFO['started_unix'])
 INLINE_VALIDATION_INFO.update(task_ids=_keys, primary_task_ids=_keys, deferred_task_ids=[], max_seconds=_T_SECONDS,
                               primary_seconds=_T_PRIMARY,
-                              scope='TIMED TEST: full public evaluation set, reduced-augmentation NVARC, hidden-run direct caps')
+                              scope='TIMED TEST: full public evaluation set, hidden-run NVARC augmentation, hidden-run direct caps')
 _to.environ['ARC_INLINE_PRIMARY_TASK_IDS'] = _tj.dumps(_keys)
 _to.environ['ARC_INLINE_PRIMARY_STOP'] = str(_started + _T_PRIMARY)
 _working = _TP('/kaggle/working')
@@ -91,13 +91,41 @@ def settings_source(cfg):
     return "".join(lines) + "}\nMETA = SETTINGS\n"
 
 
+TIMED_NVARC_OVERRIDES = ("    TRAIN_AUG_PERMUTE_N = 1", "    INFERENCE_AUG_EXACT_COUNT = 2", "    RESCORE_AUG_EXACT_COUNT = 2")
+
+
+def timed_settings_cell(cell):
+    """Timed TEST builds: drop NVARC's public-validation fast pass from settings.py (other cells unchanged)."""
+    text = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
+    if not (text.startswith("%%writefile settings.py") and "if PUBLIC_VALIDATION:" in text):
+        return cell
+    for line in TIMED_NVARC_OVERRIDES:
+        if line not in text:
+            raise ValueError(f"timed build: NVARC visible override {line.strip()!r} not found")
+        text = text.replace(line, "    pass  # timed TEST keeps the hidden " + line.strip().split(" =")[0], 1)
+    return {**cell, "source": text}
+
+
+def apply_timed_nvarc(nb, api):
+    """In place: timed settings.py plus the runtime hash guard that accepts it (both frozen cells change together)."""
+    nb["cells"] = [timed_settings_cell(c) for c in nb["cells"]]
+    runtime, _ = api.inline_files(nb)
+    accepted = api.literal(nb, "expected_runtime_hashes")
+    accepted["settings.py"] = list(dict.fromkeys(api._runtime_hashes(runtime["settings.py"])))
+    api._set_literal(nb, "expected_runtime_hashes", accepted)
+    return nb
+
+
 def check_contract(notebook, api):
     ref = c25b.load_frozen(c25b.REFERENCE, c25b.REFERENCE_SHA)
     positions = []
+    if api.literal(notebook, "SETTINGS").get("timed_visible_seconds"):
+        ref = apply_timed_nvarc(copy.deepcopy(ref), api)
     for index in c25b.NVARC_CELLS:
-        if notebook["cells"].count(ref["cells"][index]) != 1:
+        want = ref["cells"][index]
+        if notebook["cells"].count(want) != 1:
             raise ValueError(f"C26 changed frozen NVARC/acceptance cell {index}")
-        positions.append(notebook["cells"].index(ref["cells"][index]))
+        positions.append(notebook["cells"].index(want))
     if positions != sorted(positions):
         raise ValueError("C26 reordered frozen NVARC/acceptance cells")
     cfg = api.literal(notebook, "SETTINGS")
@@ -153,6 +181,7 @@ def build(options, api):
         ssm_state_dtype=options.fnx_ssm_state,
         direct_tail_pass=bool(options.tail_pass),
         direct_tail_resume=bool(getattr(options, "tail_resume", False)),
+        direct_tail_branch=int(getattr(options, "tail_branch", 0) or 0),
         overlay_dataset_name=options.fnx_overlay_dataset or OVERLAY,
         server_startup_seconds=3000, token_stall_minutes=10, gpu_release_timeout_seconds=60,
         gpu_max_used_mib_before_launch=512, poll_seconds=5,
@@ -216,6 +245,9 @@ resume from an atomic checkpoint. Global clocks include all setup.
         if i in (1, 17):
             added.append(len(nb["cells"]))
             nb["cells"].append(c25b.code(c25b.EARLY_FALLBACK if i == 1 else c25b.PRIMARY_BARRIER))
+    if options.fnx_timed_visible_seconds:  # timed TEST: NVARC keeps its hidden-run augmentation (10-23: the visible
+        # fast pass answered 47/172 in 36 min and handed Flash-Next clock a hidden run would not give it)
+        apply_timed_nvarc(nb, api)
     _, inline = api.inline_files(nb)
     api._set_literal(nb, "INLINE_SOURCE_SHA256", {name: api.sha256(data) for name, data in inline.items()})
     nb["metadata"].update(c25_reference_layout=layout, c25_added_cells=added,

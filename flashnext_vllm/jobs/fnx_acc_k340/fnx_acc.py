@@ -45,7 +45,9 @@ MINUTES = float(os.environ.get("FNX_ACC_MINUTES", "120"))
 LANES = int(os.environ.get("FNX_ACC_LANES", "34"))
 CONCURRENCY = int(os.environ.get("FNX_ACC_CONCURRENCY", "30"))
 PANEL = os.environ.get("FNX_ACC_PANEL", "targets30")
-MAX_LEN = 98304  # server; the client keeps Jack's 81920 context budget
+MAX_LEN = int(os.environ.get("FNX_ACC_MAX_LEN", "98304"))  # server; the client keeps Jack's 81920 context budget
+CAP = int(os.environ.get("FNX_ACC_CAP", "65536"))  # client --max-tokens (Jack 10-23: cap test)
+CONTEXT = int(os.environ.get("FNX_ACC_CONTEXT", "81920"))  # client --context-tokens; must fit CAP + prompt
 KV_DTYPE = {"int4kv": dp.KV, "fp8kv": "fp8_e4m3", "bf16kv": "auto"}
 KV_LANES = {"int4kv": LANES, "fp8kv": 16, "bf16kv": 10}   # box total; the pool shrinks ~2x (FP8) / ~4x (bf16)
 
@@ -81,10 +83,17 @@ def prep(bits: int) -> str:
     return out
 
 
+VARIANTS = os.environ.get("FNX_ACC_VARIANTS")  # harness search (Jack 10-24): h_<variants>.json in the bundle
+
+
 def targets() -> list:
+    if PANEL.endswith(".json"):  # a harness-search panel shipped in the bundle (h_panel_rN.json)
+        return json.loads((fb.JOB / PANEL).read_text())
     if PANEL == "targets30":
         return json.loads((fb.JOB / "targets30.json").read_text())
     ch = json.loads((fb.JOB / "arc-agi-2_evaluation_challenges.json").read_text())
+    if PANEL == "eval120":  # every public eval output (120 tasks, 172 outputs): keeps 48-64 lanes full
+        return [[t, i] for t in sorted(ch) for i in range(len(ch[t]["test"]))]
     ids = json.loads((fb.JOB / "arc2_holdout30_task_ids.json").read_text())["task_ids"]
     return [[t, i] for t in ids for i in range(len(ch[t]["test"]))]
 
@@ -130,22 +139,43 @@ def arm(name: str) -> None:
     secs = int(min(MINUTES * 60, fb.left() - 900))
     cmd = [sys.executable, "-u", fb.JOB / "direct_arm.py", "--challenges", fb.JOB / "arc-agi-2_evaluation_challenges.json",
            "--out", d / "client", "--targets", tg, "--base-url", dp.BASE, "--model", "fnx", "--effort", "xhigh",
-           "--max-tokens", 65536, "--attempts", 1, "--concurrency", min(CONCURRENCY, lanes), "--seed-base", 20261021,
+           "--max-tokens", CAP, "--attempts", 1, "--concurrency", min(CONCURRENCY, lanes), "--seed-base", 20261021,
            "--template", fb.JOB / "arcprize_system_prompt.txt", "--deadline-seconds", secs,
            "--hard-deadline-seconds", secs + 900, "--stream-tokens-per-second", "0.0", "--min-useful-tokens", 49152,
-           "--chain-tests", "--context-tokens", 81920, "--save-traces", "--resume"]
+           "--chain-tests", "--context-tokens", CONTEXT, "--save-traces", "--resume"]
     sampler = fb.vllm_metrics.Sampler(dp.BASE, d / "metrics.jsonl")
     sampler.start()
     t0 = time.time()
     fb.event("client_start", arm=name, outputs=len(targets()), deadline_seconds=secs)
-    with open(d / "client.log", "a") as fh:
-        rc = subprocess.run(list(map(str, cmd)), stdout=fh, stderr=subprocess.STDOUT, env=fb.ENV_BASE).returncode
+    if VARIANTS:  # one client per harness variant, all at once on the same server, same seed and panel
+        variants = json.loads((fb.JOB / VARIANTS).read_text())
+        procs = []
+        for v in variants:
+            vc = list(cmd)
+            vc[vc.index("--out") + 1] = d / f"v_{v['name']}"
+            vc[vc.index("--template") + 1] = fb.JOB / ("h_" + v["template"])
+            vc[vc.index("--concurrency") + 1] = len(targets())
+            vc += v.get("args", [])
+            procs.append(subprocess.Popen(list(map(str, vc)), stdout=open(d / f"client_{v['name']}.log", "a"),
+                                          stderr=subprocess.STDOUT, env=fb.ENV_BASE))
+        fb.event("variants_start", n=len(variants), outputs=len(targets()))
+        for pr in procs:
+            try:
+                pr.wait(timeout=max(60, secs + 960 - (time.time() - t0)))
+            except subprocess.TimeoutExpired:
+                pr.kill()
+        rc = max(pr.returncode or 0 for pr in procs)
+    else:
+        with open(d / "client.log", "a") as fh:
+            rc = subprocess.run(list(map(str, cmd)), stdout=fh, stderr=subprocess.STDOUT, env=fb.ENV_BASE).returncode
     t1 = time.time()
     sampler.stop()
     summary["server_alive_at_end"] = fb.SERVER.get("p") is not None and fb.SERVER["p"].poll() is None
     fb.stop_server()
-    recs = d / "client" / "records.jsonl"
-    rows = [json.loads(l) for l in recs.read_text().splitlines() if l.strip()] if recs.exists() else []
+    rows = []
+    for recs in (d.glob("v_*/records.jsonl") if VARIANTS else [d / "client" / "records.jsonl"]):
+        if recs.exists():
+            rows += [json.loads(l) for l in recs.read_text().splitlines() if l.strip()]
     summary.update(client_rc=rc, client_seconds=round(t1 - t0), whole_run=fb.vllm_metrics.window(sampler.samples,
                    t0 + 60, t1), records=len(rows),
                    completion_tokens=sum((r.get("usage") or {}).get("completion_tokens") or 0 for r in rows),
