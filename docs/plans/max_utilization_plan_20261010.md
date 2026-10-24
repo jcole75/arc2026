@@ -1784,3 +1784,10 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   KV pool **1.65M tokens per engine** measured (keep340 1.11M → +48 %, matching the +45 % estimate). Lanes: mean 60.9
   running / 2.7 waiting — at 64k the 256 mask fits ~64 lanes. Nearly half of finished outputs hit 64k: the cap is
   the main waste on this stack, consistent with the desk curve. 96k box still running (decides the cap).
+- 10-24 03:10 CT — **q61b result: late branch, drop the last 8k (GH200, unpruned NVFP4 eval120 run of 10-14, 83/172
+  first-answer solves).** 144 answered outputs branched (14 too short to branch, 25 hit the 16k new-token limit):
+  103 answered, **90 the same grid as the first answer, 13 different**; **2 new solves** (branch right where the
+  first was wrong); 1.40M new tokens = **1.4 new solves per M** (vs ~2–3/M for a full second run and ~9.5/M for a
+  64→80k cap). As a confidence signal: first answer right 66 % when the branch agrees (59/90), 15 % when it disagrees
+  (2/13). Reading: an 8k-back branch mostly re-derives the same answer — low diversity, small slot-2 gain. q62
+  (drop 16k, ≤24k new) running now tests whether a deeper branch buys diversity.
