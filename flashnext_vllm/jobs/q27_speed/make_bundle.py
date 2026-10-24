@@ -16,6 +16,7 @@ FILES = {
     "direct_arm.py": REPO / "scripts/direct_arm.py",
     "arcprize_system_prompt.txt": REPO / "scripts/arcprize_system_prompt.txt",
     "arc-agi-2_evaluation_challenges.json": REPO / "data/arc-agi-2_evaluation_challenges.json",
+    "targets30.json": ROOT / "jobs/fnx_acc/targets30.json",
 }
 
 

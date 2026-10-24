@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qwen3.8-27B NVFP4 serving speed on one 4x L4 box (Kaggle GPU image, network on), stock vLLM 0.30 from PyPI.
+"""Qwen3.8-27B NVFP4 serving speed (Q27_PANEL=targets30: accuracy on the 30-output panel, run to completion via Q27_MINUTES) on one 4x L4 box (Kaggle GPU image, network on), stock vLLM 0.30 from PyPI.
 
 Goal (Jack 10-24): the most tokens per second from any 27B variant; short speed runs first, accuracy after.
 Each arm boots the server with one change against the entry's recipe, then runs Jack's client on the public eval set
@@ -34,6 +34,7 @@ MODEL = fb.MODELS / "q27nvfp4"
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
 WARM = float(os.environ.get("Q27_WARM", "6"))  # minutes ignored at the start (prefill burst, ramp)
+PANEL = os.environ.get("Q27_PANEL", "eval120")  # eval120 = speed window; targets30 = accuracy (Jack's 30-output panel)
 PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -108,7 +109,9 @@ def arm(spec: str):
         return
     fb.smoke(BASE, d / "smoke.json")
     ch = json.loads((fb.JOB / "arc-agi-2_evaluation_challenges.json").read_text())
-    (d / "targets.json").write_text(json.dumps([[t, i] for t in sorted(ch) for i in range(len(ch[t]["test"]))]))
+    tg = (json.loads((fb.JOB / "targets30.json").read_text()) if PANEL == "targets30"
+          else [[t, i] for t in sorted(ch) for i in range(len(ch[t]["test"]))])
+    (d / "targets.json").write_text(json.dumps(tg))
     secs = int(min(MINUTES * 60, fb.left() - 600))
     cmd = [sys.executable, "-u", fb.JOB / "direct_arm.py", "--challenges", fb.JOB / "arc-agi-2_evaluation_challenges.json",
            "--out", d / "client", "--targets", d / "targets.json", "--base-url", BASE, "--model", "fnx",
