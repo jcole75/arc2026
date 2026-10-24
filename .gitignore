@@ -315,3 +315,4 @@ flashnext_vllm/jobs/fnx_acc/_job/
 flashnext_vllm/jobs/fnx_reap/_job/
 flashnext_vllm/jobs/fnx_ladder/_job/
 flashnext_vllm/jobs/fnx_acc_k340/_bundle/
+flashnext_vllm/jobs/q27_speed/_bundle/

@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Qwen3.8-27B NVFP4 serving speed on one 4x L4 box (Kaggle GPU image, network on), stock vLLM 0.30 from PyPI.
+
+Goal (Jack 10-24): the most tokens per second from any 27B variant; short speed runs first, accuracy after.
+Each arm boots the server with one change against the entry's recipe, then runs Jack's client on the public eval set
+(all 172 outputs, xhigh, 65,536 cap, chain-tests) at LANES + 1 requests in flight for Q27_MINUTES, and reports steady
+generation tok/s (vLLM's generation_tokens_total, minute Q27_WARM to the end), running/waiting lanes, KV use and
+preemptions. Accuracy is not judged here (the window is too short); the fastest arms go on to a full panel.
+
+Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+mtp3,n32+car,n32+pp2"):
+  nN        Jack's entry recipe at N lanes: TP4, NVFP4 (compressed-tensors), FP8 KV from the checkpoint (auto), MTP-2,
+            prefix caching, 32 GB native host KV tier, --disable-custom-all-reduce, 8192 batched tokens, and Son's
+            lossless pool (util 0.94 + cumem allocator + expandable segments instead of a fixed KV byte count)
+  +mtp3     3 draft tokens          +mtp1     1 draft token          +nomtp   no speculative decoding
+  +car      custom all-reduce on (drop --disable-custom-all-reduce)
+  +pp2      pipeline 2 x tensor 2 (all-reduce over 2 GPUs instead of 4)
+  +int4kv   --kv-cache-dtype int4_per_token_head (lossy; Son: fades at depth with Triton attention)
+  +nohost   no host KV tier         +b4k      4096 batched tokens   +b2k  2048 batched tokens
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("BUDGET_SECONDS", str(4 * 3600))
+import fnx_boot as fb  # noqa: E402  (venv, server helpers, events; its Flash-Next phases are not run)
+
+REPO, REV = "unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4d86ae099c7"
+MODEL = fb.MODELS / "q27nvfp4"
+ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
+MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
+WARM = float(os.environ.get("Q27_WARM", "6"))  # minutes ignored at the start (prefill burst, ramp)
+PORT = 8043
+BASE = f"http://127.0.0.1:{PORT}"
+
+
+def download():
+    if (fb.OUT / "phases" / "q27dl.done").exists() and (MODEL / "config.json").exists():
+        return
+    d = fb.OUT / "q27dl"
+    d.mkdir(exist_ok=True)
+    code = ("from huggingface_hub import snapshot_download\n"
+            f"snapshot_download({REPO!r}, revision={REV!r}, local_dir={str(MODEL)!r}, max_workers=16)\n"
+            "print('DOWNLOAD_OK', flush=True)\n")
+    t = time.time()
+    fb.run([fb.PY, "-c", code], log=d / "download.log", env=dict(fb.ENV_BASE, HF_HUB_ENABLE_HF_TRANSFER="1"))
+    size = sum(f.stat().st_size for f in MODEL.rglob("*") if f.is_file())
+    fb.event("download", gb=round(size / 1e9, 1), seconds=round(time.time() - t))
+    fb.mark("q27dl", gb=round(size / 1e9, 1))
+
+
+def argv(spec: str) -> tuple[list, dict, int]:
+    head, *mods = spec.split("+")
+    lanes = int(head.lstrip("n"))
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k"}
+    if not head.startswith("n") or bad:
+        raise ValueError(f"arm {spec!r}")
+    mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
+    batch = 2048 if "b2k" in mods else 4096 if "b4k" in mods else 8192
+    a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", MODEL, "--host", "127.0.0.1", "--port", PORT,
+         "--served-model-name", "fnx", "--quantization", "compressed-tensors", "--distributed-executor-backend", "mp",
+         "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
+         "--gpu-memory-utilization", "0.94", "--enable-cumem-allocator",
+         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "auto",
+         "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
+    a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2] if "pp2" in mods else ["--tensor-parallel-size", 4]
+    if "car" not in mods:
+        a += ["--disable-custom-all-reduce"]
+    if mtp:
+        a += ["--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": mtp})]
+    if "nohost" not in mods:
+        a += ["--kv-offloading-size", "32", "--kv-offloading-backend", "native"]
+    env = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    return a, env, lanes
+
+
+def steady(rows: list[dict], warm_s: float) -> dict:
+    rows = [r for r in rows if "error" not in r]
+    if len(rows) < 3:
+        return {}
+    t0 = rows[0]["t"]
+    w = [r for r in rows if r["t"] - t0 >= warm_s] or rows
+    g = lambda r: r.get("vllm:generation_tokens_total", 0.0)  # noqa: E731
+    span = w[-1]["t"] - w[0]["t"]
+    mean = lambda k: round(sum(r.get(k, 0.0) for r in w) / len(w), 1)  # noqa: E731
+    return {"steady_tok_s": round((g(w[-1]) - g(w[0])) / max(span, 1), 1),
+            "whole_tok_s": round((g(rows[-1]) - g(rows[0])) / max(rows[-1]["t"] - t0, 1), 1),
+            "running": mean("vllm:num_requests_running"), "waiting": mean("vllm:num_requests_waiting"),
+            "kv_max": round(max(r.get("vllm:kv_cache_usage_perc", 0.0) for r in w), 3),
+            "preemptions": w[-1].get("vllm:num_preemptions_total"), "steady_minutes": round(span / 60, 1)}
+
+
+def arm(spec: str):
+    tag = spec.replace("+", "_")
+    if (fb.OUT / "phases" / f"q27_{tag}.done").exists():
+        return
+    d = fb.OUT / f"q27_{tag}"
+    d.mkdir(exist_ok=True)
+    a, env, lanes = argv(spec)
+    ready = fb.start_server(a, d / "server.log", env_extra=env, port=PORT, ready_timeout=2400)
+    if not ready:
+        fb.mark(f"q27_{tag}", ok=False, reason="server")
+        fb.stop_server()
+        return
+    fb.smoke(BASE, d / "smoke.json")
+    ch = json.loads((fb.JOB / "arc-agi-2_evaluation_challenges.json").read_text())
+    (d / "targets.json").write_text(json.dumps([[t, i] for t in sorted(ch) for i in range(len(ch[t]["test"]))]))
+    secs = int(min(MINUTES * 60, fb.left() - 600))
+    cmd = [sys.executable, "-u", fb.JOB / "direct_arm.py", "--challenges", fb.JOB / "arc-agi-2_evaluation_challenges.json",
+           "--out", d / "client", "--targets", d / "targets.json", "--base-url", BASE, "--model", "fnx",
+           "--effort", "xhigh", "--max-tokens", 65536, "--attempts", 1, "--concurrency", lanes + 1,
+           "--seed-base", 20261024, "--template", fb.JOB / "arcprize_system_prompt.txt", "--deadline-seconds", secs,
+           "--chain-tests", "--context-tokens", 81920, "--min-useful-tokens", 1024]
+    sampler = fb.vllm_metrics.Sampler(BASE, d / "metrics.jsonl")
+    sampler.start()
+    fb.event("client_start", arm=spec, lanes=lanes, seconds=secs)
+    with open(d / "client.log", "a") as fh:
+        client = subprocess.Popen(list(map(str, cmd)), stdout=fh, stderr=subprocess.STDOUT, env=fb.ENV_BASE)
+        try:
+            client.wait(timeout=secs + 60)
+        except subprocess.TimeoutExpired:
+            client.kill()  # speed run: the window is the measurement, unfinished requests are dropped
+    sampler.stop()
+    s = {"arm": spec, "lanes": lanes, "server_ready_seconds": ready, **steady(sampler.samples, WARM * 60),
+         **fb.server_facts(d / "server.log", d / "server_facts.txt")}
+    (d / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
+    fb.event("score", **{k: s[k] for k in s if k in ("arm", "steady_tok_s", "whole_tok_s", "running", "waiting",
+                                                     "kv_max", "preemptions")})
+    fb.stop_server()
+    fb.mark(f"q27_{tag}", ok=True)
+
+
+def main():
+    fb.event("start", job="q27_speed", arms=ARMS, minutes=MINUTES, budget=fb.BUDGET)
+    if not (fb.OUT / "phases" / "env.done").exists():
+        fb.phase_env()
+    download()
+    for spec in ARMS:
+        if fb.left() < (MINUTES + 15) * 60:
+            fb.event("skip", arm=spec, reason="budget")
+            continue
+        try:
+            arm(spec)
+        except Exception as exc:  # noqa: BLE001 - one failed arm must not stop the rest
+            fb.event("arm_failed", arm=spec, error=repr(exc)[:300])
+            fb.stop_server()
+    fb.event("end", seconds=round(time.time() - fb.T_START))
+
+
+if __name__ == "__main__":
+    main()
