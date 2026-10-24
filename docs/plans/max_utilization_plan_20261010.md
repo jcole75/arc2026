@@ -1886,3 +1886,4 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   per token); every route to −50 % tokens (effort medium/low, commit-early wording) loses most solves.** Validation at
   scale queued: 60 unused eval outputs (seed 20261031), one RTX box each for baseline, slots-on-minimal, minimal +
   novelty gate (hs-v60-*).
+- 10-24 18:04 CT — **Son submitted a Flash-Next entry with the new harness wording** (variant and settings asked in #arc-2; compare against his 10-23 41.81). Jack corrected my RL estimate to current speeds: harness RTX ~820 tok/s at 40 lanes → ~3 h per 34M-token RL step on four RTXs, ~2.5 days of generation for 20 steps; speed + harness remain the levers.
