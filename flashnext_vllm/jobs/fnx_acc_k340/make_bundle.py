@@ -27,7 +27,8 @@ FILES = {**dp2_bundle.FILES,
          "arcprize_system_prompt.txt": JACK / "scripts/arcprize_system_prompt.txt",
          "arc-agi-2_evaluation_challenges.json": JACK / "data/arc-agi-2_evaluation_challenges.json",
          "arc2_holdout30_task_ids.json": JACK / "data/arc2_holdout30_task_ids.json",
-         "keep320_reapsum_tau.json": ROOT / "masks/reap_arc2/keep320_reapsum_tau.json"}  # FNX_K340_MASK (10-23)
+         "keep320_reapsum_tau.json": ROOT / "masks/reap_arc2/keep320_reapsum_tau.json",  # FNX_K340_MASK (10-23)
+         "keep256_reapsum_tau.json": ROOT / "masks/reap_arc2/keep256_reapsum_tau.json"}
 FILES.pop("arc-agi-2_training_challenges.json", None)  # the replay prompts; this job doesn't replay
 
 
