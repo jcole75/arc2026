@@ -60,7 +60,8 @@ claimed && { echo "ARC-3 claim: stop before RL" >> $OUT/steps.txt; exit 75; }
 $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u -m scripts.router_kd.fn_rl \
   --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/keep256_reapsum_tau.json \
   --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
-  --outputs $R/pool.json --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
+  --outputs $R/pool.json --extra-challenges $R/synth_pool_20261025_challenges.json --extra-solutions $R/synth_pool_20261025_solutions.json \
+  --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
   --out ${RLOUT:-$OUT/rl} --steps ${STEPS:-1} --save-every ${SAVE:-5} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
   --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} --train-groups ${TRAINGROUPS:-any} --allwrong-weight ${AWW:-1.0} \
   --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1 &

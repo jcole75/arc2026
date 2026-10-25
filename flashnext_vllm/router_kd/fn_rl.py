@@ -159,6 +159,9 @@ def main(argv=None) -> int:
     p.add_argument("--challenges", type=Path, required=True)
     p.add_argument("--solutions", type=Path, required=True)
     p.add_argument("--outputs", type=Path, required=True, help='JSON list of "task:test_index" (or task ids: every test output)')
+    p.add_argument("--extra-challenges", type=Path, default=None,
+                   help="more tasks (e.g. synthetic families); reread with the pool each step, ignored until the file exists")
+    p.add_argument("--extra-solutions", type=Path, default=None)
     p.add_argument("--holdout", type=Path, required=True, help="arc2_holdout30_task_ids.json: refuse any of these tasks")
     p.add_argument("--template", type=Path, required=True)
     p.add_argument("--direct-arm", type=Path, required=True, help="direct_arm.py (prompt builder and answer parser)")
@@ -206,6 +209,13 @@ def main(argv=None) -> int:
 
     def read_pool():
         """The pool file is reread every step (the coordinator updates it as screens land); a holdout task anywhere refuses."""
+        if a.extra_challenges and a.extra_challenges.exists() and a.extra_solutions and a.extra_solutions.exists():
+            xc, xs = json.loads(a.extra_challenges.read_text()), json.loads(a.extra_solutions.read_text())
+            clash = sorted(set(xc) & set(json.loads(a.challenges.read_text())))
+            if clash:
+                raise SystemExit(f"extra challenges reuse eval task ids, e.g. {clash[:3]}")
+            CH.update(xc)
+            SOL.update(xs)
         pool = json.loads(a.outputs.read_text())
         if isinstance(pool, dict):   # data/rl/arc2_rl_fn_pool_*.json: {"outputs": [...], "all_candidate_outputs": [...], "heldout_tasks": [...]}
             hold.update(pool.get("heldout_tasks") or [])
