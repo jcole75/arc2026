@@ -292,12 +292,15 @@ def norm(g):
     except Exception:
         pass
     return [[int(v) for v in row] for row in g]
-res = {"train": [], "test": None}
+res = {"train": [], "test": None, "got": []}
 for pair in data["train"]:
     try:
-        res["train"].append(norm(f([row[:] for row in pair["input"]])) == pair["output"])
+        g = norm(f([row[:] for row in pair["input"]]))
+        res["train"].append(g == pair["output"])
+        res["got"].append(None if g == pair["output"] else g)
     except Exception as exc:
         res["train"].append(False)
+        res["got"].append("error: " + repr(exc)[:160])
 try:
     res["test"] = norm(f([row[:] for row in data["test"]]))
 except Exception as exc:
@@ -326,12 +329,31 @@ def run_program(text, task, test_input, timeout=10.0):
                and len(g) <= 30 and len(g[0]) <= 30)
     info = {"found": True, "train_pass": sum(1 for x in train if x), "train_n": len(train),
             **({"error": (p.stderr or res.get("test_error") or "")[-200:]} if not ok_grid else {})}
+    info["_got"] = res.get("got") or []  # popped before the record is written
     return info, (g if ok_grid else None)
+
+
+def program_feedback(task, info, limit=2):
+    """User turn for one repair round: the first failing training pairs with expected and produced output."""
+    parts = []
+    for i, (pair, got) in enumerate(zip(task["train"], info.get("_got") or [])):
+        if got is None:
+            continue
+        shown = got if isinstance(got, str) else fmt(got)
+        parts.append(f"Training example {i}: expected\n{fmt(pair['output'])}\nyour function produced\n{shown}")
+        if len(parts) >= limit:
+            break
+    head = (f"Your transform passed {info.get('train_pass', 0)} of {info.get('train_n', 0)} training examples."
+            if info.get("found") else "I could not find a ```python block defining transform(grid) in your reply.")
+    return head + ("\n\n" + "\n\n".join(parts) if parts else "") + (
+        "\n\nFix the rule and the code. Reply with the corrected transform(grid) in one ```python block, then the "
+        "output grid for the test input as the last thing in your response.")
 
 
 def apply_program(args, task, test_input, content, grid, rec):
     """--program: (grid, grid2) after checking the reply's program on the training pairs (see --program)."""
     info, pg = run_program(content, task, test_input, args.program_timeout)
+    info.pop("_got", None)
     rec["program"] = info
     verified = info.get("found") and info.get("train_n") and info.get("train_pass") == info.get("train_n") and pg
     if verified:
@@ -485,6 +507,17 @@ def main():
                          "training outputs, its test output becomes attempt_1 and the model's own grid attempt_2 "
                          "(pair with --extra-instruction asking for the function)")
     ap.add_argument("--program-timeout", type=float, default=10.0)
+    ap.add_argument("--program-second", action="store_true",
+                    help="tail pass: fresh reruns become program synthesis in a new conversation (research loop 10-25 "
+                         "14:51 P2): the prompt asks for transform(grid); the program is run on the training pairs; on a "
+                         "miss, one feedback turn shows the failing pairs; a verified output takes slot 2 (slot 1 when "
+                         "slot 1 is empty). Resumes of capped outputs are unchanged")
+    ap.add_argument("--program-second-instruction", default=(
+        "Solve this by writing code. Find the rule, then write a Python 3 function transform(grid) (grid is a list of "
+        "lists of ints; standard library only) in one ```python code block that implements it exactly. It will be "
+        "executed on every training input and must reproduce every training output. Then give the output grid for "
+        "the test input as the last thing in your response."))
+    ap.add_argument("--program-feedback-tokens", type=int, default=16384)
     ap.add_argument("--long-lanes", type=int, default=0,
                     help="at most this many requests past --adaptive-cap tokens at once (first-pass requests thinking "
                          "on in place plus tail resumes), so long contexts fit the KV pool; 0 = no limit")
@@ -1304,6 +1337,12 @@ def main():
             s1, s2 = finish_slots(k, first_info())
             slot = sub[t][j]
             new = [s1 if s1 is not None else slot["attempt_1"], s2 if s2 is not None else slot["attempt_2"]]
+            vg = verified.get(k)
+            if vg is not None and vg != new[0]:  # --program-second: a verified program output outranks votes in slot 2
+                if new[0] in (None, [[0]]):
+                    new[0] = vg
+                else:
+                    new[1] = vg
             if new != [slot["attempt_1"], slot["attempt_2"]]:
                 r["filled"] = "slots"
             slot["attempt_1"], slot["attempt_2"] = new
@@ -1426,6 +1465,41 @@ def main():
                         return t, j, 2
         return None
 
+    verified = {}  # (task, test): verified program answer in the original frame (--program-second)
+
+    def program_second(t, j, body, content, reasoning, grid, rec):
+        """--program-second: check the reply's program; on a miss, one feedback turn; a verified output is the answer."""
+        info, pg = run_program(content, ch[t], ch[t]["test"][j]["input"], args.program_timeout)
+        rounds = [dict((k, v) for k, v in info.items() if k != "_got")]
+        ok = lambda i, g: i.get("found") and i.get("train_n") and i.get("train_pass") == i.get("train_n") and g
+        if not ok(info, pg) and args.program_feedback_tokens > 0:
+            msgs = body["messages"] + [{"role": "assistant", "content": content},
+                                       {"role": "user", "content": program_feedback(ch[t], info)}]
+            u = rec.get("usage") or {}
+            room = args.context_tokens - (u.get("prompt_tokens") or 0) - (u.get("completion_tokens") or 0) - 4096
+            if room >= 4096:
+                try:
+                    r2 = post(dict(body, messages=msgs, max_tokens=min(args.program_feedback_tokens, room),
+                                   seed=body["seed"] + 7))
+                    c2 = r2["choices"][0]
+                    content2 = c2["message"].get("content") or ""
+                    fu = r2.get("usage") or {}
+                    rec["usage"] = {kk: (u.get(kk) or 0) + (fu.get(kk) or 0)
+                                    for kk in ("prompt_tokens", "completion_tokens", "total_tokens")}
+                    info, pg = run_program(content2, ch[t], ch[t]["test"][j]["input"], args.program_timeout)
+                    rounds.append(dict((k, v) for k, v in info.items() if k != "_got"))
+                    g2 = parse_grid(content2)
+                    if g2 is not None:
+                        grid = g2
+                except Exception as exc:  # noqa: BLE001 - a failed repair turn keeps the first reply's answer
+                    rounds.append({"error": repr(exc)[:200]})
+        rec["program"] = {"rounds": rounds, "verified": bool(ok(info, pg))}
+        if ok(info, pg):
+            with lock:
+                verified[(t, j)] = frame.inverse(pg)
+            return pg
+        return grid
+
     def tail_run(t, j, which):
         n = tries.get((t, j), 1) - 1  # next_item already counted this try
         max_tokens = tail_budget()
@@ -1454,6 +1528,12 @@ def main():
             elif branch is not None:
                 grid = resume_capped(rec, branch, max_tokens, drop=args.tail_branch)
             else:
+                if args.program_second:
+                    p0 = body["messages"][0]["content"]
+                    ins = args.program_second_instruction.strip()
+                    body["messages"][0]["content"] = (p0.replace("Your response:", ins + "\n\nYour response:", 1)
+                                                      if "Your response:" in p0 else p0 + "\n\n" + ins)
+                    rec["program_second"] = True
                 if args.adaptive_cap:
                     resp = adaptive_post(body, False, cap=max_tokens)
                     rec["adaptive"] = resp["adaptive"]
@@ -1466,6 +1546,8 @@ def main():
                 rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
                            reasoning_chars=len(reasoning))
                 grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+                if args.program_second and c.get("finish_reason") == "stop":
+                    grid = program_second(t, j, body, content, reasoning, grid, rec)
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
         finally:
