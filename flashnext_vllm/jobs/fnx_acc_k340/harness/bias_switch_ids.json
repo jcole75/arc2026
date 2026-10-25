@@ -1,0 +1,21 @@
+{
+ "tokens": {
+  "6970": "maybe",
+  "8106": "perhaps",
+  "10380": "Maybe",
+  "18200": "Perhaps",
+  "20734": "Maybe",
+  "30442": "Perhaps",
+  "35542": "maybe",
+  "37201": "Alternatively",
+  "37781": "reconsider",
+  "63068": "perhaps",
+  "66073": "alternatively",
+  "77264": "Hmm",
+  "84485": "hmm",
+  "85152": "Hmm",
+  "88842": "Alternatively"
+ },
+ "set": "switching markers (maybe, perhaps, alternatively, reconsider, hmm*); never wait/check/verify/but",
+ "source": "unsloth/Qwen3.8-27B-NVFP4 tokenizer; Flash-Next shares the vocab (ids checked)"
+}

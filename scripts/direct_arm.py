@@ -408,6 +408,10 @@ def main():
                          "10k chars), it is stopped there and answers after FORCE_ANSWER (--hedge-force-tokens; 0 = "
                          "no answer). 10-24 harness traces: hedge rate predicts an unsolved output (AUC ~0.7)")
     ap.add_argument("--hedge-force-tokens", type=int, default=2048)
+    ap.add_argument("--logit-bias-ids", help="JSON with a \"tokens\" map of token id -> text (switching markers); every "
+                                              "request adds logit_bias = {id: --logit-bias} (research loop 10-25: a small "
+                                              "penalty on maybe/perhaps/hmm shortens reasoning at equal accuracy; a ban loses)")
+    ap.add_argument("--logit-bias", type=float, default=-2.0)
     ap.add_argument("--long-lanes", type=int, default=0,
                     help="at most this many requests past --adaptive-cap tokens at once (first-pass requests thinking "
                          "on in place plus tail resumes), so long contexts fit the KV pool; 0 = no limit")
@@ -608,8 +612,8 @@ def main():
         if extra < args.tail_min_tokens:
             rec.update(finish="no_room", parsed=False)
             return None
-        body = {**kw, "prompt": prompt + reasoning, "max_tokens": extra, "skip_special_tokens": False,
-                "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})}
+        body = with_bias({**kw, "prompt": prompt + reasoning, "max_tokens": extra, "skip_special_tokens": False,
+                          "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})})
         c = post_path("/v1/completions", body)
         out_text = c["choices"][0].get("text") or ""
         usage = c.get("usage") or {}
@@ -798,11 +802,17 @@ def main():
                 "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
                              "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
 
+    LOGIT_BIAS = ({k: args.logit_bias for k in json.load(open(args.logit_bias_ids))["tokens"]} if args.logit_bias_ids else None)
+
+    def with_bias(body):
+        return dict(body, logit_bias=LOGIT_BIAS) if LOGIT_BIAS else body
+
     def post(body):
         """One chat request. A 400 for a prompt that leaves less than max_tokens of context (vLLM: "... contains N
         input tokens ...") is retried with max_tokens clamped to the room left (10-25: the 5 longest eval prompts got
         no answer at an 81,920 cap in a 98,304 context, in every run). The response then carries clamped_max_tokens."""
         n_in, last = 0, ""
+        body = with_bias(body)
         for _ in range(4):
             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"})

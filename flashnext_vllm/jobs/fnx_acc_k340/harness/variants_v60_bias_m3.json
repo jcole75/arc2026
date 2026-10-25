@@ -1,0 +1,1 @@
+[{"name": "bias_m3", "template": "v00_base.txt", "args": ["--logit-bias-ids", "/kaggle/input/job/h_bias_switch_ids.json", "--logit-bias", "-3"]}]
