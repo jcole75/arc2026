@@ -32,3 +32,15 @@ Test: `tests/test_direct_arm_logit_bias.py`.
 baseline prompt, panel_v60, seed 20261031 (baseline: 19 solved, 24 capped, 62.3k mean; seed 20261032: 14 / 28 / 66.5k).
 Pre-registered read (per the dive, pooled over seeds once the second seed runs): adopt if capped ≤ baseline − 4 and tokens
 ≤ 0.90× with solves ≥ baseline − 2; drop if solves ≤ baseline − 5 at either bias.
+
+## Result (25 Oct ~10:00 CT): closed
+panel_v60, seed 20261031, Flash-Next keep256 on RTX. These runs answered all 60 outputs (the long-prompt clamp,
+direct_arm 10-25 01:30, rescued b99e7126 and 9aaea919, which earlier runs lost to HTTP 400); on the 58 outputs the
+baseline answered:
+| arm | solved (same 58) | solved (60) | capped | mean tokens |
+|---|---|---|---|---|
+| baseline (no bias) | 19 | – | 24 | 62.3k |
+| bias −2 | 14 | 16 | 25 | 60.5k |
+| bias −3 | 16 | 18 | 24 | 62.6k |
+No cap-out reduction and no token saving; bias −2 meets the pre-registered drop rule (≤ baseline − 5). The penalty does
+not shorten Flash-Next's ARC reasoning: the hedge words mark hard tasks rather than cause wandering. Closed.

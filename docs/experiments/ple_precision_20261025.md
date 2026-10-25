@@ -43,3 +43,7 @@ from config.json; the server runs with `ARC2_FNX_PLE_BF16=1` (plugin `ple_bf16.p
 auto-round quant config). Table: 102 GB pinned host memory (the RTX box has 176 GB; no host KV tier on TP1). Boxes
 hs-v60-plebf16-20261031 / -20261032: baseline prompt, panel_v60, both seeds (FP8 baselines 19 and 14 solved, 24 / 28
 capped, 62.3k / 66.5k mean). Unit test: `flashnext_vllm/tests/test_ple_bf16_swap.py`.
+
+**Step 1, seed 20261031 (hs-v60-plebf16b-20261031):** BF16 PLE served (swap + plugin worked; 102 GB pinned). All 60
+outputs answered (clamp fix). On the 58 the FP8 baseline answered: **BF16 18 vs FP8 19**; capped 29 vs 24; mean tokens
+63.3k vs 62.3k. No gain on seed 1; seed 20261032 (FP8 baseline 14) running.
