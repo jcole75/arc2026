@@ -76,10 +76,13 @@ fi
 MASKS="base375=$J/masks/keep384_jack.json"
 for f in $J/masks/keep*_*_*.json; do t=$(basename $f .json); MASKS="$MASKS $t=$f"; done
 LADDER_ARGS=""; [ "${LADDER:-1}" = 1 ] || LADDER_ARGS="--skip-ladder"
+# LADDER_SKIP_TEACHER=1: the teacher cache ships in the job (make_job.py --teacher; e.g. fnxladder-002's): forward-only ladder
+TEACHER_DIR=$W/teacher
+if [ "${LADDER_SKIP_TEACHER:-0}" = 1 ]; then LADDER_ARGS="$LADDER_ARGS --skip-teacher"; TEACHER_DIR=$J/teacher; fi
 cd $J/src && PYTHONPATH=$J/src PYTHONDONTWRITEBYTECODE=1 FLA_FLASH_QLA=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
   $V/bin/python -u -m scripts.router_kd.teacher_session --config $M --dense $M --experts dense --device cuda --no-vision \
-  --kernels ${KERNELS:-torch_segmented} --examples $J/examples --teacher $W/teacher --out-dir $W/ladder \
+  --kernels ${KERNELS:-torch_segmented} --examples $J/examples --teacher $TEACHER_DIR --out-dir $W/ladder \
   --teacher-budget-min ${TEACHER_BUDGET_MIN:-45} --masks $MASKS --modes w4 --int3-layers "" \
   --max-held-tokens ${MAX_HELD_TOKENS:-600000} $LADDER_ARGS > $W/ladder/session.log 2>&1
 rc=$?
