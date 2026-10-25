@@ -1,0 +1,37 @@
+# Flash-Next n-gram PLE precision: FP8 table vs BF16, hot-row cache, NVFP4 (25 Oct 2026)
+
+**Why:** every Flash-Next run on our side (panels, Kaggle entries) uses the public hybrid's FP8 n-gram PLE table
+(51 GB pinned host RAM; BF16 is 102 GB). Son chose FP8 to leave host RAM for GDN state and the host KV tier. Nobody has
+a BF16 baseline on tasks. One outside draw (same table, another harness, 25 Oct) put FP8 at 221 vs 239 levels for BF16
+with equal per-action quality but 1.66× tokens per action; a repeat is running. The FP8 table carries **one global
+scale** (vLLM's `Qwen4ExpPLEFp8EmbeddingMethod`: `embeddings * weight_scale`), so small-magnitude rows are coarse.
+Jack (25 Oct 08:30): try the hot-row BF16 cache, or NVFP4 if FP8 turns out clean.
+
+**Table layout (vLLM 0.30 `qwen4_exp/nvidia/ngram_embedding.py`, config of the model):** one PLE layer (`ple_layer_ids
+[2]`), 3-gram hashing into 16 heads (8 bigram + 8 trigram), each head a prime-sized vocabulary just above 20M rows
+of 160 dims → 320,001,446 rows × 160 (102.4 GB bf16 / 51.2 GB fp8). Per token: 16 gathers of 160 values. Hash:
+splitmix64 multipliers per n-gram position, xor-mix, `mod` the head's prime, plus the head offset. Pinned-host lookup
+through UVA (`_lookup_ple_embedding_from_pinned_kernel`), dequant on the device.
+
+**Row-access desk** (`scratchpad/stopan/ple_rowstats.py`, hash replicated offline; 120 traces of the 10-24/25 harness
+runs, 0.8M prompt + 7.1M generated tokens):
+| tokens | gathers | distinct rows | coverage by top 100k / 1M / 4M / 16M rows |
+|---|---|---|---|
+| prompts (grids) | 13.6M | ~ thousands | 1.00 at 100k |
+| generated reasoning | 114M | 16.2M (5.1 % of the table) | 0.58 / 0.77 / 0.88 / 0.998 |
+Held-out: a hot set of the top 4M rows fitted on half the traces (1.3 GB bf16) hits **81 %** of the other half's
+gathers; 16M rows (5.1 GB) hit **85 %**. Grid tokens hit a tiny fixed set; the long tail is reasoning text.
+
+**Design options, in order of cost:**
+1. **BF16-vs-FP8 A/B on our model** (the gate for everything else): one RTX box (177 GB host RAM fits the 102 GB pinned
+   table), BF16 PLE shards from `Qwen/Qwen3.8-Flash-Next` (shards 5–37, ~100 GB), panel_v60 vs the FP8 build. Needs:
+   the overlay manifest's PLE ranges pointed at the BF16 shards, `ple_embedding_dtype` unset, and a one-line plugin
+   patch of `from_quant_config` (it raises for a compressed-tensors quant config when the PLE is unquantized).
+2. **Per-row FP8 scales** (same 51 GB + 1.3 GB of scales): fixes the global-scale coarseness if that is the loss; a
+   dequant that multiplies by `scale[ids]`. Smallest code change after the A/B.
+3. **BF16 hot rows + FP8 cold table**: 1.3–5 GB of hot rows (fitted offline on ARC traces) on the GPU or in host RAM,
+   81–85 % of gathers served from them; a 20M→slot index per head (1.3 GB int32) or a sorted-id lookup.
+4. **NVFP4 cold table** (per-16 scales, ~29 GB): the host-RAM / boot lever if FP8 is clean; no engine supports it, so
+   an offline requantizer (from BF16, not from FP8) plus a gather+dequant kernel.
+Decision rule: run 1 after the outside repeat (≈ noon) narrows the prior; if FP8 costs ≥ 2 points on panel_v60 ×
+2 seeds, build 2 first (cheapest), then 3; if FP8 is clean, 4 is a RAM/boot item for Son's stack.
