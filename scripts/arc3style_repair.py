@@ -121,10 +121,10 @@ class Runner:
         p = self.out / "records.jsonl"
         return [json.loads(l) for l in open(p) if l.strip()] if p.exists() else []
 
-    def request(self, messages, cap, seed):
+    def request(self, messages, cap, seed, effort):
         body = {"model": self.a.model, "messages": messages, "max_tokens": cap, "seed": seed,
                 "temperature": 1.0, "top_p": 0.95, "top_k": 20,
-                "chat_template_kwargs": {"reasoning_effort": "xhigh", "preserve_thinking": self.a.arm == "P"}}
+                "chat_template_kwargs": {"reasoning_effort": effort, "preserve_thinking": self.a.arm == "P"}}
         t0 = time.time()
         r = post(self.a.base_url, body)
         c = r["choices"][0]
@@ -140,7 +140,7 @@ class Runner:
         seed = 20261025 + idx * 10
         rec = {"task": t, "test_index": j, "arm": self.a.arm, "g1": g1, "turns": []}
         msgs = history + [{"role": "user", "content": PROGRAM_REQUEST}]
-        r2 = self.request(msgs, self.a.program_cap, seed)
+        r2 = self.request(msgs, self.a.program_cap, seed, self.a.program_effort)
         code = last_code(r2["content"])
         ex2 = execute(code, task, j) if code else None
         rec["turns"].append({"turn": 2, "finish": r2["finish"], "usage": r2["usage"], "seconds": r2["seconds"],
@@ -157,7 +157,7 @@ class Runner:
             fb = ("Harness check: your `transform` was executed on the training examples.\n" + "\n".join(ex2["lines"])
                   + f"\nOn the test input it {test_line}.\n\n" + FEEDBACK_TAIL)
             msgs3 = conv + [{"role": "user", "content": fb}]
-            r3 = self.request(msgs3, self.a.repair_cap, seed + 1)
+            r3 = self.request(msgs3, self.a.repair_cap, seed + 1, self.a.repair_effort)
             code3 = last_code(r3["content"])
             ex3 = execute(code3, task, j) if code3 else None
             g3 = grid_of(r3["content"])
@@ -223,7 +223,11 @@ def main():
     r.add_argument("--arm", choices=["P", "S"], required=True); r.add_argument("--out", required=True)
     r.add_argument("--challenges", default=str(HERE.parent / "data/arc-agi-2_evaluation_challenges.json"))
     r.add_argument("--base-url", default="http://127.0.0.1:18090"); r.add_argument("--model", default="q27")
-    r.add_argument("--program-cap", type=int, default=12288); r.add_argument("--repair-cap", type=int, default=16384)
+    # v1 (12,288 at xhigh) capped out in both arms on the first output while still deliberating about code robustness;
+    # the effort level is a system-prompt line (medium = none), so the code turn runs at medium and the repair at xhigh
+    r.add_argument("--program-cap", type=int, default=16384); r.add_argument("--repair-cap", type=int, default=20480)
+    r.add_argument("--program-effort", default="medium", choices=["xhigh", "medium", "low"])
+    r.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     r.add_argument("--max-repairs", type=int, default=1); r.add_argument("--concurrency", type=int, default=1)
     s = sub.add_parser("score")
     s.add_argument("--out", nargs="+", required=True); s.add_argument("--source")
