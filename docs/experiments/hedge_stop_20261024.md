@@ -26,3 +26,18 @@ Freed tokens matter under the Kaggle clock, where runs reach only 66–76 of 172
 request over THR and asks it for an answer after FORCE_ANSWER (`--hedge-force-tokens`, 2,048). Unit tests:
 tests/test_direct_arm_hedge.py. Boxes hs-v60-h40 (`40960:21`) and hs-v60-h2440 (`24576:24,40960:21`), baseline
 prompt, panel_v60, seed 20261031 (same as the 19/58 baseline).
+
+## Noise floor and a second held-out check (24 Oct, evening)
+- Baseline prompt, same 60 outputs, second seed (hs-v60-v00b, seed 20261032): **14 solved**, 66.5k mean, 28 capped,
+  against 19 on seed 20261031. Seed-to-seed spread on this panel is ±5, so baseline 19, v12_minimal 18,
+  m14 14, c13 13 (all seed 20261031) cannot be told apart.
+- Hedge rule (thresholds still from rounds 2–4) on the two new runs (hs-v60-v00b + hs-v60-v12; 116 outputs, 32
+  solved, stopped outputs unsolved):
+| rule | solves | tokens | solves per token |
+|---|---|---|---|
+| none | 32 | 100 % | 1.00 |
+| 40k, threshold 26.5 | 31 | 91 % | 1.06 |
+| 40k, threshold 21.2 (live h40) | 31 | 77 % | 1.25 |
+| 24k, threshold 24 | 30 | 71 % | 1.32 |
+| 24k, threshold 18 | 28 | 55 % | 1.59 |
+Both held-out sets agree: ~20–25 % fewer tokens for ≤ 1 lost solve in 30–45, and up to ~45 % fewer tokens for ~12 % of solves.
