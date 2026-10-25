@@ -77,3 +77,26 @@ tuned on rounds 2–4 + hs1, 310 outputs; held out: v60 three prompt arms + base
 | absolute 24k:24 + 40k:21 (current) | 69/78 | 66 % | ×1.35 |
 The relative form rarely fires on ARC traces, which hedge at a steady rate from the start; the absolute threshold is
 what catches them. Keep the absolute rule.
+
+## Solves-per-hour timed test: closed as a default (25 Oct 01:20 CT)
+hs-sph-ctl vs hs-sph-hedge: Flash-Next keep256 on one RTX PRO 6000, 40 lanes, 80k cap, all 172 eval outputs, 3 h
+window, seed 20261033, both with the entry's second pass (follow-up + tail pass, priority "finish"). Hedge arm:
+`--hedge-stop 24576:24,40960:21 --hedge-force-tokens 0`.
+| | control | hedge-stop |
+|---|---|---|
+| **solved (attempt 1 or 2)** | **63 / 172** | **59 / 172** |
+| answered outputs | 98 | 94 |
+| first-pass solves | 58 (166 first passes finished; 6 still running at the deadline) | 47 (all 172 finished by ~1 h 40) |
+| first-pass tokens | 9.41 M | 6.71 M (−29 %) |
+| outputs stopped early | 0 | 71 (41 %), of which the control solved 21 |
+| second pass | 97 follow-ups + 55 tail reruns, 2.3 M tokens; +5 second-slot solves | 93 follow-ups + 140 tail reruns, 5.3 M tokens; +11 reruns of stopped outputs, +1 second-slot |
+| total tokens | 11.7 M | 11.9 M |
+| HTTP 400 (long prompts, both arms, same 5 outputs) | 5 | 5 |
+Reading: on the full eval distribution the stop fires on 41 % of outputs and 30 % of those were solvable (on the
+hard 60-output panel it was 29 stopped, 6 and 1 solvable). The second pass recovered half of the loss. The control's
+first pass nearly fit the window anyway (166 of 172), so the freed time had little to buy. Net −4 solves at equal
+wall time. Scaled to the hidden set (~344 outputs): the control's first pass needs ~19.5 M tokens ≈ 4.9 h at
+1,100 tok/s, inside Son's ~6.1 h Flash-Next window, so the budget is not binding there either.
+**Verdict:** the hedge stop is not an entry default on the current stack. It stays in `direct_arm.py` for a regime
+where the budget binds (a slower stack, a shorter window, more outputs). For G2, no lever tried this week cuts tokens
+without losing solves at equal wall time; the budget is not the limiter of the Flash-Next entry, accuracy per output is.
