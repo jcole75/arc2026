@@ -169,7 +169,11 @@ def main(argv=None) -> int:
     hold = json.loads(a.holdout.read_text())
     hold = set(hold["task_ids"] if isinstance(hold, dict) else hold)
     outs = []
-    for o in json.loads(a.outputs.read_text()):
+    pool = json.loads(a.outputs.read_text())
+    if isinstance(pool, dict):   # data/rl/arc2_rl_fn_pool_*.json: {"outputs": [...], "all_candidate_outputs": [...], "heldout_tasks": [...]}
+        hold |= set(pool.get("heldout_tasks") or [])
+        pool = pool["outputs"]
+    for o in pool:
         t, _, i = str(o).partition(":")
         outs += [(t, int(i))] if i else [(t, j) for j in range(len(CH[t]["test"]))]
     bad = sorted({t for t, _ in outs if t in hold})

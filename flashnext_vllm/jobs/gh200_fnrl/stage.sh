@@ -18,6 +18,9 @@ cp $(dirname "$0")/q71_fnrl_check.sh $T/
 python3 - "$T/pool.json" "$T/holdout.json" <<'PY'
 import json, sys
 pool = json.load(open(sys.argv[1])); hold = set(json.load(open(sys.argv[2]))["task_ids"])
+if isinstance(pool, dict):
+    hold |= set(pool.get("heldout_tasks") or [])
+    pool = pool["outputs"]
 bad = [o for o in pool if str(o).split(":")[0] in hold]
 assert not bad, f"pool has holdout tasks: {bad[:5]}"
 print(len(pool), "pool outputs, none in holdout30")

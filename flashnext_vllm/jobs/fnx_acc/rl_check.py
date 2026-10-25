@@ -172,8 +172,8 @@ def main() -> int:
                     vision=False, gradient_checkpointing=False, log=lambda *_: None)
     res["c_hf_load_s"] = round(time.time() - t)
     head = lc.lm_head(model)
-    out = []
-    for s in samples:
+
+    def hf_logprobs(model, head, s):
         ids = torch.tensor(s["prompt_ids"] + s["ids"]).long()
         P = len(s["prompt_ids"])
         pos = torch.arange(P - 1, P - 1 + len(s["ids"]))
@@ -184,6 +184,12 @@ def main() -> int:
             for i in range(0, len(pos), 2048):
                 lg = head(h[i:i + 2048]).float()
                 lp += torch.log_softmax(lg, -1).gather(-1, tgt[i:i + 2048, None])[:, 0].tolist()
+        return lp
+
+    out = []
+    for s in samples:
+        lp = hf_logprobs(model, head, s)
+        s["hf_lp"] = lp
         v = s["vllm_lp"]
         pairs = [(x, y) for x, y in zip(lp, v) if y is not None and math.isfinite(y)]
         d = [x - y for x, y in pairs]
@@ -198,10 +204,37 @@ def main() -> int:
                     "pearson": cov / (sx * sy) if sx and sy else None, "hf_nll": -mx, "vllm_nll": -my})
         log("c", out[-1])
     res["c_hf_vs_vllm"] = out
+    save()
+    try:
+        # c2. INT8 policy vs BF16 learner: the screen's rollouts came from the INT8-dense server; reusing them as step-1 groups needs the
+        # per-token gap between the BF16 model (what fn_rl trains) and the INT8 one (requant_dense's sym int8 g128 on the QSA + GDN
+        # projections, emulated in place; hc_up is not emulated) on the same sampled tokens to be small
+        from scripts.router_kd import lora  # noqa: E402
+
+        with torch.no_grad():
+            swapped = 0
+            for name, mod in model.named_modules():
+                if isinstance(mod, torch.nn.Linear) and any(name.endswith(t) for t in TARGETS):
+                    mod.weight = torch.nn.Parameter(lora.int8_roundtrip(mod.weight.detach()), requires_grad=False)
+                    swapped += 1
+        gap = []
+        for s, o in zip(samples, out):
+            lp8 = hf_logprobs(model, head, s)
+            d = [x - y for x, y in zip(lp8, s["hf_lp"])]
+            ad = sorted(abs(z) for z in d)
+            n = len(ad)
+            gap.append({"task": s["task"], "tokens": n, "mean_diff_int8_minus_bf16": sum(d) / n, "mean_abs": sum(ad) / n,
+                        "p99_abs": ad[int(n * 0.99)], "max_abs": ad[-1], "int8_nll": -sum(lp8) / n, "bf16_nll": o["hf_nll"]})
+            log("c2", gap[-1])
+        res["c2_int8_vs_bf16"] = {"modules_emulated": swapped, "per_sample": gap}
+    except Exception as e:  # noqa: BLE001 - informational; never costs the a-c results
+        res["c2_int8_vs_bf16"] = {"error": f"{type(e).__name__}: {e}"[:400]}
+        gap = []
     res["pass"] = {"a": res["a_sleep_wake"]["ids_equal"], "b_identity": res["b_identity"]["ids_equal"],
                    "b_perturbed_changes": not res["b_perturbed"]["ids_equal"] or res["b_perturbed"]["max_abs_lp_diff"] > 1e-3,
                    "b_restored": res["b_restored"]["ids_equal"] and res["b_restored"]["fingerprint_equal_to_start"],
                    "c_mean_abs_lt_0.05": all(o["mean_abs_diff"] < 0.05 for o in out)}
+    res["info_int8_gap_mean_abs"] = [g["mean_abs"] for g in gap] or None   # informational: decides whether screen rollouts can seed step 1
     res["seconds"] = round(time.time() - res.pop("t0"))
     save()
     log("PASS" if all(res["pass"].values()) else "FAIL", json.dumps(res["pass"]))
