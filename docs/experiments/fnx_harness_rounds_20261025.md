@@ -49,3 +49,19 @@ than equally plain paraphrases, and the **same words in another order lose all o
 memorised, not just natural. The grids are also more predictable under the original framing. Consistent with tuning on
 ARC Prize harness traces; keep the exact prompt for the entry and the RL rollouts. (n = 1–2 tasks; the gap is large
 relative to task-to-task spread, but a full 6-task run is still to do.)
+
+## 10-25 19:00 CT — research dive 18:50 (continue-capped-depth), read in full; acted on
+- Dive: keep the whole trace and give it more room (Delethink / summaries / PDR lose wherever live working memory
+  matters; every ARC measurement we hold says dropping reasoning loses). Proposals: P1 a 131k context for the resume
+  pass (+2 to +6 est.), P2 head+tail trim only as an overflow fallback, P3 close the bounded-context families (adopted:
+  no Delethink / summary / stripped-thinking / notes-solver second passes), P4 order the tail by solves per M.
+- 0ci desk read on sph-resume (free):
+  | tail try | tries | solved | per try | per M tokens | re-capped | median room |
+  |---|---:|---:|---:|---:|---:|---:|
+  | 1st resume | 61 | 10 | 0.16 | 9.1 | 5 | 24.9k |
+  | 2nd resume | 57 | 2 | 0.04 | 3.7 | 33 | 16.4k |
+  The first resume rarely runs out of room (5/61 re-capped), so P1's gain must come from the second resume, which
+  re-caps 33/57 at ~16k room and yields 0.04/try. Expect the low end of the dive's range (+1–3). Test queued anyway
+  (cheap): sph-resume131 = sph-resume with a 131,072 context (server and client), same seed.
+- P4 consequence: a second resume (0.04/try) ranks below any attempt-#2 arm with ≥ 0.05/try; the program-second and
+  round-1c arms are compared against that bar.
