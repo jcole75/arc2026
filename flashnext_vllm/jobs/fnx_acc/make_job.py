@@ -53,8 +53,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sign", default="", help="comma list of GCS-cached model dirs to ship 12-h signed URLs for (gcs_signed_urls.json)")
     ap.add_argument("--routers", action="append", default=[], help="NAME=PATH: a KD router file to ship (serve with FNX_ACC_ROUTERS=NAME)")
+    ap.add_argument("--file", action="append", default=[], help="NAME=PATH: any extra job file (e.g. a screening pool for FNX_ACC_CHALLENGES)")
     a = ap.parse_args()
-    for spec in a.routers:
+    for spec in a.routers + a.file:
         name, _, path = spec.partition("=")
         FILES[name] = Path(path)
     for f in sorted((HERE.parent / "fnx_acc_k340" / "harness").glob("*")):  # harness search (10-24): flat h_<name> files

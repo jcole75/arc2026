@@ -5,7 +5,8 @@ through fnx_dp2's helpers, then our direct client on eval120 at the 64k cap (xhi
 rest of the budget.  Question: does this stack hold the GH200 prune25 rate (42-45 solved of the 86 half-panel outputs,
 ~53/172 at 64k)?  Phases env / dl / prep reuse fnx_dp2 (resumable markers under /kaggle/working); the client resumes
 from its own checkpoint (--resume).  Results: /kaggle/working/acc/direct/{records.jsonl,submission.json}, score.json.
-Env: FNX_ACC_LANES (30), FNX_ACC_CAP (65536), FNX_ACC_CONTEXT (81920), FNX_ACC_SEED (20261021), BUDGET_SECONDS.
+Env: FNX_ACC_LANES (30), FNX_ACC_CAP (65536), FNX_ACC_CONTEXT (81920), FNX_ACC_SEED (20261021), BUDGET_SECONDS,
+FNX_ACC_CHALLENGES / FNX_ACC_SOLUTIONS (job file names; default the ARC-2 eval set).
 """
 import json
 import os
@@ -64,11 +65,14 @@ VARIANTS = os.environ.get("FNX_ACC_VARIANTS")  # harness search (Jack 10-24): h_
 CAP = int(os.environ.get("FNX_ACC_CAP", "65536"))
 CONTEXT = int(os.environ.get("FNX_ACC_CONTEXT", "81920"))
 SEED = os.environ.get("FNX_ACC_SEED", "20261021")
+# difficulty screen (Jack 10-25: SFT/RL pool of moderate puzzles by solve rate): any challenges/solutions pair in the job
+CHALLENGES = fb.JOB / os.environ.get("FNX_ACC_CHALLENGES", "eval120_challenges.json")
+SOLUTIONS = fb.JOB / os.environ.get("FNX_ACC_SOLUTIONS", "eval_solutions.json")
 OUT = fb.OUT / "acc"
 
 
 def score(direct: Path) -> dict:
-    sol = json.loads((fb.JOB / "eval_solutions.json").read_text())
+    sol = json.loads(SOLUTIONS.read_text())
     recs = [json.loads(l) for l in (direct / "records.jsonl").read_text().splitlines() if l.strip()] \
         if (direct / "records.jsonl").exists() else []
     sub = json.loads((direct / "submission.json").read_text()) if (direct / "submission.json").exists() else {}
@@ -197,7 +201,7 @@ def run_arm(arm):
     direct = out / "direct"
     direct.mkdir(exist_ok=True)
     window = max(600, min(WINDOW, int(fb.left() - 300)))
-    cmd = [sys.executable, "-u", str(fb.JOB / "direct_arm.py"), "--challenges", str(fb.JOB / "eval120_challenges.json"),
+    cmd = [sys.executable, "-u", str(fb.JOB / "direct_arm.py"), "--challenges", str(CHALLENGES),
            "--targets", str(TARGETS), "--out", str(direct), "--base-url", d.BASE, "--model", "fnx", "--effort", "xhigh",
            "--max-tokens", str(CAP), "--attempts", "1", "--concurrency", str(LANES), "--chain-tests",
            "--context-tokens", str(CONTEXT), "--seed-base", SEED, "--template", str(fb.JOB / "arcprize_system_prompt.txt"),
