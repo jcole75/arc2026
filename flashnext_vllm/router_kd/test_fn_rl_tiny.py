@@ -152,6 +152,8 @@ def main() -> int:
     g = [json.loads(x) for x in (out / "adapter_step1" / "groups.jsonl").read_text().splitlines()]
     assert all(min(x["r"] for x in grp) == -0.5 for grp in g), g
     assert all(r["trained_groups"] == 2 for r in recs)   # a capped sample makes every group vary
+    assert all(sum(r["trained_group_kinds"].values()) == r["trained_groups"] and abs(sum(r["update_share"].values()) - 1) < 1e-3
+               for r in recs), recs
     assert (out / "adapter_step2" / "optimizer.pt").exists() and (out / "merged_step2.safetensors").exists()
     n_before = len(Fake.calls)
     fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold.json"), "--out", str(out), "--steps", "2"])

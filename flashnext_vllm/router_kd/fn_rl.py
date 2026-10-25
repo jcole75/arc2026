@@ -175,6 +175,11 @@ def main(argv=None) -> int:
     p.add_argument("--len-soft-start", type=int, default=49152,
                    help="DAPO soft overlong punishment: penalty grows linearly from this length to --max-tokens (0 disables)")
     p.add_argument("--len-penalty", type=float, default=0.5, help="penalty at --max-tokens (truncated samples: reward 0 - this)")
+    p.add_argument("--train-groups", default="any", choices=("any", "mixed"),
+                   help="any: every group whose shaped rewards vary; mixed: only groups with both correct and wrong samples")
+    p.add_argument("--allwrong-weight", type=float, default=1.0,
+                   help="advantage multiplier for trained groups with no correct sample (they vary only in length: 'stop sooner' without a "
+                        "correctness signal; first fix if holdout solves drop while length falls: 0.5)")
     p.add_argument("--early-stop-step", type=int, default=8,
                    help="from this step on, stop if the mean length has not fallen >= 10 %% vs step 1 or accuracy is flat")
     p.add_argument("--lr", type=float, default=1e-5)
@@ -330,12 +335,21 @@ def main(argv=None) -> int:
         rec["solved_any"] = sum(any(s["reward"] for s in g) for g in groups)
         train = []
         tg = []
+        kinds = {"mixed": 0, "all_wrong": 0, "all_right": 0}
         for g in groups:   # every group whose shaped rewards vary (DAPO dynamic sampling drops only zero-variance groups)
+            ncor = sum(s["reward"] for s in g)
+            kind = "mixed" if 0 < ncor < len(g) else "all_wrong" if ncor == 0 else "all_right"
+            if a.train_groups == "mixed" and kind != "mixed":
+                continue
             m = sum(s["r"] for s in g) / len(g)
-            kept = [(s, s["r"] - m) for s in g if abs(s["r"] - m) > 1e-9]
-            if kept:
+            w = a.allwrong_weight if kind == "all_wrong" else 1.0
+            kept = [(s, w * (s["r"] - m)) for s in g if abs(s["r"] - m) > 1e-9]
+            for s, _ in kept:
+                s["group_kind"] = kind
+            if kept and w:
                 tg.append(g)
-            train += kept
+                kinds[kind] += 1
+                train += kept
         rec["trained_samples"] = len(train)
         rec["trained_groups"] = len(tg)
         rec["mixed_groups"] = sum(1 for g in groups if 0 < sum(s["reward"] for s in g) < len(g))
@@ -347,6 +361,11 @@ def main(argv=None) -> int:
         for s, _ in train:
             s["tok_idx"] = select_tokens(len(s["ids"]), a.pg_tokens, a.pg_max_tokens, sel_rng)
         norm = max(1, sum(len(s["tok_idx"]) for s, _ in train))
+        # share of trained groups and of the update (sum |adv| x tokens) by group kind (coordinator 10-25: watch all-wrong groups)
+        mass = {k: sum(abs(adv) * len(s["tok_idx"]) for s, adv in train if s["group_kind"] == k) for k in kinds}
+        tot = sum(mass.values()) or 1.0
+        rec["trained_group_kinds"] = kinds
+        rec["update_share"] = {k: round(v / tot, 4) for k, v in mass.items()}
         off.onload()
         t = time.time()
         opt.zero_grad(set_to_none=True)

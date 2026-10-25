@@ -58,7 +58,7 @@ $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHON
   --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
   --outputs $R/pool.json --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
   --out $OUT/rl --steps ${STEPS:-1} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
-  --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} \
+  --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} --train-groups ${TRAINGROUPS:-any} --allwrong-weight ${AWW:-1.0} \
   --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1
 echo "$(ct) fn_rl rc=$?" >> $OUT/steps.txt
 sudo -n docker logs $CS > $OUT/server.log 2>&1
