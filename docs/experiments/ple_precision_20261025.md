@@ -59,3 +59,7 @@ transfer to our model and harness. So: keep the FP8 table (its RAM saving is fre
 per-row FP8 scales have no loss to recover. NVFP4 PLE stays a possible RAM/boot item for Son's stack (29 GB vs 51 GB);
 it would need its own panel, and with no accuracy headroom to protect it is low priority.
 Cost: 3 RTX boxes ≈ $5.
+Outside repeat (ARC-3 harness, GH200, 55-game panel, two draws each): BF16 239 / 233, FP8 221 / 227 (−12 levels per run,
+−5 %), equal per-action quality and tokens per action in the second pair (the first draw's 1.66× was run variance). Two
+models of evidence point opposite ways at small sizes (ours: FP8 33 vs BF16 30 on 116 outputs). Neither is settled; for
+our entry the FP8 table stays (no measured loss on our task, and the host RAM is needed).
