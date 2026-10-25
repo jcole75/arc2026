@@ -226,7 +226,8 @@ def main(argv=None) -> int:
             by.setdefault(s["output"], []).append(s)
         return list(by.values())
 
-    # ---- model
+    # ---- model (the server sleeps while the trainer holds the GPU: load first, then offload; each step wakes it to sample)
+    post("/sleep?level=1")
     kept = rm.kept_from_mask(a.mask)[0] if a.mask else None
     t0 = time.time()
     model = rm.load_from_args(a, kept=kept, log=log)

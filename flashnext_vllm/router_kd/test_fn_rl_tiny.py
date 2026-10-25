@@ -134,7 +134,8 @@ def main() -> int:
     print(json.dumps({"rc": rc, "calls": Fake.calls, "steps": [{k: r.get(k) for k in ("step", "reward", "trained_samples", "mixed_groups",
                                                                                      "grad_norm")} for r in recs]}))
     assert rc == 0 and [r["step"] for r in recs] == [1, 2]
-    assert Fake.calls.index("/collective_rpc") > Fake.calls.index("/sleep"), "no sync before the first update"
+    assert Fake.calls[0] == "/sleep", "the server must sleep before the trainer loads"
+    assert Fake.calls.index("/collective_rpc") > Fake.calls.index("/sleep", 1), "no sync before the first update"
     assert Fake.calls.count("/collective_rpc") == 1
     assert all(r["trained_samples"] == 4 * r["mixed_groups"] for r in recs)
     assert (out / "adapter_step2" / "optimizer.pt").exists() and (out / "merged_step2.safetensors").exists()

@@ -1,0 +1,63 @@
+#!/bin/bash
+# ARC-2 FN RL check on the GH200 (2026-10-25/26): Albucino W4A16 + FP8 PLE pruned to keep256_reapsum_tau (as served), BF16 dense,
+# vLLM 0.30 + our plugins with sleep mode + the weight-sync extension; then (1) rl_check.py (sleep/wake, weight sync, HF vs vLLM
+# logprobs) and, if it passes, (2) fn_rl.py STEPS (default 1) on the RL pool with grad-throughput logging.  Stops at an ARC-3 claim.
+# Start: bash q71_fnrl_check.sh   (env: STEPS, TPS=tasks per step, N, MAXTOK, PGMAX)
+set -u
+SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025
+NAME=fnrl_check_$(TZ=America/Chicago date +%Y%m%d_%H%M); OUT=$A/runs/$NAME; mkdir -p $OUT
+HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-keep256-reapsum-tau
+PORT=18100; CS=arc2-fnrl-serve; CT=arc2-fnrl-train; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
+ct() { TZ=America/Chicago date '+%F %H:%M'; }
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
+cleanup() { sudo -n docker rm -f $CS $CT >/dev/null 2>&1; }
+exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
+claimed && { echo "ARC-3 holds a claim; not starting"; exit 75; }
+echo "- $(ct) ARC-2: START $NAME (FN RL check: rl_check + fn_rl ${STEPS:-1} step; containers $CS/$CT port $PORT)" >> $SCHED
+trap 'cleanup; echo "- $(ct) ARC-2: RELEASE $NAME (GPU free)" >> $SCHED' EXIT
+# 1. model: download + prune (CPU only; resumable)
+if [ ! -f $HY/.complete ]; then
+  sudo -n docker run --rm --network host -v $A/models:$A/models --entrypoint python3 $IMG_S -c "
+from huggingface_hub import snapshot_download
+snapshot_download('albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE', revision='c6af9fee7ad2cb8ef44b534a99b8c1b81fb0f6da', local_dir='$HY',
+                  allow_patterns=['*.safetensors', '*.json', '*.jinja', '*.txt'])" > $OUT/download.log 2>&1 && touch $HY/.complete || { echo "download failed"; exit 1; }
+fi
+if [ ! -f $PR/PRUNE_RECEIPT.json ]; then
+  python3 $R/prune_experts.py $HY $R/masks/keep256_reapsum_tau.json $PR --allow-uneven > $OUT/prune.log 2>&1 || { echo "prune failed"; exit 1; }
+fi
+# 2. server
+cleanup
+sudo -n docker run -d --name $CS --gpus all --ipc=host --network host -v $A:$A -v $R:$R:ro \
+  -e VLLM_SERVER_DEV_MODE=1 -e VLLM_PLE_CPU_OFFLOAD=1 -e OMP_NUM_THREADS=4 -e ARC2_FNX_LOAD_DIAG=1 -e ARC2_FNX_QSA_FP8KV=1 \
+  -e ARC2_FNX_PER_LAYER_EXPERTS=1 -e VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128 -e HF_HUB_OFFLINE=1 \
+  --entrypoint bash $IMG_S -c "pip install -q --no-deps $R/arc2_fnx_plugins-*.whl $R/arc2_fnx_dptp_entry-*.whl && \
+  exec python3 -m vllm.entrypoints.openai.api_server --model $PR --tokenizer $PR --served-model-name fnx --host 127.0.0.1 --port $PORT \
+  --dtype bfloat16 --tensor-parallel-size 1 --distributed-executor-backend mp --language-model-only --max-model-len 98304 \
+  --max-num-seqs ${LANES:-32} --max-num-batched-tokens 8192 --gpu-memory-utilization ${UTIL:-0.88} --kv-cache-dtype fp8_e4m3 \
+  --mamba-ssm-cache-dtype float32 --moe-backend marlin --reasoning-parser qwen3 --enable-chunked-prefill --no-enable-prefix-caching \
+  --cpu-offload-gb 0 --engram-config '{\"cpu_offload\": true}' --enable-sleep-mode \
+  --worker-extension-cls arc2_fnx_plugins.weight_sync.ArcWeightSync" > $OUT/docker_run.out 2>&1
+T0=$(date +%s); until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 15
+  if [ $(( $(date +%s) - T0 )) -gt 2700 ] || ! sudo -n docker ps -q -f name=$CS | grep -q .; then
+    sudo -n docker logs $CS > $OUT/server_fail.log 2>&1; echo "- $(ct) ARC-2: FAIL $NAME (serve)" >> $SCHED; exit 1; fi; done
+echo "$(ct) server ready $(( $(date +%s) - T0 )) s" >> $OUT/steps.txt
+# 3. trainer container (shares the host network for the server's HTTP API; transformers 5.18 as router_kd was validated with)
+TR="sudo -n docker run --rm --name $CT --gpus all --ipc=host --network host -v $A:$A -v $R:$R:ro -w $R/src \
+  -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e FLA_FLASH_QLA=0 -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+  -e HF_HUB_OFFLINE=1 --entrypoint bash $IMG_T -c"
+$TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u $R/rl_check.py \
+  --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/keep256_reapsum_tau.json --src $R/src \
+  --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --out $OUT/rl_check \
+  --tasks ${CHECK_TASKS:-135a2760,136b0064}" > $OUT/rl_check.log 2>&1
+echo "$(ct) rl_check rc=$?" >> $OUT/steps.txt
+python3 -c "import json,sys; p=json.load(open('$OUT/rl_check/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" \
+  >> $OUT/steps.txt 2>&1 || { echo "$(ct) rl_check FAILED: no RL step" >> $OUT/steps.txt; exit 2; }
+claimed && { echo "ARC-3 claim: stop before RL" >> $OUT/steps.txt; exit 75; }
+$TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u -m scripts.router_kd.fn_rl \
+  --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/keep256_reapsum_tau.json \
+  --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
+  --outputs $R/pool.json --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
+  --out $OUT/rl --steps ${STEPS:-1} --tasks-per-step ${TPS:-8} --n ${N:-4} --max-tokens ${MAXTOK:-65536} --pg-max-tokens ${PGMAX:-32768} \
+  --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1
+echo "$(ct) fn_rl rc=$?" >> $OUT/steps.txt
+sudo -n docker logs $CS > $OUT/server.log 2>&1
