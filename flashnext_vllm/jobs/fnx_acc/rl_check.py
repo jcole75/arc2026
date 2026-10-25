@@ -25,6 +25,64 @@ TARGETS = ("self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_att
            "linear_attn.in_proj_qkv", "linear_attn.in_proj_z", "linear_attn.out_proj")
 
 
+def tolerant(a, post, tasks, msgs, res, save, log) -> int:
+    """Raw prompt log-probs of fixed token sequences (prompt + a greedy completion fixed once), compared by |delta|."""
+    import torch
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+
+    seqs = []
+    for t in tasks:
+        r = post("/v1/chat/completions", {"model": a.model, "messages": msgs[t], "max_tokens": 1024, "temperature": 0.0,
+                                          "return_token_ids": True, "chat_template_kwargs": {"reasoning_effort": "xhigh"}})
+        seqs.append(r["prompt_token_ids"] + r["choices"][0]["token_ids"])
+
+    def lps():
+        out = []
+        for ids in seqs:   # one request at a time (batch size 1)
+            r = post("/v1/completions", {"model": a.model, "prompt": ids, "max_tokens": 1, "prompt_logprobs": 0, "temperature": 0.0})
+            out.append([next(iter(d.values()))["logprob"] if d else None for d in r["choices"][0]["prompt_logprobs"]])
+        return out
+
+    def cmp(x, y):
+        d = [abs(p - q) for u, v in zip(x, y) for p, q in zip(u, v) if p is not None and q is not None]
+        d.sort()
+        return {"tokens": len(d), "mean_abs": sum(d) / len(d), "p99_abs": d[int(len(d) * 0.99)], "max_abs": d[-1]}
+
+    base = lps()
+    res["t_null"] = cmp(base, lps())
+    post("/sleep?level=1")
+    post("/wake_up")
+    res["t_sleep_wake"] = cmp(base, lps())
+    wm = json.loads((a.hybrid / "model.safetensors.index.json").read_text())["weight_map"]
+    names = sorted(n for n in wm if any(n.endswith(t + ".weight") for t in TARGETS) and not n.startswith("mtp."))
+    ident = {}
+    for n in names:
+        with safe_open(str(a.hybrid / wm[n]), framework="pt") as fh:
+            ident[n] = fh.get_tensor(n).contiguous()
+    sync = Path("/tmp/arc2_rlcheck")
+    sync.mkdir(exist_ok=True)
+    save_file(ident, str(sync / "identity.safetensors"))
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
+    res["t_identity_sync"] = cmp(base, lps())
+    q = next(n for n in names if n.endswith("self_attn.q_proj.weight"))
+    gen = torch.Generator().manual_seed(0)
+    w = ident[q].float()
+    save_file({q: (w + 0.05 * w.std() * torch.randn(w.shape, generator=gen)).to(ident[q].dtype)}, str(sync / "perturbed.safetensors"))
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "perturbed.safetensors")]})
+    res["t_perturbed"] = cmp(base, lps())
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
+    res["t_restored"] = cmp(base, lps())
+    tol = max(1e-3, 2 * res["t_null"]["mean_abs"])
+    res["tolerance_mean_abs"] = tol
+    res["pass"] = {"sleep_wake": res["t_sleep_wake"]["mean_abs"] <= tol, "identity_sync": res["t_identity_sync"]["mean_abs"] <= tol,
+                   "perturbed_changes": res["t_perturbed"]["mean_abs"] > 10 * tol, "restored": res["t_restored"]["mean_abs"] <= tol}
+    res["seconds"] = round(time.time() - res.pop("t0"))
+    save()
+    log("PASS" if all(res["pass"].values()) else "FAIL", json.dumps(res["pass"]), json.dumps({k: res[k] for k in res if k.startswith("t_")}))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -37,6 +95,9 @@ def main() -> int:
     ap.add_argument("--tasks", default="")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--sample-tokens", type=int, default=6144)
+    ap.add_argument("--tolerant", action="store_true",
+                    help="10-26 re-check: prompt log-probs of a fixed prompt + completion (one request at a time), tolerance not identity: "
+                         "null repeat, after sleep/wake, identity sync, perturbed sync (must differ), restore; then exit")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     res: dict = {"t0": time.time()}
@@ -86,6 +147,8 @@ def main() -> int:
             r = r["results"]
         return r[0] if isinstance(r, list) else r   # one worker at TP1
 
+    if a.tolerant:
+        return tolerant(a, post, tasks, msgs, res, save, log)
     # ---- a. sleep / wake
     A = greedy()
     fp0 = fp()

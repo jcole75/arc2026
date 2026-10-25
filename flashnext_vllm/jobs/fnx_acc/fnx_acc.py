@@ -209,7 +209,7 @@ def run_arm(arm):
         fb.event("rl_check_start")
         rc = fb.run([fb.PY, "-u", fb.JOB / "rl_check.py", "--base", d.BASE, "--hybrid", fb.MODELS / "hybrid", "--mask", fb.JOB / d.MASK,
                      "--src", fb.JOB / "src", "--challenges", CHALLENGES, "--template", fb.JOB / "arcprize_system_prompt.txt",
-                     "--out", out, "--tasks", os.environ["FNX_RLCHECK_TASKS"]],  # RL-pool tasks only: never holdout28
+                     "--out", out, "--tasks", os.environ["FNX_RLCHECK_TASKS"]] + (["--tolerant"] if os.environ.get("FNX_RLCHECK_TOLERANT") == "1" else []),  # RL-pool tasks only: never holdout28
                     log=out / "rl_check.log", check=False, timeout=7200)
         res = json.loads((out / "rl_check.json").read_text()) if (out / "rl_check.json").exists() else {}
         fb.event("rl_check", rc=rc, passed=res.get("pass"), seconds=res.get("seconds"))
