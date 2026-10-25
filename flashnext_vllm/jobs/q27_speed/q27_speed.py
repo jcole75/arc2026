@@ -27,6 +27,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +simple   NCCL_PROTO=Simple        +tree     NCCL_ALGO=Tree        +p2psys  NCCL_P2P_LEVEL=SYS
   +p2poff   NCCL_P2P_DISABLE=1       +ch8/ch16 NCCL_MIN_NCHANNELS=8/16   +shmcpy  NCCL_SHM_USE_CUDA_MEMCPY=1
   +dual     two TP4 servers on the four GPUs under CUDA MPS, half the lanes each (overlap probe); +nomps: without MPS
+  +nanb     Nanbeige/Nanbeige4.3-33B, online FP8 weights, FP8 KV, no MTP     +tp1  --tensor-parallel-size 1
   +ncdbg    NCCL_DEBUG=INFO, NCCL_DEBUG_SUBSYS=INIT,ENV,TUNING (did NCCL see NCCL_PROTO / NCCL_ALGO?)
   +ltk      ARC2_FNX_LOGITS_TOPK=20 (top-k logits gather instead of the full-vocab all-gather)
   +fp8o     Qwen/Qwen3.8-27B BF16 quantized online by vLLM (--quantization fp8: per-tensor W8A8, CUTLASS FP8 GEMMs on
@@ -58,7 +59,9 @@ MODELS = {"nvfp4": ("unsloth/Qwen3.8-27B-NVFP4", "f0b7c9e722f5565102fff8481c99e4
           # community compressed-tensors checkpoints with MTP heads (found 10-24)
           "fp8c": ("AzatAI/Qwen3.8-27B-FP8-dynamic", "10c68ff4bfcfa1580bac4624f2592d4b7808a7d1", fb.MODELS / "q27fp8c"),
           "i8": ("Freaksterz/Qwen3.8-27B-SmoothQuant-W8A8-INT8", "2df4e3b00d4b865d59a7de0dc286fb18fd455a1e", fb.MODELS / "q27i8"),
-          "w4": ("RedHatAI/Qwen3.8-27B-INT4", "91bd022d5b49442a868bc35008f6c21e1860edfa", fb.MODELS / "q27w4")}
+          "w4": ("RedHatAI/Qwen3.8-27B-INT4", "91bd022d5b49442a868bc35008f6c21e1860edfa", fb.MODELS / "q27w4"),
+          # Jack 10-25: Nanbeige4.3-33B (Llama arch, BF16 66 GB, 524k ctx, thinking by default) on the 30-output panel
+          "nanb": ("Nanbeige/Nanbeige4.3-33B", "c1093c501cc6460427c0ac634db7223d0450c0ee", fb.MODELS / "nanb33")}
 CT = {"nvfp4", "fp8c", "i8", "w4"}  # served with --quantization compressed-tensors
 MODEL = MODELS["nvfp4"][2]
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
@@ -99,7 +102,7 @@ def nvrtc_env() -> dict:
 
 
 def kind_of(mods) -> str:
-    for k in ("fp8c", "i8", "w4"):
+    for k in ("fp8c", "i8", "w4", "nanb"):
         if k in mods:
             return k
     return "fp8" if "fp8w" in mods else "nvq" if "nvq" in mods else "bf16" if "fp8o" in mods else "nvfp4"
@@ -113,25 +116,27 @@ def argv(spec: str, port: int = PORT, dual: bool = False) -> tuple[list, dict, i
     if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
         mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8", "ch16", "shmcpy", "dual", "nomps"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8", "ch16", "shmcpy", "dual", "nomps", "nanb", "tp1"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
-    mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
+    mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods or "nanb" in mods else 2
     batch = 2048 if "b2k" in mods else 4096 if "b4k" in mods else 8192
     kind = kind_of(mods)
     model = MODELS[kind][2]
     seqs = max(1, lanes // 2) if dual else lanes
     a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", port,
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
-         *(["--quantization", "compressed-tensors"] if kind in CT else ["--quantization", "fp8"] if kind == "bf16" else []),
+         *(["--quantization", "compressed-tensors"] if kind in CT else ["--quantization", "fp8"] if kind in ("bf16", "nanb") else []),
          "--max-model-len", 81920, "--max-num-seqs", seqs, "--max-num-batched-tokens", batch,
          "--gpu-memory-utilization", os.environ.get("Q27_DUAL_UTIL", "0.45") if dual else "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
          # cumem (VMM) buffers cannot be shared over CUDA IPC: custom / FlashInfer all-reduce failed graph capture with
          # custom_all_reduce.cuh:164 'invalid argument' (10-24), so those arms keep the stock allocator
          *([] if {"car", "fipc"} & set(mods) or dual else ["--enable-cumem-allocator"]),
-         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind in {"bf16", "fp8c", "i8", "w4"} else "auto",
+         "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind in {"bf16", "fp8c", "i8", "w4", "nanb"} else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
-    if "pp2" in mods:
+    if "tp1" in mods:  # one big GPU (rtx6000x1)
+        a += ["--tensor-parallel-size", 1]
+    elif "pp2" in mods:
         a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2]
     elif "dp2" in mods:  # two engines of TP2: vLLM's custom / FlashInfer all-reduce only run on <= 2 PCIe-only GPUs
         a += ["--tensor-parallel-size", 2, "--data-parallel-size", 2]
