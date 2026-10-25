@@ -1,0 +1,29 @@
+[
+ {
+  "name": "G1_program_colorperm",
+  "args": [
+   "--program",
+   "--color-perm",
+   "7",
+   "--extra-instruction",
+   "Before the final output grid, write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements the rule exactly. It will be executed on every training input and must reproduce every training output. Then give the output grid for the test input as the last thing in your response."
+  ]
+ },
+ {
+  "name": "G2_program_transpose",
+  "args": [
+   "--program",
+   "--augment",
+   "transpose",
+   "--extra-instruction",
+   "Before the final output grid, write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements the rule exactly. It will be executed on every training input and must reproduce every training output. Then give the output grid for the test input as the last thing in your response."
+  ]
+ },
+ {
+  "name": "G3_transpose",
+  "args": [
+   "--augment",
+   "transpose"
+  ]
+ }
+]
