@@ -42,12 +42,13 @@ from arc2_workbench.sandbox import run_program  # noqa: E402  (bwrap: training/t
 PROGRAM_REQUEST = (
     "Now write a Python function `transform(grid)` that implements the transformation rule you used. It takes one input "
     "grid (a list of lists of integers 0-9) and returns the output grid as a list of lists. It must reproduce the output "
-    "of every training example and produce your answer for the test input. Use only the Python standard library. Put the "
-    "complete function in one ```python code block.")
+    "of every training example and produce your answer for the test input. Use only the Python standard library. The "
+    "harness will execute your function on every training example and the test input and show you the results, so do "
+    "not check it by hand: write it directly. Put the complete function in one ```python code block.")
 FEEDBACK_TAIL = (
     "The rule is not right yet. Re-examine the training examples using these results. Then give your final answer for "
     "the test input as a JSON grid (a list of rows), and after it the corrected `transform` function in one ```python "
-    "code block.")
+    "code block; the harness will execute it again.")
 CODE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
 
 
@@ -226,7 +227,9 @@ def main():
     # v1 (12,288 at xhigh) capped out in both arms on the first output while still deliberating about code robustness;
     # the effort level is a system-prompt line (medium = none), so the code turn runs at medium and the repair at xhigh
     r.add_argument("--program-cap", type=int, default=16384); r.add_argument("--repair-cap", type=int, default=20480)
-    r.add_argument("--program-effort", default="medium", choices=["xhigh", "medium", "low"])
+    # v2 (medium, 16k) still capped out: arm S re-derived the rule, arm P hand-simulated every training pair before
+    # writing code. v3 tells the model the harness executes the code (as in the ARC-3 agent loop) and runs it at low.
+    r.add_argument("--program-effort", default="low", choices=["xhigh", "medium", "low"])
     r.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     r.add_argument("--max-repairs", type=int, default=1); r.add_argument("--concurrency", type=int, default=1)
     s = sub.add_parser("score")
