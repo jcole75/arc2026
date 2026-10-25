@@ -47,3 +47,15 @@ capped, 62.3k / 66.5k mean). Unit test: `flashnext_vllm/tests/test_ple_bf16_swap
 **Step 1, seed 20261031 (hs-v60-plebf16b-20261031):** BF16 PLE served (swap + plugin worked; 102 GB pinned). All 60
 outputs answered (clamp fix). On the 58 the FP8 baseline answered: **BF16 18 vs FP8 19**; capped 29 vs 24; mean tokens
 63.3k vs 62.3k. No gain on seed 1; seed 20261032 (FP8 baseline 14) running.
+
+## Verdict (25 Oct 10:30 CT): FP8 PLE is not costing us solves on Flash-Next
+| seed | common outputs | FP8 solved / capped / mean | BF16 solved / capped / mean |
+|---|---|---|---|
+| 20261031 | 58 | 19 / 24 / 62.3k | 18 / 29 / 64.3k |
+| 20261032 | 58 | 14 / 28 / 66.5k | 12 / 30 / 65.8k |
+| pooled | 116 | **33** | **30** |
+BF16 is not better (−3 pooled, inside the ±5 seed noise; slightly more cap-outs). The outside 221-vs-239 draw does not
+transfer to our model and harness. So: keep the FP8 table (its RAM saving is free), drop the hot-row BF16 cache, and
+per-row FP8 scales have no loss to recover. NVFP4 PLE stays a possible RAM/boot item for Son's stack (29 GB vs 51 GB);
+it would need its own panel, and with no accuracy headroom to protect it is low priority.
+Cost: 3 RTX boxes ≈ $5.
