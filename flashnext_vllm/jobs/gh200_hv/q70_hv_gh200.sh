@@ -11,6 +11,9 @@ exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 claimed && { echo "ARC-3 holds a claim; not starting"; exit 75; }
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (harness variants on panel_v60, 16 lanes, preemptible; container $C port $PORT)" >> $SCHED
 sudo -n docker rm -f $C >/dev/null 2>&1
+# 10-25 16:45: started 2 min after ARC-3's release while its container still held GPU memory -> 2.9 GiB KV, serve
+# failed; wait (up to 10 min) until the GPU is really free
+for i in $(seq 40); do [ $(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1) -lt 4000 ] && break; sleep 15; done
 sudo -n docker run -d --name $C --gpus all --ipc=host --network host --cap-add SYS_PTRACE \
   -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e VLLM_PLE_CPU_OFFLOAD=1 -e VLLM_PLE_OFFLOAD_READY_TIMEOUT=1800 \
   -v $B/models/flash-next-nvfp4-e1b0da67618c:/models/base:ro \
