@@ -22,6 +22,7 @@ FILES = {
     "depth_load.py": ROOT / "arc2vllm/depth_load.py", "profile_families.py": ROOT / "arc2vllm/profile_families.py",
     "prune_experts.py": ROOT / "arc2vllm/prune_experts.py", "requant_dense.py": ROOT / "arc2vllm/requant_dense.py",
     "requant_experts.py": ROOT / "arc2vllm/requant_experts.py", "safetensors_raw.py": ROOT / "arc2vllm/safetensors_raw.py",
+    "rl_check.py": HERE / "rl_check.py",
     "gcs_cache.py": ROOT / "arc2vllm/gcs_cache.py", "apply_dense_overlay.py": ROOT / "arc2vllm/apply_dense_overlay.py", "ple_bf16_swap.py": ROOT / "arc2vllm/ple_bf16_swap.py",
     "keep384_speedonly.json": ROOT / "masks/keep384_speedonly.json", "keep384_jack.json": ROOT / "masks/keep384_jack.json",
     "keep340_tau.json": ROOT / "masks/cap/keep340_tau.json",
@@ -72,6 +73,10 @@ def main():
         manifest[name] = hashlib.sha256(data).hexdigest()
     wheel(ROOT / "fnx/plugins", out, extra=["arc2_fnx_plugins/dp_tp_moe.py", "arc2_fnx_plugins/oom_margin.py"])
     wheel(ROOT / "jobs/fnx_dp2/dptp_entry", out, extra=["pyproject.toml"])
+    (out / "src/scripts/router_kd").mkdir(parents=True)   # router_kd for rl_check.py's HF side (imports scripts.router_kd)
+    (out / "src/scripts/__init__.py").write_text("")
+    for f in sorted((ROOT / "router_kd").glob("*.py")):
+        (out / "src/scripts/router_kd" / f.name).write_bytes(f.read_bytes())
     for whl in sorted(out.glob("*.whl")):
         manifest[whl.name] = hashlib.sha256(whl.read_bytes()).hexdigest()
     plug = next(out.glob("arc2_fnx_plugins-*.whl"))

@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""FN RL serving checks (2026-10-25, before porting rl_memhole to Flash-Next).  Runs against fnx_acc's ``rlcheck`` arm: the pruned
+model with BF16 dense, ``--enable-sleep-mode``, VLLM_SERVER_DEV_MODE=1, ``--worker-extension-cls arc2_fnx_plugins.weight_sync.ArcWeightSync``.
+
+a. sleep(level 1) / wake_up restores the model: greedy token ids and logprobs identical before and after.
+b. weight sync through the model's own load_weights (``arc_load``): an identity sync (the checkpoint's own BF16 target tensors) leaves
+   greedy outputs identical; a perturbed sync of two projections changes exactly the fused parameters that hold them (fingerprints) and
+   changes the outputs; syncing the identity back restores them exactly.
+c. HF vs vLLM log-probs of temperature-1 samples (the on-policy gap PG would see): vLLM's raw prompt_logprobs of prompt + sample vs
+   router_kd's loader (Albucino W4 + FP8 PLE, the same mask, torch_segmented GDN), run while the server sleeps.
+Writes <out>/rl_check.json.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+TARGETS = ("self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj",
+           "linear_attn.in_proj_qkv", "linear_attn.in_proj_z", "linear_attn.out_proj")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", required=True)
+    ap.add_argument("--model", default="fnx")
+    ap.add_argument("--hybrid", type=Path, required=True)
+    ap.add_argument("--mask", type=Path, required=True)
+    ap.add_argument("--src", type=Path, required=True, help="dir holding scripts/router_kd")
+    ap.add_argument("--challenges", type=Path, required=True)
+    ap.add_argument("--template", type=Path, required=True)
+    ap.add_argument("--tasks", default="")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--sample-tokens", type=int, default=6144)
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    res: dict = {"t0": time.time()}
+    log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)  # noqa: E731
+
+    def post(path, body=None, timeout=3600):
+        req = urllib.request.Request(a.base + path, data=json.dumps(body or {}).encode(), headers={"Content-Type": "application/json"},
+                                     method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                txt = r.read().decode()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"HTTP {e.code} {path}: {e.read().decode()[:600]}") from None
+        return json.loads(txt) if txt.strip().startswith(("{", "[")) else txt
+
+    def save():
+        (a.out / "rl_check.json").write_text(json.dumps(res, indent=1) + "\n")
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import direct_arm as da  # noqa: E402  (the client's own prompt builder)
+
+    ch = json.loads(a.challenges.read_text())
+    tasks = [t for t in a.tasks.split(",") if t] or sorted(ch)[:2]
+    template = a.template.read_text()
+    msgs = {t: [{"role": "user", "content": da.build_prompt(template, ch[t], 0)}] for t in tasks}
+
+    def greedy():
+        out = {}
+        for t in tasks:
+            r = post("/v1/chat/completions", {"model": a.model, "messages": msgs[t], "max_tokens": 384, "temperature": 0.0,
+                                              "logprobs": True, "return_token_ids": True,
+                                              "chat_template_kwargs": {"reasoning_effort": "xhigh"}})
+            c = r["choices"][0]
+            out[t] = {"ids": c["token_ids"], "lp": [x["logprob"] for x in (c.get("logprobs") or {}).get("content") or []],
+                      "prompt_ids": r.get("prompt_token_ids")}
+        return out
+
+    def same(x, y):
+        ids_eq = all(x[t]["ids"] == y[t]["ids"] for t in tasks)
+        n = [min(len(x[t]["lp"]), len(y[t]["lp"])) for t in tasks]
+        dl = max((abs(p - q) for t, k in zip(tasks, n) for p, q in zip(x[t]["lp"][:k], y[t]["lp"][:k])), default=0.0)
+        return {"ids_equal": ids_eq, "max_abs_lp_diff": dl}
+
+    def fp():
+        r = post("/collective_rpc", {"method": "arc_fingerprint", "args": [["proj"]]})
+        if isinstance(r, dict) and "results" in r:
+            r = r["results"]
+        return r[0] if isinstance(r, list) else r   # one worker at TP1
+
+    # ---- a. sleep / wake
+    A = greedy()
+    fp0 = fp()
+    res["fingerprint_params"] = len(fp0)
+    post("/sleep?level=1")
+    post("/wake_up")
+    B = greedy()
+    res["a_sleep_wake"] = same(A, B)
+    log("a", res["a_sleep_wake"])
+    save()
+    # ---- b. weight sync
+    import torch  # noqa: E402
+    from safetensors import safe_open  # noqa: E402
+    from safetensors.torch import save_file  # noqa: E402
+
+    wm = json.loads((a.hybrid / "model.safetensors.index.json").read_text())["weight_map"]
+    names = sorted(n for n in wm if n.endswith(".weight") and any(n.endswith(t + ".weight") for t in TARGETS) and ".mtp" not in n
+                   and not n.startswith("mtp."))
+    ident = {}
+    by_file: dict = {}
+    for n in names:
+        by_file.setdefault(wm[n], []).append(n)
+    for f, ns in by_file.items():
+        with safe_open(str(a.hybrid / f), framework="pt") as fh:
+            for n in ns:
+                ident[n] = fh.get_tensor(n).contiguous()
+    sync = Path("/tmp/arc2_rlcheck")
+    sync.mkdir(exist_ok=True)
+    save_file(ident, str(sync / "identity.safetensors"))
+    res["sync_tensors"] = len(ident)
+    t = time.time()
+    r = post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
+    res["b_identity_load"] = {"reply": r, "seconds": round(time.time() - t, 1)}
+    fp1 = fp()
+    C = greedy()
+    res["b_identity"] = dict(same(A, C), fingerprint_changed=[k for k in fp0 if fp0[k] != fp1.get(k)][:20])
+    log("b identity", res["b_identity"])
+    q = next(n for n in names if n.endswith("self_attn.q_proj.weight"))
+    g = next(n for n in names if n.endswith("linear_attn.in_proj_qkv.weight"))
+    gen = torch.Generator().manual_seed(0)
+    pert = {}
+    for n in (q, g):
+        w = ident[n].float()
+        pert[n] = (w + 0.05 * w.std() * torch.randn(w.shape, generator=gen)).to(ident[n].dtype)
+    save_file(pert, str(sync / "perturbed.safetensors"))
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "perturbed.safetensors")]})
+    fp2 = fp()
+    D = greedy()
+    res["b_perturbed"] = dict(same(A, D), perturbed=[q, g], fingerprint_changed=[k for k in fp0 if fp1.get(k) != fp2.get(k)])
+    log("b perturbed", res["b_perturbed"])
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
+    fp3 = fp()
+    E = greedy()
+    res["b_restored"] = dict(same(A, E), fingerprint_equal_to_start=all(fp0[k] == fp3.get(k) for k in fp0))
+    log("b restored", res["b_restored"])
+    save()
+    # ---- c. HF vs vLLM log-probs of temperature-1 samples
+    samples = []
+    for t in tasks:
+        r = post("/v1/chat/completions", {"model": a.model, "messages": msgs[t], "max_tokens": a.sample_tokens, "temperature": 1.0,
+                                          "top_p": 0.95, "top_k": 20, "n": 1, "return_token_ids": True,
+                                          "chat_template_kwargs": {"reasoning_effort": "xhigh"}}, timeout=7200)
+        c = r["choices"][0]
+        samples.append({"task": t, "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason")})
+    for s in samples:   # raw model log-probs (no sampling transforms) of the sampled tokens
+        r = post("/v1/completions", {"model": a.model, "prompt": s["prompt_ids"] + s["ids"], "max_tokens": 1, "prompt_logprobs": 0,
+                                     "temperature": 0.0})
+        pl = r["choices"][0]["prompt_logprobs"]
+        P = len(s["prompt_ids"])
+        s["vllm_lp"] = [next(iter(d.values()))["logprob"] if d else None for d in pl[P:P + len(s["ids"])]]
+        # prompt_logprobs entries are {token_id: {...}}; with prompt_logprobs=0 the entry holds the actual token
+    post("/sleep?level=1")
+    sys.path.insert(0, str(a.src))
+    from scripts.router_kd import checkpoint as ck  # noqa: E402
+    from scripts.router_kd import kernels  # noqa: E402
+    from scripts.router_kd import long_context as lc  # noqa: E402
+    from scripts.router_kd import model as rm  # noqa: E402
+    from scripts.router_kd import runner  # noqa: E402
+
+    kernels.set_profile("torch_segmented")
+    kept = rm.kept_from_mask(a.mask)[0]
+    t = time.time()
+    model = rm.load(a.hybrid, ck.DenseSource(a.hybrid), ck.ExpertCache(source=ck.DenseSource(a.hybrid)), kept=kept, device="cuda",
+                    vision=False, gradient_checkpointing=False, log=lambda *_: None)
+    res["c_hf_load_s"] = round(time.time() - t)
+    head = lc.lm_head(model)
+    out = []
+    for s in samples:
+        ids = torch.tensor(s["prompt_ids"] + s["ids"]).long()
+        P = len(s["prompt_ids"])
+        pos = torch.arange(P - 1, P - 1 + len(s["ids"]))
+        h = runner.hidden_at(model, runner.model_inputs(model, {"input_ids": ids}), pos)
+        tgt = ids[P:].to(h.device)
+        lp = []
+        with torch.no_grad():
+            for i in range(0, len(pos), 2048):
+                lg = head(h[i:i + 2048]).float()
+                lp += torch.log_softmax(lg, -1).gather(-1, tgt[i:i + 2048, None])[:, 0].tolist()
+        v = s["vllm_lp"]
+        pairs = [(x, y) for x, y in zip(lp, v) if y is not None and math.isfinite(y)]
+        d = [x - y for x, y in pairs]
+        n = len(d)
+        mx, my = sum(x for x, _ in pairs) / n, sum(y for _, y in pairs) / n
+        cov = sum((x - mx) * (y - my) for x, y in pairs)
+        sx = math.sqrt(sum((x - mx) ** 2 for x, _ in pairs))
+        sy = math.sqrt(sum((y - my) ** 2 for _, y in pairs))
+        ad = sorted(abs(z) for z in d)
+        out.append({"task": s["task"], "tokens": len(s["ids"]), "prompt": P, "finish": s["finish"], "mean_diff": sum(d) / n,
+                    "mean_abs_diff": sum(ad) / n, "p50_abs": ad[n // 2], "p99_abs": ad[int(n * 0.99)], "max_abs": ad[-1],
+                    "pearson": cov / (sx * sy) if sx and sy else None, "hf_nll": -mx, "vllm_nll": -my})
+        log("c", out[-1])
+    res["c_hf_vs_vllm"] = out
+    res["pass"] = {"a": res["a_sleep_wake"]["ids_equal"], "b_identity": res["b_identity"]["ids_equal"],
+                   "b_perturbed_changes": not res["b_perturbed"]["ids_equal"] or res["b_perturbed"]["max_abs_lp_diff"] > 1e-3,
+                   "b_restored": res["b_restored"]["ids_equal"] and res["b_restored"]["fingerprint_equal_to_start"],
+                   "c_mean_abs_lt_0.05": all(o["mean_abs_diff"] < 0.05 for o in out)}
+    res["seconds"] = round(time.time() - res.pop("t0"))
+    save()
+    log("PASS" if all(res["pass"].values()) else "FAIL", json.dumps(res["pass"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

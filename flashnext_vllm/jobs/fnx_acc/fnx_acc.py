@@ -57,7 +57,11 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         # on SGLang humming int3 experts ran 384 tok/s vs Marlin int4 177 (fnxw3-004). Same accuracy question, faster MoE.
         "bf16dense_bf16kv_hum": ("auto", ["--mamba-ssm-cache-dtype", "float32", "--moe-backend", "humming"], "PRUNED"),
         "int8dense_bf16kv_hum": ("auto", ["--mamba-ssm-cache-dtype", "float32", "--moe-backend", "humming"], "QUANT8"),
-        "int8dense_int4kv_hum": ("int4_per_token_head", ["--moe-backend", "humming"], "QUANT8")}
+        "int8dense_int4kv_hum": ("int4_per_token_head", ["--moe-backend", "humming"], "QUANT8"),
+        # FN RL serving checks (10-25, rl_check.py instead of the client): BF16 dense (weight sync copies BF16 tensors), sleep mode,
+        # the weight-sync worker extension; VLLM_SERVER_DEV_MODE=1 exposes /sleep, /wake_up and /collective_rpc
+        "rlcheck": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32", "--enable-sleep-mode",
+                                 "--worker-extension-cls", "arc2_fnx_plugins.weight_sync.ArcWeightSync"], "PRUNED")}
 ARM_ORDER = [a for a in os.environ.get("FNX_ACC_ARMS", "ssm32,ssm32_bf16kv").split(",") if a]
 WINDOW = int(os.environ.get("FNX_ACC_WINDOW", "2700"))
 TARGETS = fb.JOB / os.environ.get("FNX_ACC_TARGETS", "targets30.json")  # harness search: h_panel_rN.json
@@ -167,6 +171,8 @@ def run_arm(arm):
         # sm75 or higher" (the bundled flashinfer does not know sm120). Keep FlashInfer out of the sampler there.
         d.EXTRA_ENV["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **d.EXTRA_ENV}
+    if arm == "rlcheck":
+        server_env["VLLM_SERVER_DEV_MODE"] = "1"
     if "--moe-backend" in arm_extra and "humming" in arm_extra:
         # fnxacc-0010: humming's NVRTC JIT died with "failed to open libnvrtc-builtins.so.13.0" in the plain
         # vllm==0.30.0 venv. humming-kernels[cu13] pulls the nvrtc runtime (+builtins); put every pip CUDA lib dir on
@@ -198,6 +204,17 @@ def run_arm(arm):
         return
     summary.update(fb.server_facts(out / "server.log", out / "server_facts.txt"))
     (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    if arm == "rlcheck":
+        fb.event("rl_check_start")
+        rc = fb.run([fb.PY, "-u", fb.JOB / "rl_check.py", "--base", d.BASE, "--hybrid", fb.MODELS / "hybrid", "--mask", fb.JOB / d.MASK,
+                     "--src", fb.JOB / "src", "--challenges", CHALLENGES, "--template", fb.JOB / "arcprize_system_prompt.txt",
+                     "--out", out, "--tasks", os.environ["FNX_RLCHECK_TASKS"]],  # RL-pool tasks only: never holdout28
+                    log=out / "rl_check.log", check=False, timeout=7200)
+        res = json.loads((out / "rl_check.json").read_text()) if (out / "rl_check.json").exists() else {}
+        fb.event("rl_check", rc=rc, passed=res.get("pass"), seconds=res.get("seconds"))
+        (out / "score.json").write_text(json.dumps({"rl_check_rc": rc}) + "\n")
+        fb.stop_server()
+        return
     direct = out / "direct"
     direct.mkdir(exist_ok=True)
     window = max(600, min(WINDOW, int(fb.left() - 300)))
