@@ -1,0 +1,23 @@
+[
+ {
+  "name": "A0_control",
+  "template": "v00_base.txt",
+  "args": []
+ },
+ {
+  "name": "A1_digits",
+  "template": "v00_base.txt",
+  "args": [
+   "--grid-format",
+   "digits"
+  ]
+ },
+ {
+  "name": "A2_rot90",
+  "template": "v00_base.txt",
+  "args": [
+   "--augment",
+   "rot90"
+  ]
+ }
+]

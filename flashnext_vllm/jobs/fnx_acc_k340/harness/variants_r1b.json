@@ -1,0 +1,27 @@
+[
+ {
+  "name": "A3_colorperm",
+  "template": "v00_base.txt",
+  "args": [
+   "--color-perm",
+   "7"
+  ]
+ },
+ {
+  "name": "A4_two_answers",
+  "template": "v00_base.txt",
+  "args": [
+   "--two-answers"
+  ]
+ },
+ {
+  "name": "A6_selfcheck",
+  "template": "v00_base.txt",
+  "args": [
+   "--second-guess",
+   "--self-check",
+   "--second-guess-max-tokens",
+   "16384"
+  ]
+ }
+]

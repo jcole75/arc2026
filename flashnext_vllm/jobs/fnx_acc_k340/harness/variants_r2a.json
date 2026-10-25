@@ -1,0 +1,33 @@
+[
+ {
+  "name": "B1_program",
+  "template": "v00_base.txt",
+  "args": [
+   "--program",
+   "--extra-instruction",
+   "Before the final output grid, write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements the rule exactly. It will be executed on every training input and must reproduce every training output. Then give the output grid for the test input as the last thing in your response."
+  ]
+ },
+ {
+  "name": "B2_program_digits",
+  "template": "v00_base.txt",
+  "args": [
+   "--program",
+   "--grid-format",
+   "digits",
+   "--extra-instruction",
+   "Before the final output grid, write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements the rule exactly. It will be executed on every training input and must reproduce every training output. Then give the output grid for the test input as the last thing in your response."
+  ]
+ },
+ {
+  "name": "B3_program_rot90",
+  "template": "v00_base.txt",
+  "args": [
+   "--program",
+   "--augment",
+   "rot90",
+   "--extra-instruction",
+   "Before the final output grid, write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements the rule exactly. It will be executed on every training input and must reproduce every training output. Then give the output grid for the test input as the last thing in your response."
+  ]
+ }
+]
