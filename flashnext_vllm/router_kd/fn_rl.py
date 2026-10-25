@@ -203,17 +203,28 @@ def main(argv=None) -> int:
     CH, SOL = json.loads(a.challenges.read_text()), json.loads(a.solutions.read_text())
     hold = json.loads(a.holdout.read_text())
     hold = set(hold["task_ids"] if isinstance(hold, dict) else hold)
-    outs = []
-    pool = json.loads(a.outputs.read_text())
-    if isinstance(pool, dict):   # data/rl/arc2_rl_fn_pool_*.json: {"outputs": [...], "all_candidate_outputs": [...], "heldout_tasks": [...]}
-        hold |= set(pool.get("heldout_tasks") or [])
-        pool = pool["outputs"]
-    for o in pool:
-        t, _, i = str(o).partition(":")
-        outs += [(t, int(i))] if i else [(t, j) for j in range(len(CH[t]["test"]))]
-    bad = sorted({t for t, _ in outs if t in hold})
-    if bad:
-        raise SystemExit(f"refusing: {len(bad)} pool tasks are in the holdout, e.g. {bad[:3]}")
+
+    def read_pool():
+        """The pool file is reread every step (the coordinator updates it as screens land); a holdout task anywhere refuses."""
+        pool = json.loads(a.outputs.read_text())
+        if isinstance(pool, dict):   # data/rl/arc2_rl_fn_pool_*.json: {"outputs": [...], "all_candidate_outputs": [...], "heldout_tasks": [...]}
+            hold.update(pool.get("heldout_tasks") or [])
+            pool = pool["outputs"]
+        o_, unknown = [], []
+        for o in pool:
+            t, _, i = str(o).partition(":")
+            if t not in CH or t not in SOL:   # e.g. synthetic families before their challenge files are shipped
+                unknown.append(t)
+                continue
+            o_ += [(t, int(i))] if i else [(t, j) for j in range(len(CH[t]["test"]))]
+        if unknown:
+            log(json.dumps({"pool_unknown_tasks_skipped": len(unknown), "e.g.": unknown[:3]}))
+        bad = sorted({t for t, _ in o_ if t in hold})
+        if bad:
+            raise SystemExit(f"refusing: {len(bad)} pool tasks are in the holdout, e.g. {bad[:3]}")
+        return o_
+
+    outs = read_pool()
     template = a.template.read_text()
 
     def post(path, body=None, timeout=3600):
@@ -297,11 +308,15 @@ def main(argv=None) -> int:
     hist = [json.loads(x) for x in (a.out / "rl_log.jsonl").read_text().splitlines()] if (a.out / "rl_log.jsonl").exists() else []
     for step in range(start, a.steps):
         t_step = time.time()
+        new = read_pool()
+        if sorted(new) != sorted(outs):   # pool changed: draw from the new pool from now on
+            log(json.dumps({"pool_changed": {"before": len(outs), "after": len(new)}}))
+            outs, order = new, []
         if len(order) < a.tasks_per_step:
             order = outs[:]
             rng.shuffle(order)
         batch, order = order[: a.tasks_per_step], order[a.tasks_per_step:]
-        rec = {"step": step + 1}
+        rec = {"step": step + 1, "pool": len(outs)}
         if step == start == 0 and a.rollouts:
             groups = pre_sampled()
             rec["rollouts"] = str(a.rollouts)

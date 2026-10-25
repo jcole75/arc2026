@@ -2,7 +2,7 @@
 # ARC-2 FN RL check on the GH200 (2026-10-25/26): Albucino W4A16 + FP8 PLE pruned to keep256_reapsum_tau (as served), BF16 dense,
 # vLLM 0.30 + our plugins with sleep mode + the weight-sync extension; then (1) rl_check.py (sleep/wake, weight sync, HF vs vLLM
 # logprobs) and, if it passes, (2) fn_rl.py STEPS (default 1) on the RL pool with grad-throughput logging.  Stops at an ARC-3 claim.
-# Start: bash q71_fnrl_check.sh   (env: STEPS, TPS=tasks per step, N, MAXTOK, PGTOK/PGMAX, LENSOFT/LENPEN)
+# Start: bash q71_fnrl_check.sh   (env: STEPS, SAVE, RLOUT (resume dir), TPS, N, MAXTOK, PGTOK/PGMAX, LENSOFT/LENPEN, TRAINGROUPS, AWW, FULLCHECK)
 set -u
 SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025
 NAME=fnrl_check_$(TZ=America/Chicago date +%Y%m%d_%H%M); OUT=$A/runs/$NAME; mkdir -p $OUT
@@ -45,20 +45,28 @@ echo "$(ct) server ready $(( $(date +%s) - T0 )) s" >> $OUT/steps.txt
 TR="sudo -n docker run --rm --name $CT --gpus all --ipc=host --network host -v $A:$A -v $R:$R:ro -w $R/src \
   -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e FLA_FLASH_QLA=0 -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   -e HF_HUB_OFFLINE=1 --entrypoint bash $IMG_T -c"
-$TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u $R/rl_check.py \
+CHK="pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u $R/rl_check.py \
   --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/keep256_reapsum_tau.json --src $R/src \
-  --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --out $OUT/rl_check \
-  --tasks ${CHECK_TASKS:-135a2760,136b0064}" > $OUT/rl_check.log 2>&1
-echo "$(ct) rl_check rc=$?" >> $OUT/steps.txt
-python3 -c "import json,sys; p=json.load(open('$OUT/rl_check/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" \
-  >> $OUT/steps.txt 2>&1 || { echo "$(ct) rl_check FAILED: no RL step" >> $OUT/steps.txt; exit 2; }
+  --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --tasks ${CHECK_TASKS:-135a2760,136b0064}"
+# gate: the tolerant prompt-logprob check (sleep/wake, identity sync, perturbed changes, restore); greedy-generation identity is not
+# a valid test (fnxrlcheck-001: exact fingerprints, divergent greedy text)
+$TR "$CHK --tolerant --out $OUT/rl_check_tolerant" > $OUT/rl_check_tolerant.log 2>&1
+echo "$(ct) rl_check --tolerant rc=$?" >> $OUT/steps.txt
+python3 -c "import json,sys; p=json.load(open('$OUT/rl_check_tolerant/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" \
+  >> $OUT/steps.txt 2>&1 || { echo "$(ct) tolerant rl_check FAILED: no RL" >> $OUT/steps.txt; exit 2; }
+# informational on the GH200's kernels: HF vs vLLM per-token logprobs (c) and the INT8-policy gap (c2); never gates
+[ "${FULLCHECK:-1}" = 1 ] && { $TR "$CHK --out $OUT/rl_check" > $OUT/rl_check.log 2>&1; echo "$(ct) rl_check (info) rc=$?" >> $OUT/steps.txt; }
 claimed && { echo "ARC-3 claim: stop before RL" >> $OUT/steps.txt; exit 75; }
 $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u -m scripts.router_kd.fn_rl \
   --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/keep256_reapsum_tau.json \
   --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
   --outputs $R/pool.json --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
-  --out $OUT/rl --steps ${STEPS:-1} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
+  --out ${RLOUT:-$OUT/rl} --steps ${STEPS:-1} --save-every ${SAVE:-5} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
   --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} --train-groups ${TRAINGROUPS:-any} --allwrong-weight ${AWW:-1.0} \
-  --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1
-echo "$(ct) fn_rl rc=$?" >> $OUT/steps.txt
+  --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1 &
+TP=$!
+while kill -0 $TP 2>/dev/null; do   # an ARC-3 claim stops training (adapter + optimizer are saved every step; rerun with RLOUT to resume)
+  claimed && { sudo -n docker rm -f $CT >/dev/null 2>&1; echo "$(ct) stopped for an ARC-3 claim" >> $OUT/steps.txt; break; }
+  sleep 60; done
+wait $TP; echo "$(ct) fn_rl rc=$?" >> $OUT/steps.txt
 sudo -n docker logs $CS > $OUT/server.log 2>&1
