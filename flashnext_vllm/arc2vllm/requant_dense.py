@@ -38,11 +38,15 @@ MODULES = {
     # hyper-connection up projections [10240, 320]: K=320 needs group 64; served only with the ARC2_FNX_QUANT_HC
     # plugin (stock vLLM builds HC Linears with quant_config=None). The merged down+inject (336 rows) stays BF16.
     "hc_up": r"^model\.language_model\.layers\.\d+\.(attn|mlp)_hyper_connection\.input_mix_weight_up\.weight$",
+    # HC down + block inject [320 + 4, 10240], merged by vLLM (+12 pad rows) into one 336-row projection, read 96x per
+    # decode step (~660 MB in BF16); served only with ARC2_FNX_QUANT_HC_DOWN (stock builds it with quant_config=None)
+    "hc_down": r"^model\.language_model\.layers\.\d+\.(attn|mlp)_hyper_connection\.(input_mix_weight_down|block_inject_weight)\.weight$",
 }
 GROUP_OVERRIDE = {"hc_up": 64}
 # vLLM fuses these checkpoint projections into one layer (Qwen4Exp packed_modules_mapping)
 FUSED = {"in_proj_qkv": "in_proj_qkvz", "in_proj_z": "in_proj_qkvz", "q_proj": "qkv_proj", "k_proj": "qkv_proj",
-         "v_proj": "qkv_proj"}
+         "v_proj": "qkv_proj", "input_mix_weight_down": "input_mix_weight_down_block_inject",
+         "block_inject_weight": "input_mix_weight_down_block_inject"}
 HF_PREFIX = "model.language_model."
 VLLM_PREFIXES = ("language_model.model.", "model.")  # Qwen4ExpForConditionalGeneration / ForCausalLM layer names
 

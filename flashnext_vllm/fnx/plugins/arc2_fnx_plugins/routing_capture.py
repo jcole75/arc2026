@@ -78,13 +78,20 @@ class _Acc:
             self.first_layer = layer
         if layer == self.first_layer:
             self._check_split()
+        if self.split == "off":  # a driver's explicit pause: nothing is counted (warmup forwards land here too)
+            return
         if layer not in self.mass:
             self.mass[layer] = torch.zeros(num_experts, dtype=torch.float64, device=ids.device)
             self.counts[layer] = torch.zeros(num_experts, dtype=torch.int64, device=ids.device)
             self.tokens[layer] = torch.zeros((), dtype=torch.int64, device=ids.device)
         flat = ids[:n].reshape(-1).long()
-        self.mass[layer].index_add_(0, flat, weights[:n].reshape(-1).to(torch.float64))
-        self.counts[layer].index_add_(0, flat, torch.ones_like(flat))
+        w = weights[:n].reshape(-1).to(torch.float64)
+        # vLLM's warmup forwards can hand the router hook ids outside 0..E-1 (uninitialized rows; on the RTX PRO 6000
+        # an index_add_ device assert killed every boot, arc2fnx-rtxboot-1022): such slots count as nothing
+        ok = (flat >= 0) & (flat < num_experts)
+        flat, w = torch.where(ok, flat, 0), torch.where(ok, w, 0.0)
+        self.mass[layer].index_add_(0, flat, w)
+        self.counts[layer].index_add_(0, flat, ok.long())
         self.tokens[layer] += n
         if layer == self.first_layer:
             self.calls += 1

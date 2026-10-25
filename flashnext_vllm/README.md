@@ -21,8 +21,11 @@ Results, recipe and caveats:
 [docs/experiments/flash_next_dp2_tp2_20261020.md](../docs/experiments/flash_next_dp2_tp2_20261020.md).
 
 This directory is a snapshot of Son's vLLM Flash-Next tree, re-synced on 21 Oct to `fnx` 75148ab (fnx_int3 and fnx_dp2 at 8a38780); the earlier
-measured runs used older commits of the same tree. Expert skipping and the ARC-3 transfer notes are left out. The
-paths mirror that tree, so the scripts run from here unchanged. Start with
+measured runs used older commits of the same tree. On 24 Oct the Kaggle bundle sources (`jobs/fnx_s48_kaggle/` and
+the plugins the bundle ships, expert skipping included) were synced to `fnx` 2052877, byte for byte what the s56h
+bundle shipped. Two exceptions: `jobs/fnx_boot/fnx_boot.py` keeps Jack's humming cache dir and pip install, and
+`jobs/fnx_kaggle_load/make_kaggle_load.py` keeps Jack's `--slug`. Both only add to the fnx versions the bundle
+shipped. The ARC-3 transfer notes are left out. The paths mirror that tree, so the scripts run from here unchanged. Start with
 [../FLASHNEXT-START-HERE.md](../FLASHNEXT-START-HERE.md).
 
 | Path | What |
@@ -38,6 +41,8 @@ paths mirror that tree, so the scripts run from here unchanged. Start with
 | `jobs/fnx_speed/` | Per-knob speed lab at the 64k cap (MTP sweep arms, DP2 arms) |
 | `jobs/fnx_quality/` | Teacher-forced KL, batch-invariance and corruption-probe modes; `probe_report.py`, `kl_report.py` |
 | `fnx/plugins/arc2_fnx_plugins/{owner_check,layer_dump}.py` | Debug plugins used to hunt the INT4-KV x FP8-indexer corruption (env-gated, off by default) |
+| `jobs/fnx_s48_kaggle/` | The Kaggle 4x L4 entry bundles: `make_s48_kaggle.py --stack s48/s56/s56k/s56h` with one config per stack (s56k is the 41.81 entry; s56h adds the hadacore row pad), the cache and overlay-build notebooks, `kaggle_fast.py` and the loader plugin. The builder reads the ARC-AGI-2 training data from `D:\codex-work\arc2026\data`: edit `FILES` for another machine |
+| `fnx/plugins/arc2_fnx_plugins/{p2p_comm,kv_block,indexer_shard,hada_pad,logits_topk,w8a16,skip_experts,pause_in_place}.py` | The bundle's plugins, each off unless its env is set: P2P collectives for the TP2 pairs (`ARC2_FNX_P2P`), KV block size (`ARC2_FNX_KV_BLOCK`), the indexer cache sharded across the TP pair, the hadacore row pad (`ARC2_FNX_HADA_PAD`, works around vllm-project/vllm#63514), top-K logits gather, the INT8 dense GEMM backend, batch-aware expert skipping, pause in place on KV overflow |
 
 The serving config is "full":
 - INT4 GDN / QSA / HC-up (`requant_dense --clip`);
