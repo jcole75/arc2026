@@ -1,0 +1,18 @@
+[
+ {
+  "name": "S3",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261113"
+  ]
+ },
+ {
+  "name": "S4",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261114"
+  ]
+ }
+]

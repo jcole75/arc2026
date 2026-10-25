@@ -1,0 +1,1016 @@
+{
+"1ae2feb7:0": {
+"n": 15,
+"s": 12,
+"min_tok": 14647,
+"holdout": false
+},
+"136b0064:0": {
+"n": 4,
+"s": 2,
+"min_tok": 20855,
+"holdout": false
+},
+"bf45cf4b:0": {
+"n": 15,
+"s": 13,
+"min_tok": 13626,
+"holdout": false
+},
+"f931b4a8:0": {
+"n": 19,
+"s": 11,
+"min_tok": 13804,
+"holdout": false
+},
+"e8686506:0": {
+"n": 4,
+"s": 2,
+"min_tok": 26252,
+"holdout": false
+},
+"f931b4a8:1": {
+"n": 4,
+"s": 2,
+"min_tok": 5402,
+"holdout": false
+},
+"b0039139:0": {
+"n": 4,
+"s": 1,
+"min_tok": 31001,
+"holdout": false
+},
+"1818057f:0": {
+"n": 4,
+"s": 2,
+"min_tok": 26556,
+"holdout": false
+},
+"d35bdbdc:0": {
+"n": 15,
+"s": 2,
+"min_tok": 46797,
+"holdout": true
+},
+"291dc1e1:0": {
+"n": 15,
+"s": 10,
+"min_tok": 35774,
+"holdout": false
+},
+"8f3a5a89:0": {
+"n": 26,
+"s": 18,
+"min_tok": 29763,
+"holdout": false
+},
+"4c3d4a41:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"e376de54:0": {
+"n": 4,
+"s": 2,
+"min_tok": 25510,
+"holdout": false
+},
+"dbff022c:0": {
+"n": 4,
+"s": 2,
+"min_tok": 3486,
+"holdout": false
+},
+"1ae2feb7:1": {
+"n": 15,
+"s": 13,
+"min_tok": 1410,
+"holdout": false
+},
+"7491f3cf:0": {
+"n": 4,
+"s": 2,
+"min_tok": 41607,
+"holdout": false
+},
+"53fb4810:0": {
+"n": 4,
+"s": 2,
+"min_tok": 2752,
+"holdout": true
+},
+"b0039139:1": {
+"n": 15,
+"s": 7,
+"min_tok": 18891,
+"holdout": false
+},
+"78332cb0:0": {
+"n": 15,
+"s": 2,
+"min_tok": 25504,
+"holdout": true
+},
+"20270e3b:0": {
+"n": 16,
+"s": 12,
+"min_tok": 29147,
+"holdout": false
+},
+"d59b0160:0": {
+"n": 16,
+"s": 9,
+"min_tok": 36462,
+"holdout": false
+},
+"247ef758:0": {
+"n": 26,
+"s": 16,
+"min_tok": 36747,
+"holdout": true
+},
+"7b5033c1:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"97d7923e:0": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"78332cb0:1": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"16de56c4:0": {
+"n": 4,
+"s": 1,
+"min_tok": 41565,
+"holdout": true
+},
+"7666fa5d:0": {
+"n": 17,
+"s": 7,
+"min_tok": 60244,
+"holdout": true
+},
+"6e453dd6:0": {
+"n": 15,
+"s": 9,
+"min_tok": 27854,
+"holdout": false
+},
+"31f7f899:0": {
+"n": 4,
+"s": 2,
+"min_tok": 20156,
+"holdout": false
+},
+"409aa875:0": {
+"n": 25,
+"s": 10,
+"min_tok": 47183,
+"holdout": true
+},
+"247ef758:1": {
+"n": 4,
+"s": 1,
+"min_tok": 2038,
+"holdout": true
+},
+"4c3d4a41:1": {
+"n": 15,
+"s": 4,
+"min_tok": 29633,
+"holdout": false
+},
+"faa9f03d:0": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"1ae2feb7:2": {
+"n": 4,
+"s": 2,
+"min_tok": 7758,
+"holdout": false
+},
+"3dc255db:0": {
+"n": 15,
+"s": 3,
+"min_tok": 47006,
+"holdout": true
+},
+"20270e3b:1": {
+"n": 4,
+"s": 2,
+"min_tok": 10761,
+"holdout": false
+},
+"271d71e2:0": {
+"n": 4,
+"s": 1,
+"min_tok": 70578,
+"holdout": false
+},
+"16de56c4:1": {
+"n": 15,
+"s": 9,
+"min_tok": 10230,
+"holdout": true
+},
+"dd6b8c4b:0": {
+"n": 4,
+"s": 1,
+"min_tok": 689,
+"holdout": true
+},
+"58f5dbd5:0": {
+"n": 15,
+"s": 10,
+"min_tok": 23071,
+"holdout": false
+},
+"d35bdbdc:1": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"58490d8a:0": {
+"n": 20,
+"s": 14,
+"min_tok": 4274,
+"holdout": false
+},
+"2b83f449:0": {
+"n": 14,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"db695cfb:0": {
+"n": 4,
+"s": 2,
+"min_tok": 39892,
+"holdout": false
+},
+"28a6681f:0": {
+"n": 5,
+"s": 1,
+"min_tok": 69260,
+"holdout": false
+},
+"eee78d87:0": {
+"n": 5,
+"s": 1,
+"min_tok": 78000,
+"holdout": false
+},
+"5545f144:0": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"b9e38dc0:0": {
+"n": 16,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"7b3084d4:0": {
+"n": 17,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"446ef5d2:0": {
+"n": 17,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"332f06d7:0": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"581f7754:0": {
+"n": 16,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"7ed72f31:0": {
+"n": 4,
+"s": 2,
+"min_tok": 17904,
+"holdout": false
+},
+"9385bd28:0": {
+"n": 20,
+"s": 5,
+"min_tok": 62245,
+"holdout": true
+},
+"2ba387bc:0": {
+"n": 15,
+"s": 13,
+"min_tok": 4826,
+"holdout": false
+},
+"d35bdbdc:2": {
+"n": 4,
+"s": 2,
+"min_tok": 17954,
+"holdout": true
+},
+"135a2760:0": {
+"n": 17,
+"s": 4,
+"min_tok": 51990,
+"holdout": false
+},
+"38007db0:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"faa9f03d:1": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"65b59efc:0": {
+"n": 4,
+"s": 1,
+"min_tok": 62180,
+"holdout": false
+},
+"5dbc8537:0": {
+"n": 5,
+"s": 1,
+"min_tok": 69253,
+"holdout": false
+},
+"b6f77b65:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"9385bd28:1": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"dfadab01:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"db0c5428:0": {
+"n": 16,
+"s": 12,
+"min_tok": 48887,
+"holdout": false
+},
+"581f7754:1": {
+"n": 15,
+"s": 6,
+"min_tok": 14283,
+"holdout": true
+},
+"80a900e0:0": {
+"n": 15,
+"s": 7,
+"min_tok": 54366,
+"holdout": false
+},
+"6ffbe589:0": {
+"n": 6,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"38007db0:1": {
+"n": 4,
+"s": 2,
+"min_tok": 5265,
+"holdout": false
+},
+"c7f57c3e:0": {
+"n": 15,
+"s": 1,
+"min_tok": 57426,
+"holdout": true
+},
+"71e489b6:0": {
+"n": 4,
+"s": 1,
+"min_tok": 74874,
+"holdout": false
+},
+"65b59efc:1": {
+"n": 4,
+"s": 2,
+"min_tok": 8811,
+"holdout": false
+},
+"9bbf930d:0": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"4a21e3da:0": {
+"n": 15,
+"s": 7,
+"min_tok": 41827,
+"holdout": true
+},
+"abc82100:0": {
+"n": 16,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"4e34c42c:0": {
+"n": 17,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"446ef5d2:1": {
+"n": 4,
+"s": 1,
+"min_tok": 52556,
+"holdout": true
+},
+"35ab12c3:0": {
+"n": 4,
+"s": 1,
+"min_tok": 79314,
+"holdout": false
+},
+"edb79dae:0": {
+"n": 14,
+"s": 7,
+"min_tok": 52984,
+"holdout": false
+},
+"dd6b8c4b:1": {
+"n": 4,
+"s": 1,
+"min_tok": 72973,
+"holdout": true
+},
+"7b80bb43:0": {
+"n": 15,
+"s": 1,
+"min_tok": 61682,
+"holdout": false
+},
+"8698868d:0": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"7b0280bc:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"800d221b:0": {
+"n": 6,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"89565ca0:0": {
+"n": 15,
+"s": 4,
+"min_tok": 44845,
+"holdout": false
+},
+"fc7cae8d:0": {
+"n": 4,
+"s": 1,
+"min_tok": 71101,
+"holdout": false
+},
+"898e7135:0": {
+"n": 4,
+"s": 2,
+"min_tok": 45634,
+"holdout": false
+},
+"4a21e3da:1": {
+"n": 4,
+"s": 2,
+"min_tok": 7448,
+"holdout": true
+},
+"da515329:0": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"de809cff:0": {
+"n": 14,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"67e490f4:0": {
+"n": 17,
+"s": 8,
+"min_tok": 41699,
+"holdout": false
+},
+"f560132c:0": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"21897d95:0": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"88bcf3b4:0": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"a6f40cea:0": {
+"n": 15,
+"s": 9,
+"min_tok": 45162,
+"holdout": false
+},
+"269e22fb:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"3a25b0d8:0": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"8e5c0c38:0": {
+"n": 3,
+"s": 1,
+"min_tok": 81094,
+"holdout": false
+},
+"a395ee82:0": {
+"n": 20,
+"s": 13,
+"min_tok": 20988,
+"holdout": false
+},
+"88e364bc:0": {
+"n": 15,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"b5ca7ac4:0": {
+"n": 4,
+"s": 1,
+"min_tok": 41086,
+"holdout": false
+},
+"cb2d8a2c:0": {
+"n": 3,
+"s": 1,
+"min_tok": 58632,
+"holdout": false
+},
+"5dbc8537:1": {
+"n": 4,
+"s": 2,
+"min_tok": 49027,
+"holdout": false
+},
+"142ca369:0": {
+"n": 3,
+"s": 1,
+"min_tok": 67916,
+"holdout": false
+},
+"8b9c3697:0": {
+"n": 15,
+"s": 8,
+"min_tok": 45073,
+"holdout": false
+},
+"36a08778:0": {
+"n": 25,
+"s": 19,
+"min_tok": 35476,
+"holdout": true
+},
+"88e364bc:1": {
+"n": 4,
+"s": 1,
+"min_tok": 15471,
+"holdout": false
+},
+"c4d067a0:0": {
+"n": 20,
+"s": 16,
+"min_tok": 25692,
+"holdout": false
+},
+"2c181942:0": {
+"n": 15,
+"s": 6,
+"min_tok": 55840,
+"holdout": false
+},
+"b6f77b65:1": {
+"n": 4,
+"s": 1,
+"min_tok": 75241,
+"holdout": true
+},
+"cbebaa4b:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"a251c730:0": {
+"n": 19,
+"s": 12,
+"min_tok": 21491,
+"holdout": false
+},
+"221dfab4:0": {
+"n": 4,
+"s": 1,
+"min_tok": 55109,
+"holdout": true
+},
+"5961cc34:0": {
+"n": 15,
+"s": 8,
+"min_tok": 38861,
+"holdout": false
+},
+"cb2d8a2c:1": {
+"n": 4,
+"s": 1,
+"min_tok": 54593,
+"holdout": false
+},
+"2d0172a1:0": {
+"n": 13,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"4c416de3:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"abc82100:1": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"4e34c42c:1": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"21897d95:1": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"71e489b6:1": {
+"n": 17,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"6e4f6532:0": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"a47bf94d:0": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"e87109e9:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"64efde09:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"8b7bacbf:0": {
+"n": 13,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"aa4ec2a5:0": {
+"n": 13,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"4c7dc4dd:0": {
+"n": 13,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"b10624e5:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"8f215267:0": {
+"n": 19,
+"s": 14,
+"min_tok": 19155,
+"holdout": true
+},
+"13e47133:0": {
+"n": 13,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"3e6067c3:0": {
+"n": 4,
+"s": 2,
+"min_tok": 34897,
+"holdout": false
+},
+"221dfab4:1": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"a25697e4:0": {
+"n": 4,
+"s": 1,
+"min_tok": 70777,
+"holdout": false
+},
+"62593bfd:0": {
+"n": 13,
+"s": 2,
+"min_tok": 35003,
+"holdout": true
+},
+"f560132c:1": {
+"n": 4,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"88bcf3b4:1": {
+"n": 14,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"e12f9a14:0": {
+"n": 14,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"269e22fb:1": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"3a25b0d8:1": {
+"n": 16,
+"s": 2,
+"min_tok": 78836,
+"holdout": false
+},
+"16b78196:0": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"8e5c0c38:1": {
+"n": 4,
+"s": 1,
+"min_tok": 63814,
+"holdout": false
+},
+"7c66cb00:0": {
+"n": 16,
+"s": 11,
+"min_tok": 34028,
+"holdout": false
+},
+"3e6067c3:1": {
+"n": 4,
+"s": 2,
+"min_tok": 13140,
+"holdout": false
+},
+"142ca369:1": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"20a9e565:0": {
+"n": 1,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"36a08778:1": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"0934a4d8:0": {
+"n": 1,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"b6f77b65:2": {
+"n": 5,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"a32d8b75:0": {
+"n": 10,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"7ed72f31:1": {
+"n": 14,
+"s": 6,
+"min_tok": 35477,
+"holdout": false
+},
+"45a5af55:0": {
+"n": 17,
+"s": 14,
+"min_tok": 29929,
+"holdout": false
+},
+"195c6913:0": {
+"n": 1,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"e3721c99:0": {
+"n": 1,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"2d0172a1:1": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"cbebaa4b:1": {
+"n": 3,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"62593bfd:1": {
+"n": 14,
+"s": 7,
+"min_tok": 9768,
+"holdout": true
+},
+"6e4f6532:1": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"8b7bacbf:1": {
+"n": 12,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"4c7dc4dd:1": {
+"n": 2,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"13e47133:1": {
+"n": 13,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"195c6913:1": {
+"n": 1,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"e12f9a14:1": {
+"n": 11,
+"s": 0,
+"min_tok": null,
+"holdout": true
+},
+"a25697e4:1": {
+"n": 11,
+"s": 2,
+"min_tok": 67215,
+"holdout": false
+},
+"d8e07eb2:0": {
+"n": 1,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"20a9e565:1": {
+"n": 11,
+"s": 0,
+"min_tok": null,
+"holdout": false
+},
+"a32d8b75:1": {
+"n": 10,
+"s": 1,
+"min_tok": 76466,
+"holdout": false
+},
+"b99e7126:0": {
+"n": 4,
+"s": 4,
+"min_tok": 28910,
+"holdout": false
+},
+"9aaea919:0": {
+"n": 4,
+"s": 4,
+"min_tok": 24371,
+"holdout": false
+}
+}
