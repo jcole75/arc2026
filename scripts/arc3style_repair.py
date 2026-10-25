@@ -97,8 +97,10 @@ def execute(code, task, j):
     inputs = [ex["input"] for ex in train] + [task["test"][j]["input"]]
     try:
         res = run_program(code, inputs, timeout=20)
-    except Exception as e:  # noqa: BLE001  (sandbox failure is recorded as an error for every input)
-        res = [{"ok": False, "error": f"sandbox: {e!r}"[:300]}] * len(inputs)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"sandbox unavailable: {e!r}") from e
+    if any("sandbox failed" in (x.get("error") or "") for x in res):
+        raise RuntimeError(f"sandbox failed: {res[0].get('error', '')[:200]}")  # never feed infrastructure errors back
     lines, passed = [], 0
     for k, (ex, r) in enumerate(zip(train, res), 1):
         line, ok = diff_line(k, ex["output"], r)
@@ -182,6 +184,11 @@ class Runner:
                           "gen": rec["generated_tokens"], "verified": rec["verified_program_output"] is not None}), flush=True)
 
     def run(self):
+        # fail closed: v4 (10-25 18:28) ran under systemd-run --user, where bwrap cannot set up its network namespace;
+        # every program then 'failed' and the repair turns got sandbox errors as feedback. Refuse to start instead.
+        probe = run_program("def transform(grid):\n    return [row[:] for row in grid]\n", [[[1, 2], [3, 4]]], timeout=20)
+        if not (probe and probe[0].get("ok") and probe[0].get("output") == [[1, 2], [3, 4]]):
+            raise SystemExit(f"sandbox self-test failed: {probe}")
         panel = [tuple(x) for x in json.load(open(self.a.panel))]
         todo = [(i, t, j) for i, (t, j) in enumerate(panel) if (t, j) not in self.done]
         with cf.ThreadPoolExecutor(self.a.concurrency) as ex:
