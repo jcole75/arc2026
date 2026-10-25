@@ -1925,3 +1925,9 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
 - 10-25 15:55 CT — **SFT → RL line (Jack: moderate difficulty by solve rate).** Screening pool built (1,203 outputs: ARC-2 training, ARC-1 extras, ARC-1.5; no ARC-2 eval task) and stage A queued on RTX (screen-a1/a2, 2 samples at 32k, keep256 INT8/FP8 KV); fnx_acc gained FNX_ACC_CHALLENGES / FNX_ACC_SOLUTIONS, make_job --file. Plan and difficulty rule: docs/experiments/fnx_sft_rl_20261025.md (reuses the moeprune RL loop and router_kd's windowed FN trainer). Jack's AIRV question answered in #arc-2 from the 27B registers (+1 to +2 per 10 on ARC-1.5 at ~4× compute; rot90 6/40 vs identity 9/40 on dev40).
 - 10-25 16:00 CT — Jack: SFT/RL pool = ARC-2 eval minus holdout30 (+ Bubba/quidbuckingham's new tier sets, path pending). Training-set screen cancelled ($0); screen-ev-s12/s34 queued (4 seeds × 122 outputs, 64k). Holdout30 measures the trained model.
 - 10-25 16:55 CT — Harness round 1 scored (docs/experiments/fnx_harness_rounds_20261025.md): digits format closed (8 vs 17/60); self-check adds nothing of its own (its +6 union = a second first pass, yield 0.10); rot90 / colour-perm / two-answers lost to the --resume launcher bug, rerun as hv-r1c.
+- 10-25 17:52 CT — **ARC-3-style conversation repair on the 3090 started** (user: "try it on the 3090", after the
+  history-handling comparison). Branches from the GH200 27B Kaggle-config eval120 run's saved first turns: turn 2 asks
+  for transform(grid), the host executes it on the training inputs, turn 3 (only on a failing pair) appends external
+  "Harness check" diffs; arm P keeps earlier reasoning rendered (preserve_thinking=true), arm S strips it. Panel = 23
+  wrong + 12 right first answers with history <= 64k. Client scripts/arc3style_repair.py; run dir
+  /home/jcole75/arc2026-runs-active/arc3style_repair_3090_20261025 (README, panel, SCORE.txt when done).
