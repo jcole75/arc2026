@@ -1,0 +1,21 @@
+# Flash-Next harness rounds for the > 60 % goal (from 2026-10-25)
+
+Setup (all rounds): RTX PRO 6000, FN keep256_reapsum_tau, INT8 dense, FP8 KV, TP1, 40 lanes, 64k cap, 98,304 context,
+ARC Prize prompt, xhigh, chain-tests, panel_v60 (60 unused eval outputs; seed noise ±5), every variant's client on the
+same server at once (fnx_acc FNX_ACC_VARIANTS). Scorer: scratchpad hv_score.py (a1, a1|a2, two-variant unions, and the
+second-attempt view: P(solve | control's first answer failed)). Adoption rule: union with control ≥ control + 4 of 60,
+or conditional yield ≥ 0.15 (first-pass rerun yield is ~0.09).
+
+## Round 1 (hv-r1a, hv-r1b; 10-25 14:44–16:52 CT, $3.40)
+| variant | a1 | a1∣a2 | capped | mean tokens | union with control | conditional yield |
+|---|---:|---:|---:|---:|---:|---:|
+| A0 control | 17 | 17 | 32 | 55.1k | — | — |
+| A1 digits grid format | **8** | 8 | 46 | 60.4k | 19 | 2/63 = 0.03 |
+| A6 self-check follow-up | 17 | 17 | 35 | 54.1k | 23 | 6/63 = 0.10 |
+- **Digits format: closed** (−9 of 60, beyond noise; more cap-outs). The only change was how the grids are written, so
+  this fits Jack's 10-25 hypothesis that the model was tuned on the ARC Prize harness format itself.
+- **Self-check: no effect of its own.** Its follow-up turn filled slot 2 with no extra solve (17 → 17). The +6 union is
+  the second independent first pass on another server (yield 0.10 = the known rerun rate), not the self-check.
+- **Lost to a launcher bug** (fnx_acc always passed --resume, which direct_arm refuses with views / colour perms / two
+  answers; fixed in 6b2feff7): A2 rot90, A3 colour-perm, A4 two-answers. Rerun as round 1c (queued, same seed, with a
+  second control).
