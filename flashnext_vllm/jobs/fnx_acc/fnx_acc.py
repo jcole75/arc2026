@@ -200,6 +200,9 @@ def run_arm(arm):
                 os.environ.get("FNX_ACC_TAIL_TPS", "18"), "--tail-priority", os.environ.get("FNX_ACC_TAIL_PRIORITY", "basic")]
         if os.environ.get("FNX_ACC_TAIL_RESUME") == "1":  # capped outputs continue their reasoning on the first tail try
             cmd += ["--tail-resume"]
+    # FNX_ACC_CLIENT_ARGS: JSON list of extra client flags for the queued (non-variants) run, e.g. the hedge stop in a
+    # timed solves-per-hour test (Jack 10-24: solves per hour is the lever; freed time goes to the second pass)
+    cmd += [str(x) for x in json.loads(os.environ.get("FNX_ACC_CLIENT_ARGS", "[]"))]
     fb.event("client_start", arm=arm, window=window, thinking_budget=os.environ.get("FNX_ACC_THINK_BUDGET"))
     if VARIANTS:  # every variant's client at once on this server: same panel, cap and seed; outputs under direct/v_<name>
         cmds = []
