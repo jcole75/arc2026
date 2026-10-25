@@ -134,8 +134,9 @@ def argv(spec: str, port: int = PORT, dual: bool = False) -> tuple[list, dict, i
          *([] if {"car", "fipc"} & set(mods) or dual else ["--enable-cumem-allocator"]),
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind in {"bf16", "fp8c", "i8", "w4", "nanb"} else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
-    if "tp1" in mods:  # one big GPU (rtx6000x1)
-        a += ["--tensor-parallel-size", 1]
+    if "tp1" in mods:  # one big GPU (rtx6000x1). FlashInfer's JIT finds no target arch on the Blackwell box in this env
+        # ("FlashInfer requires GPUs with sm75 or higher": TARGET_CUDA_ARCHS empty, 10-25 nanb33-panel), so Triton attention
+        a += ["--tensor-parallel-size", 1, "--attention-backend", "TRITON_ATTN"]
     elif "pp2" in mods:
         a += ["--tensor-parallel-size", 2, "--pipeline-parallel-size", 2]
     elif "dp2" in mods:  # two engines of TP2: vLLM's custom / FlashInfer all-reduce only run on <= 2 PCIe-only GPUs
