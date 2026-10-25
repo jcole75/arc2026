@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""On-policy RL for the served Flash-Next (ARC-2, 2026-10-25; port of scripts/moeprune/rl_memhole.py; plan docs/experiments/fnx_sft_rl_20261025.md).
+
+Two processes on one GPU: a vLLM 0.30 server (the pruned model with BF16 dense, --enable-sleep-mode, VLLM_SERVER_DEV_MODE=1,
+--worker-extension-cls arc2_fnx_plugins.weight_sync.ArcWeightSync) does the rollouts; this process trains LoRA (lora.py: fp32 masters,
+r 32 / alpha 64 on QSA q/k/v/o + GDN in_proj_qkv / in_proj_z / out_proj) on router_kd's loader (Albucino W4 + FP8 PLE, the same mask,
+torch_segmented GDN).
+Per step: wake -> arc_load the merged LoRA dense (skipped while the adapter is still zero) -> sample --n attempts for each of
+--tasks-per-step outputs (direct_arm's prompt and template, xhigh, temperature 1, top_p 0.95, top_k 20; token ids returned) -> sleep
+-> onload the trainer's frozen weights -> reward 1 if the parsed answer grid equals the solution (a length cap scores 0) ->
+advantage = reward - group mean (groups with no variance skipped) -> policy gradient: for every kept sample, CE of its sampled tokens
+(the first --pg-max-tokens of them) times advantage / batch tokens, through sft.py's windowed FrozenCache backward -> AdamW step ->
+offload.  Sampling is on-policy (one update per batch), so no ratio or clipping.
+--rollouts FILE: use pre-sampled groups for the first step instead of sampling (jsonl, one sample per line: output, prompt_ids, ids,
+reward), e.g. the 4-seed screen of the base model (its server served INT8 dense; check the logprob gap first, rl_check.py).
+Holdout guard: refuses any output whose task is in --holdout (default data/arc2_holdout30_task_ids.json shipped as holdout.json).
+Outputs in --out: rl_log.jsonl, adapter_step{k}/ (adapter + optimizer) every step, merged_step{k}.safetensors every --save-every steps.
+
+    python -m scripts.router_kd.fn_rl --config M --dense M --experts dense --mask keep256.json --kernels torch_segmented \\
+        --server http://127.0.0.1:18100 --challenges eval.json --solutions eval_sol.json --outputs pool.json --template prompt.txt \\
+        --out OUT [--steps 4] [--tasks-per-step 16] [--n 4] [--max-tokens 65536] [--pg-max-tokens 32768] [--lr 1e-5]
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import math
+import random
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import torch
+
+from scripts.router_kd import long_context as lc
+from scripts.router_kd import lora
+from scripts.router_kd import model as rm
+from scripts.router_kd import runner
+from scripts.router_kd.sft import ce_backward_through
+
+
+# ------------------------------------------------------------------------------------------------------------- frozen-weight moves
+class Offloader:
+    """Move every non-LoRA parameter and buffer of the model between the GPU and pinned host memory (the vLLM server needs the GPU
+    while it samples).  LoRA masters and the optimizer state stay on the GPU."""
+
+    def __init__(self, model, adapters, device):
+        keep = {id(p) for p in lora.parameters(adapters)}
+        self.slots = []
+        for mod in model.modules():
+            for coll in (mod._parameters, mod._buffers):
+                for k, t in coll.items():
+                    if t is not None and id(t) not in keep and t.device.type == "cuda":
+                        self.slots.append((coll, k))
+        self.device = device
+        self.host = {}
+
+    def offload(self):
+        for coll, k in self.slots:
+            t = coll[k]
+            if t.device.type == "cuda":
+                h = self.host.get((id(coll), k))
+                if h is None or h.shape != t.shape or h.dtype != t.dtype:
+                    h = torch.empty(t.shape, dtype=t.dtype, pin_memory=True)
+                    self.host[(id(coll), k)] = h
+                h.copy_(t.detach(), non_blocking=True)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        for coll, k in self.slots:
+            h = self.host[(id(coll), k)]
+            t = coll[k]
+            if isinstance(t, torch.nn.Parameter):
+                t.data = h
+            else:
+                coll[k] = h
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    def onload(self):
+        for coll, k in self.slots:
+            t = coll[k]
+            if t.device.type != "cuda":
+                g = t.to(self.device, non_blocking=True)
+                if isinstance(t, torch.nn.Parameter):
+                    t.data = g
+                else:
+                    coll[k] = g
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+
+# ------------------------------------------------------------------------------------------------------------- policy gradient
+def pg_backward(model, prompt_ids, ids, *, scale, max_tokens, max_window, margin, chunk) -> dict:
+    """Backward of scale * sum CE(sampled tokens) for one sample (the first ``max_tokens`` sampled tokens), windowed as sft.py.
+    scale = advantage / batch tokens (negative for below-mean samples).  Returns {ce, tokens, grad_tokens, nograd_tokens}."""
+    seq_ids = torch.tensor(list(prompt_ids) + list(ids)).long()
+    P = len(prompt_ids)
+    n = min(len(ids), max_tokens)
+    positions = torch.arange(P - 1, P - 1 + n)
+    tgt_all = seq_ids[P:P + n]
+    inputs = runner.model_inputs(model, {"input_ids": seq_ids[: P + n]})
+    head = lc.lm_head(model)
+    cache = lc.new_cache(model)
+    filled, ce_sum, gt, ngt = 0, 0.0, 0, 0
+    windows = runner.plan_windows(positions, max_window=max_window, margin=margin)
+    for wi, (w0, w1, idx) in enumerate(windows):
+        if w0 > filled:
+            lc.prefill(model, inputs, cache, filled, w0, chunk=chunk)
+            ngt += w0 - filled
+            filled = w0
+        ctx = lc.FrozenCache(cache, model) if w0 > 0 else contextlib.nullcontext()
+        with ctx:
+            h = lc.window_hidden(model, inputs, cache, w0, w1)
+            ce, _ = ce_backward_through(h, positions[idx] - w0, head, tgt_all[idx], scale=scale)
+            del h
+        ce_sum += ce
+        gt += w1 - w0
+        if wi + 1 < len(windows):
+            lc.prefill(model, inputs, cache, w0, w1, chunk=chunk)
+            ngt += w1 - w0
+            filled = w1
+    return {"ce": ce_sum / max(1, n), "tokens": n, "grad_tokens": gt, "nograd_tokens": ngt}
+
+
+# ------------------------------------------------------------------------------------------------------------- main
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    rm.add_model_args(p)
+    p.add_argument("--mask", type=Path, default=None)
+    p.add_argument("--server", default="http://127.0.0.1:18100")
+    p.add_argument("--served-name", default="fnx")
+    p.add_argument("--challenges", type=Path, required=True)
+    p.add_argument("--solutions", type=Path, required=True)
+    p.add_argument("--outputs", type=Path, required=True, help='JSON list of "task:test_index" (or task ids: every test output)')
+    p.add_argument("--holdout", type=Path, required=True, help="arc2_holdout30_task_ids.json: refuse any of these tasks")
+    p.add_argument("--template", type=Path, required=True)
+    p.add_argument("--direct-arm", type=Path, required=True, help="direct_arm.py (prompt builder and answer parser)")
+    p.add_argument("--effort", default="xhigh")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--steps", type=int, default=4)
+    p.add_argument("--tasks-per-step", type=int, default=16)
+    p.add_argument("--n", type=int, default=4)
+    p.add_argument("--max-tokens", type=int, default=65536)
+    p.add_argument("--pg-max-tokens", type=int, default=32768)
+    p.add_argument("--lr", type=float, default=1e-5)
+    p.add_argument("--r", type=int, default=32)
+    p.add_argument("--alpha", type=float, default=64.0)
+    p.add_argument("--max-window", type=int, default=16384)
+    p.add_argument("--margin", type=int, default=1024)
+    p.add_argument("--chunk", type=int, default=8192)
+    p.add_argument("--save-every", type=int, default=1)
+    p.add_argument("--seed", type=int, default=20261026)
+    p.add_argument("--rollouts", type=Path, default=None, help="pre-sampled groups for the first step (jsonl)")
+    p.add_argument("--sync-path", type=Path, default=Path("/tmp/arc2_fnrl/merged.safetensors"))
+    p.add_argument("--rollout-timeout", type=int, default=14400)
+    a = p.parse_args(argv)
+    a.out.mkdir(parents=True, exist_ok=True)
+    a.sync_path.parent.mkdir(parents=True, exist_ok=True)
+    log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)  # noqa: E731
+    sys.path.insert(0, str(a.direct_arm.parent))
+    import direct_arm as da  # noqa: E402
+
+    CH, SOL = json.loads(a.challenges.read_text()), json.loads(a.solutions.read_text())
+    hold = json.loads(a.holdout.read_text())
+    hold = set(hold["task_ids"] if isinstance(hold, dict) else hold)
+    outs = []
+    for o in json.loads(a.outputs.read_text()):
+        t, _, i = str(o).partition(":")
+        outs += [(t, int(i))] if i else [(t, j) for j in range(len(CH[t]["test"]))]
+    bad = sorted({t for t, _ in outs if t in hold})
+    if bad:
+        raise SystemExit(f"refusing: {len(bad)} pool tasks are in the holdout, e.g. {bad[:3]}")
+    template = a.template.read_text()
+
+    def post(path, body=None, timeout=3600):
+        req = urllib.request.Request(a.server + path, data=json.dumps(body or {}).encode(), headers={"Content-Type": "application/json"},
+                                     method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                txt = r.read().decode()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"HTTP {e.code} {path}: {e.read().decode()[:500]}") from None
+        return json.loads(txt) if txt.strip().startswith(("{", "[")) else txt
+
+    def rollout(batch):
+        def one(o):
+            t, i = o
+            body = {"model": a.served_name, "messages": [{"role": "user", "content": da.build_prompt(template, CH[t], i)}],
+                    "max_tokens": a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "n": a.n, "return_token_ids": True,
+                    "chat_template_kwargs": {"reasoning_effort": a.effort}}
+            for k in range(3):
+                try:
+                    return o, post("/v1/chat/completions", body, timeout=a.rollout_timeout)
+                except Exception as e:  # noqa: BLE001
+                    log("rollout retry", o, e)
+                    if "HTTP 4" in str(e):
+                        break
+                    time.sleep(15)
+            return o, None
+        with ThreadPoolExecutor(len(batch)) as ex:
+            res = list(ex.map(one, batch))
+        groups = []
+        for (t, i), r in res:
+            if r is None:
+                continue
+            g = []
+            for c in r["choices"]:
+                content = c["message"].get("content") or ""
+                grid = da.parse_grid(content) if c.get("finish_reason") == "stop" else None
+                g.append({"output": f"{t}:{i}", "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason"),
+                          "reward": float(grid is not None and grid == SOL[t][i])})
+            groups.append(g)
+        return groups
+
+    def pre_sampled():
+        by = {}
+        for line in a.rollouts.read_text().splitlines():
+            s = json.loads(line)
+            if s["output"].split(":")[0] in hold:
+                raise SystemExit(f"refusing rollouts: {s['output']} is a holdout task")
+            by.setdefault(s["output"], []).append(s)
+        return list(by.values())
+
+    # ---- model
+    kept = rm.kept_from_mask(a.mask)[0] if a.mask else None
+    t0 = time.time()
+    model = rm.load_from_args(a, kept=kept, log=log)
+    adapters = lora.apply(model, r=a.r, alpha=a.alpha)
+    params = lora.parameters(adapters)
+    opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.0)
+    off = Offloader(model, adapters, a.device)
+    log(json.dumps({"loaded_s": round(time.time() - t0), "lora_modules": len(adapters), "census_gib": rm.memory_census(model)}))
+    start = 0
+    for d in sorted(a.out.glob("adapter_step*")):
+        if (d / "adapter.safetensors").exists():
+            start = max(start, int(d.name[len("adapter_step"):]))
+    if start:
+        lora.load_adapter(adapters, a.out / f"adapter_step{start}" / "adapter.safetensors")
+        op = a.out / f"adapter_step{start}" / "optimizer.pt"
+        if op.exists():
+            opt.load_state_dict(torch.load(op))
+        log("resumed from step", start)
+    rng = random.Random(a.seed)
+    order: list = []
+    for _ in range(start):  # fast-forward the sampler so a resume continues the sequence
+        if len(order) < a.tasks_per_step:
+            order = outs[:]
+            rng.shuffle(order)
+        del order[: a.tasks_per_step]
+    off.offload()
+    flog = open(a.out / "rl_log.jsonl", "a")
+    for step in range(start, a.steps):
+        t_step = time.time()
+        if len(order) < a.tasks_per_step:
+            order = outs[:]
+            rng.shuffle(order)
+        batch, order = order[: a.tasks_per_step], order[a.tasks_per_step:]
+        rec = {"step": step + 1}
+        if step == start == 0 and a.rollouts:
+            groups = pre_sampled()
+            rec["rollouts"] = str(a.rollouts)
+        else:
+            post("/wake_up")
+            if step > 0 or start > 0:   # the adapter is zero before the first update: the server already serves the base
+                ck_t = time.time()
+                from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
+
+                ck.write_safetensors(a.sync_path, lora.merged_tensors(adapters))
+                rec["sync"] = post("/collective_rpc", {"method": "arc_load", "args": [str(a.sync_path)]})
+                rec["t_sync"] = round(time.time() - ck_t)
+            t = time.time()
+            groups = rollout(batch)
+            rec["t_rollout"] = round(time.time() - t)
+            post("/sleep?level=1")
+        samples = [s for g in groups for s in g]
+        rec["samples"] = len(samples)
+        rec["reward"] = sum(s["reward"] for s in samples) / max(1, len(samples))
+        rec["cap_rate"] = sum(s["finish"] == "length" for s in samples) / max(1, len(samples))
+        rec["mean_len"] = sum(len(s["ids"]) for s in samples) / max(1, len(samples))
+        rec["solved_any"] = sum(any(s["reward"] for s in g) for g in groups)
+        train = []
+        for g in groups:
+            m = sum(s["reward"] for s in g) / len(g)
+            train += [(s, s["reward"] - m) for s in g if abs(s["reward"] - m) > 1e-9]
+        rec["trained_samples"] = len(train)
+        rec["mixed_groups"] = sum(1 for g in groups if 0 < sum(s["reward"] for s in g) < len(g))
+        norm = max(1, sum(min(len(s["ids"]), a.pg_max_tokens) for s, _ in train))
+        off.onload()
+        t = time.time()
+        opt.zero_grad(set_to_none=True)
+        gt = ngt = 0
+        ce_w = 0.0
+        for s, adv in train:
+            r = pg_backward(model, s["prompt_ids"], s["ids"], scale=adv / norm, max_tokens=a.pg_max_tokens, max_window=a.max_window,
+                            margin=a.margin, chunk=a.chunk)
+            gt += r["grad_tokens"]
+            ngt += r["nograd_tokens"]
+            ce_w += adv * r["ce"] * r["tokens"] / norm
+        if train:
+            rec["grad_norm"] = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
+            if math.isfinite(rec["grad_norm"]):
+                opt.step()
+            else:
+                rec["skipped"] = "non-finite grad"
+        rec.update(pg_objective=ce_w, t_train=round(time.time() - t), grad_tokens=gt, nograd_tokens=ngt,
+                   grad_tok_s=round(gt / max(1e-9, time.time() - t)),
+                   cuda_peak_gib=round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None)
+        off.offload()
+        d = a.out / f"adapter_step{step + 1}"
+        lora.save_adapter(adapters, d, {"step": step + 1, "lr": a.lr, "mask": str(a.mask)})
+        torch.save(opt.state_dict(), d / "optimizer.pt")
+        with (d / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
+            for g in groups:
+                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "finish")} | {"len": len(s["ids"])} for s in g]) + "\n")
+        if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
+            from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
+
+            ck.write_safetensors(a.out / f"merged_step{step + 1}.safetensors", lora.merged_tensors(adapters),
+                                 {"format": "arc2-dense-overlay-v1", "rl_step": str(step + 1)})
+        rec["t_step"] = round(time.time() - t_step)
+        flog.write(json.dumps(rec) + "\n")
+        flog.flush()
+        log(json.dumps(rec))
+    try:
+        post("/wake_up")
+    except Exception:  # noqa: BLE001
+        pass
+    log("DONE")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
