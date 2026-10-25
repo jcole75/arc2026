@@ -56,8 +56,10 @@ class Fake(BaseHTTPRequestHandler):
             ch = []
             for k in range(body["n"]):
                 ok = rng.random() < 0.5
-                ch.append({"message": {"content": "[[1]]" if ok else "[[2]]"}, "finish_reason": "stop",
-                           "token_ids": [rng.randrange(Fake.vocab) for _ in range(rng.randint(10, 30))]})
+                capped = k == 0
+                ch.append({"message": {"content": "" if capped else ("[[1]]" if ok else "[[2]]")},
+                           "finish_reason": "length" if capped else "stop",
+                           "token_ids": [rng.randrange(Fake.vocab) for _ in range(body["max_tokens"] if capped else rng.randint(10, 30))]})
             out = {"prompt_token_ids": [rng.randrange(Fake.vocab) for _ in range(20)], "choices": ch}
         elif self.path.startswith("/collective_rpc"):
             Path(body["args"][0]).stat()   # the sync file must exist
@@ -112,6 +114,14 @@ def main() -> int:
             after = float(seq_lp(mm, prompt, ids).sum())
         print(json.dumps({"scale": sign, "logp_before": before, "logp_after": after}))
         assert (after > before) if sign > 0 else (after < before), (sign, before, after)
+    # 2b. token selection + a headtail PG on a non-contiguous subset runs
+    r0 = random.Random(0)
+    assert fn_rl.select_tokens(10, "all", 4, r0) == list(range(10))
+    assert fn_rl.select_tokens(10, "headtail", 4, r0) == [0, 1, 8, 9]
+    w = fn_rl.select_tokens(10, "random", 4, r0)
+    assert len(w) == 4 and w == list(range(w[0], w[0] + 4))
+    fn_rl.pg_backward(m, prompt, ids, scale=0.1, token_idx=fn_rl.select_tokens(len(ids), "headtail", 10, r0), max_window=8, margin=2,
+                      chunk=32)
     # 3. loop against a fake server
     srv = HTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -127,6 +137,7 @@ def main() -> int:
               "--kernels", "torch", "--server", url, "--challenges", str(tmp / "ch.json"), "--solutions", str(tmp / "sol.json"),
               "--template", str(tmp / "tpl.txt"), "--direct-arm", str(DIRECT_ARM), "--r", "4", "--alpha", "8", "--lr", "1e-2",
               "--n", "4", "--tasks-per-step", "2", "--max-window", "16", "--margin", "4", "--chunk", "32",
+              "--max-tokens", "40", "--len-soft-start", "20", "--len-penalty", "0.5", "--early-stop-step", "0",
               "--sync-path", str(tmp / "sync" / "m.safetensors")]
     out = tmp / "rl"
     rc = fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold.json"), "--out", str(out), "--steps", "2"])
@@ -137,7 +148,10 @@ def main() -> int:
     assert Fake.calls[0] == "/sleep", "the server must sleep before the trainer loads"
     assert Fake.calls.index("/collective_rpc") > Fake.calls.index("/sleep", 1), "no sync before the first update"
     assert Fake.calls.count("/collective_rpc") == 1
-    assert all(r["trained_samples"] == 4 * r["mixed_groups"] for r in recs)
+    assert all(r["cap_rate"] == 0.25 and r["shaped_reward"] < r["reward"] for r in recs), recs   # one capped sample per group: -0.5
+    g = [json.loads(x) for x in (out / "adapter_step1" / "groups.jsonl").read_text().splitlines()]
+    assert all(min(x["r"] for x in grp) == -0.5 for grp in g), g
+    assert all(r["trained_groups"] == 2 for r in recs)   # a capped sample makes every group vary
     assert (out / "adapter_step2" / "optimizer.pt").exists() and (out / "merged_step2.safetensors").exists()
     n_before = len(Fake.calls)
     fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold.json"), "--out", str(out), "--steps", "2"])

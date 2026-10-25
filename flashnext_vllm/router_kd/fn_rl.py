@@ -8,9 +8,11 @@ torch_segmented GDN).
 Per step: wake -> arc_load the merged LoRA dense (skipped while the adapter is still zero) -> sample --n attempts for each of
 --tasks-per-step outputs (direct_arm's prompt and template, xhigh, temperature 1, top_p 0.95, top_k 20; token ids returned) -> sleep
 -> onload the trainer's frozen weights -> reward 1 if the parsed answer grid equals the solution (a length cap scores 0) ->
-advantage = reward - group mean (groups with no variance skipped) -> policy gradient: for every kept sample, CE of its sampled tokens
-(the first --pg-max-tokens of them) times advantage / batch tokens, through sft.py's windowed FrozenCache backward -> AdamW step ->
-offload.  Sampling is on-policy (one update per batch), so no ratio or clipping.
+shaped reward r = correctness + DAPO soft length penalty (linear from --len-soft-start to --max-tokens, -len_penalty for a truncated
+sample; truncated samples are kept, not masked) -> advantage = r - group mean (groups with no variance skipped) -> policy gradient: for
+every kept sample, CE of its sampled tokens (--pg-tokens: all by default) times advantage / batch tokens, through sft.py's windowed
+FrozenCache backward -> AdamW step -> offload.  Early stop (from --early-stop-step): mean length not >= 10 % below step 1, or flat
+accuracy.  Sampling is on-policy (one update per batch), so no ratio or clipping.
 --rollouts FILE: use pre-sampled groups for the first step instead of sampling (jsonl, one sample per line: output, prompt_ids, ids,
 reward), e.g. the 4-seed screen of the base model (its server served INT8 dense; check the logprob gap first, rl_check.py).
 Holdout guard: refuses any output whose task is in --holdout (default data/arc2_holdout30_task_ids.json shipped as holdout.json).
@@ -95,15 +97,35 @@ class Offloader:
 
 
 # ------------------------------------------------------------------------------------------------------------- policy gradient
-def pg_backward(model, prompt_ids, ids, *, scale, max_tokens, max_window, margin, chunk) -> dict:
-    """Backward of scale * sum CE(sampled tokens) for one sample (the first ``max_tokens`` sampled tokens), windowed as sft.py.
-    scale = advantage / batch tokens (negative for below-mean samples).  Returns {ce, tokens, grad_tokens, nograd_tokens}."""
+def select_tokens(n: int, mode: str, k: int, rng: random.Random) -> list[int]:
+    """Indices of the sampled tokens the PG loss covers: all; first k; head+tail (first k/2 + last k/2); or one random window of k."""
+    if mode == "all" or n <= k:
+        return list(range(n))
+    if mode == "first":
+        return list(range(k))
+    if mode == "headtail":
+        h = k // 2
+        return list(range(h)) + list(range(n - (k - h), n))
+    if mode == "random":
+        a = rng.randrange(0, n - k + 1)
+        return list(range(a, a + k))
+    raise ValueError(mode)
+
+
+def pg_backward(model, prompt_ids, ids, *, scale, max_window, margin, chunk, token_idx=None, max_tokens=None) -> dict:
+    """Backward of scale * sum CE over the selected sampled tokens of one sample (``token_idx``, default all, or the first
+    ``max_tokens``), windowed as sft.py.  scale = advantage / batch tokens (negative for below-mean samples).
+    Returns {ce, tokens, grad_tokens, nograd_tokens}."""
     seq_ids = torch.tensor(list(prompt_ids) + list(ids)).long()
     P = len(prompt_ids)
-    n = min(len(ids), max_tokens)
-    positions = torch.arange(P - 1, P - 1 + n)
-    tgt_all = seq_ids[P:P + n]
-    inputs = runner.model_inputs(model, {"input_ids": seq_ids[: P + n]})
+    if token_idx is None:
+        token_idx = list(range(min(len(ids), max_tokens or len(ids))))
+    tok = torch.tensor(token_idx).long()
+    n = len(token_idx)
+    end = P + int(tok.max()) + 1
+    positions = P - 1 + tok
+    tgt_all = seq_ids[P + tok]
+    inputs = runner.model_inputs(model, {"input_ids": seq_ids[:end]})
     head = lc.lm_head(model)
     cache = lc.new_cache(model)
     filled, ce_sum, gt, ngt = 0, 0.0, 0, 0
@@ -143,10 +165,18 @@ def main(argv=None) -> int:
     p.add_argument("--effort", default="xhigh")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--steps", type=int, default=4)
-    p.add_argument("--tasks-per-step", type=int, default=16)
-    p.add_argument("--n", type=int, default=4)
+    p.add_argument("--tasks-per-step", type=int, default=8)
+    p.add_argument("--n", type=int, default=8)
     p.add_argument("--max-tokens", type=int, default=65536)
-    p.add_argument("--pg-max-tokens", type=int, default=32768)
+    p.add_argument("--pg-tokens", default="all", choices=("all", "first", "headtail", "random"),
+                   help="which sampled tokens the PG loss covers (coordinator 10-25: the whole trace; capped traces carry the negative "
+                        "advantage in their looping second half)")
+    p.add_argument("--pg-max-tokens", type=int, default=32768, help="k for --pg-tokens first / headtail / random")
+    p.add_argument("--len-soft-start", type=int, default=49152,
+                   help="DAPO soft overlong punishment: penalty grows linearly from this length to --max-tokens (0 disables)")
+    p.add_argument("--len-penalty", type=float, default=0.5, help="penalty at --max-tokens (truncated samples: reward 0 - this)")
+    p.add_argument("--early-stop-step", type=int, default=8,
+                   help="from this step on, stop if the mean length has not fallen >= 10 %% vs step 1 or accuracy is flat")
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--r", type=int, default=32)
     p.add_argument("--alpha", type=float, default=64.0)
@@ -259,6 +289,7 @@ def main(argv=None) -> int:
         del order[: a.tasks_per_step]
     off.offload()
     flog = open(a.out / "rl_log.jsonl", "a")
+    hist = [json.loads(x) for x in (a.out / "rl_log.jsonl").read_text().splitlines()] if (a.out / "rl_log.jsonl").exists() else []
     for step in range(start, a.steps):
         t_step = time.time()
         if len(order) < a.tasks_per_step:
@@ -283,25 +314,46 @@ def main(argv=None) -> int:
             rec["t_rollout"] = round(time.time() - t)
             post("/sleep?level=1")
         samples = [s for g in groups for s in g]
+        for s in samples:   # s["reward"] = exact-grid correctness; s["r"] = what the advantage uses (correctness + length penalty)
+            L = len(s["ids"])
+            pen = 0.0
+            if a.len_soft_start and L > a.len_soft_start:
+                pen = -a.len_penalty * min(1.0, (L - a.len_soft_start) / max(1, a.max_tokens - a.len_soft_start))
+            if s["finish"] == "length":
+                pen = -a.len_penalty
+            s["len_pen"], s["r"] = pen, s["reward"] + pen
         rec["samples"] = len(samples)
         rec["reward"] = sum(s["reward"] for s in samples) / max(1, len(samples))
+        rec["shaped_reward"] = sum(s["r"] for s in samples) / max(1, len(samples))
         rec["cap_rate"] = sum(s["finish"] == "length" for s in samples) / max(1, len(samples))
         rec["mean_len"] = sum(len(s["ids"]) for s in samples) / max(1, len(samples))
         rec["solved_any"] = sum(any(s["reward"] for s in g) for g in groups)
         train = []
-        for g in groups:
-            m = sum(s["reward"] for s in g) / len(g)
-            train += [(s, s["reward"] - m) for s in g if abs(s["reward"] - m) > 1e-9]
+        tg = []
+        for g in groups:   # every group whose shaped rewards vary (DAPO dynamic sampling drops only zero-variance groups)
+            m = sum(s["r"] for s in g) / len(g)
+            kept = [(s, s["r"] - m) for s in g if abs(s["r"] - m) > 1e-9]
+            if kept:
+                tg.append(g)
+            train += kept
         rec["trained_samples"] = len(train)
+        rec["trained_groups"] = len(tg)
         rec["mixed_groups"] = sum(1 for g in groups if 0 < sum(s["reward"] for s in g) < len(g))
-        norm = max(1, sum(min(len(s["ids"]), a.pg_max_tokens) for s, _ in train))
+        tr_s = [s for g in tg for s in g]   # diagnostics on the training groups (coordinator 10-25)
+        rec["train_groups_acc"] = sum(s["reward"] for s in tr_s) / max(1, len(tr_s))
+        rec["train_groups_mean_len"] = sum(len(s["ids"]) for s in tr_s) / max(1, len(tr_s))
+        rec["train_groups_cap_rate"] = sum(s["finish"] == "length" for s in tr_s) / max(1, len(tr_s))
+        sel_rng = random.Random(a.seed * 1000 + step)
+        for s, _ in train:
+            s["tok_idx"] = select_tokens(len(s["ids"]), a.pg_tokens, a.pg_max_tokens, sel_rng)
+        norm = max(1, sum(len(s["tok_idx"]) for s, _ in train))
         off.onload()
         t = time.time()
         opt.zero_grad(set_to_none=True)
         gt = ngt = 0
         ce_w = 0.0
         for s, adv in train:
-            r = pg_backward(model, s["prompt_ids"], s["ids"], scale=adv / norm, max_tokens=a.pg_max_tokens, max_window=a.max_window,
+            r = pg_backward(model, s["prompt_ids"], s["ids"], scale=adv / norm, token_idx=s["tok_idx"], max_window=a.max_window,
                             margin=a.margin, chunk=a.chunk)
             gt += r["grad_tokens"]
             ngt += r["nograd_tokens"]
@@ -321,16 +373,28 @@ def main(argv=None) -> int:
         torch.save(opt.state_dict(), d / "optimizer.pt")
         with (d / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
             for g in groups:
-                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "finish")} | {"len": len(s["ids"])} for s in g]) + "\n")
+                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish")} | {"len": len(s["ids"])} for s in g]) + "\n")
         if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
             from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
 
             ck.write_safetensors(a.out / f"merged_step{step + 1}.safetensors", lora.merged_tensors(adapters),
                                  {"format": "arc2-dense-overlay-v1", "rl_step": str(step + 1)})
         rec["t_step"] = round(time.time() - t_step)
+        hist.append(rec)
+        if a.early_stop_step and step + 1 >= a.early_stop_step and len(hist) >= 3:
+            len0, len_now = hist[0]["mean_len"], sum(h["mean_len"] for h in hist[-3:]) / 3
+            acc0 = sum(h["reward"] for h in hist[:3]) / 3
+            acc_now = sum(h["reward"] for h in hist[-3:]) / 3
+            if len_now > 0.9 * len0:
+                rec["early_stop"] = f"mean length {len_now:.0f} (last 3) not >= 10 % below step 1's {len0:.0f}"
+            elif acc_now <= acc0:
+                rec["early_stop"] = f"accuracy flat: {acc_now:.3f} (last 3) vs {acc0:.3f} (first 3)"
         flog.write(json.dumps(rec) + "\n")
         flog.flush()
         log(json.dumps(rec))
+        if rec.get("early_stop"):
+            log("EARLY STOP", rec["early_stop"])
+            break
     try:
         post("/wake_up")
     except Exception:  # noqa: BLE001

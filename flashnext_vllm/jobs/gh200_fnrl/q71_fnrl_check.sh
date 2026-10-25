@@ -2,7 +2,7 @@
 # ARC-2 FN RL check on the GH200 (2026-10-25/26): Albucino W4A16 + FP8 PLE pruned to keep256_reapsum_tau (as served), BF16 dense,
 # vLLM 0.30 + our plugins with sleep mode + the weight-sync extension; then (1) rl_check.py (sleep/wake, weight sync, HF vs vLLM
 # logprobs) and, if it passes, (2) fn_rl.py STEPS (default 1) on the RL pool with grad-throughput logging.  Stops at an ARC-3 claim.
-# Start: bash q71_fnrl_check.sh   (env: STEPS, TPS=tasks per step, N, MAXTOK, PGMAX)
+# Start: bash q71_fnrl_check.sh   (env: STEPS, TPS=tasks per step, N, MAXTOK, PGTOK/PGMAX, LENSOFT/LENPEN)
 set -u
 SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025
 NAME=fnrl_check_$(TZ=America/Chicago date +%Y%m%d_%H%M); OUT=$A/runs/$NAME; mkdir -p $OUT
@@ -57,7 +57,8 @@ $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHON
   --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/keep256_reapsum_tau.json \
   --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
   --outputs $R/pool.json --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
-  --out $OUT/rl --steps ${STEPS:-1} --tasks-per-step ${TPS:-8} --n ${N:-4} --max-tokens ${MAXTOK:-65536} --pg-max-tokens ${PGMAX:-32768} \
+  --out $OUT/rl --steps ${STEPS:-1} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
+  --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} \
   --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1
 echo "$(ct) fn_rl rc=$?" >> $OUT/steps.txt
 sudo -n docker logs $CS > $OUT/server.log 2>&1
