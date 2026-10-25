@@ -157,8 +157,8 @@ def argv(spec: str) -> tuple[list, dict, int]:
     # 24). LL is NCCL's small-message protocol; our all-reduces are ~1.7 MB, so Simple should move them faster.
     if "simple" in mods:
         env["NCCL_PROTO"] = "Simple"
-    if "tree" in mods:
-        env["NCCL_ALGO"] = "Tree"
+    if "tree" in mods:  # all-reduce only: NCCL has no Tree all-gather (the lm_head gather errored with a global Tree, 10-25)
+        env["NCCL_ALGO"] = "allreduce:tree"
     if "p2psys" in mods:  # let NCCL use PCIe P2P through the host bridge instead of staging in host memory
         env["NCCL_P2P_LEVEL"] = "SYS"
     if "p2poff" in mods:  # force the host-staged (SHM) transport if NCCL picked P2P through the host bridge
