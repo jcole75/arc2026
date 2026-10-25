@@ -36,10 +36,13 @@ PY
 while IFS=$'\t' read -r VNAME VARGS; do
   [ -f $OUT/v_$VNAME/DONE ] && continue
   mapfile -t EXTRA < <(python3 -c "import json,sys;[print(a) for a in json.loads(sys.argv[1])]" "$VARGS")
+  # direct_arm refuses --resume with views / colour perms / two answers (hv-r1b lost 2 of 3 variants to it, 10-25)
+  case "$VARGS" in *--augment*|*--color-perm*|*--two-answers*|*--joint-tests*|*--rule-transfer*|*--hint-file*|*--repair-on-eos*) RESUME=();;
+    *) RESUME=(--resume);; esac
   ( python3 $R/direct_arm.py --challenges $R/arc-agi-2_evaluation_challenges.json --targets $R/panel_v60.json \
       --out $OUT/v_$VNAME --base-url http://127.0.0.1:$PORT --model fnx --effort xhigh --max-tokens 65536 \
       --attempts 1 --concurrency 16 --chain-tests --context-tokens 98304 --seed-base 20261031 \
-      --template $R/arcprize_system_prompt.txt --resume --save-traces "${EXTRA[@]}" ) > $OUT/v_$VNAME.log 2>&1 & CP=$!
+      --template $R/arcprize_system_prompt.txt "${RESUME[@]}" --save-traces "${EXTRA[@]}" ) > $OUT/v_$VNAME.log 2>&1 & CP=$!
   while kill -0 $CP 2>/dev/null; do
     claimed && { kill $CP; echo "stopped for ARC-3 claim" >> $OUT/v_$VNAME.log; break 2; }
     [ $(date +%s) -ge $HARD ] && { kill $CP; echo "stopped at the wall cap" >> $OUT/v_$VNAME.log; break 2; }

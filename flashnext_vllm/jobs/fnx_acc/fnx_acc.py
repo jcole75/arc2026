@@ -73,6 +73,7 @@ SEED = os.environ.get("FNX_ACC_SEED", "20261021")
 CHALLENGES = fb.JOB / os.environ.get("FNX_ACC_CHALLENGES", "eval120_challenges.json")
 SOLUTIONS = fb.JOB / os.environ.get("FNX_ACC_SOLUTIONS", "eval_solutions.json")
 OUT = fb.OUT / "acc"
+NO_RESUME = {"--augment", "--color-perm", "--two-answers", "--joint-tests", "--rule-transfer", "--hint-file", "--repair-on-eos"}
 
 
 def score(direct: Path) -> dict:
@@ -246,7 +247,10 @@ def run_arm(arm):
             vc[vc.index("--out") + 1] = str(direct / f"v_{v['name']}")
             vc[vc.index("--template") + 1] = str(fb.JOB / ("h_" + v["template"]))
             vc[vc.index("--concurrency") + 1] = str(len(json.loads(TARGETS.read_text())))
-            cmds.append(vc + [str(x) for x in v.get("args", [])])
+            va = [str(x) for x in v.get("args", [])]
+            if NO_RESUME & set(va):  # direct_arm refuses --resume with these (hv-r1b lost 2 of 3 variants to it, 10-25)
+                vc.remove("--resume")
+            cmds.append(vc + va)
         runner = ("import json, subprocess, sys\ncmds = json.loads(sys.argv[1])\n"
                   "ps = [subprocess.Popen(c) for c in cmds]\nsys.exit(max(p.wait() for p in ps))\n")
         fb.event("variants_start", n=len(cmds))

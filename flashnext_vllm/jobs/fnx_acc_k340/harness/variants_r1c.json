@@ -1,0 +1,30 @@
+[
+ {
+  "name": "A0_control",
+  "template": "v00_base.txt",
+  "args": []
+ },
+ {
+  "name": "A2_rot90",
+  "template": "v00_base.txt",
+  "args": [
+   "--augment",
+   "rot90"
+  ]
+ },
+ {
+  "name": "A3_colorperm",
+  "template": "v00_base.txt",
+  "args": [
+   "--color-perm",
+   "7"
+  ]
+ },
+ {
+  "name": "A4_two_answers",
+  "template": "v00_base.txt",
+  "args": [
+   "--two-answers"
+  ]
+ }
+]
