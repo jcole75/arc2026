@@ -34,3 +34,18 @@ stack as above.
   trimming the carried reasoning.
 - More than half of first passes cap at 64k here (40 lanes on one RTX); length is the main limiter, which is what the
   RL line targets.
+
+## Prompt familiarity probe (Jack's hypothesis: Qwen tuned on the ARC Prize harness prompt; 10-25 17:15–17:58 CT, GH200)
+scripts/prompt_familiarity.py: mean log-prob per token from one prefill (vLLM prompt_logprobs), stock FN NVFP4 on the
+GH200. Stopped after 1 full task + 1 partial to free the GPU for the fast stack; rows in prompt_familiarity_fnx_nvfp4_20261025.jsonl.
+| template (task 135a2760) | instruction text | grids |
+|---|---:|---:|
+| ARC Prize original | **−1.77** | **−0.73** |
+| paraphrase 1 | −3.24 | −0.97 |
+| paraphrase 2 | −3.50 | −0.96 |
+| original sentences, shuffled order | −3.65 | −1.06 |
+(task 136b0064, original: instruction −1.77, grids −0.87.) The original wording is ~1.5–1.9 nats/token more predictable
+than equally plain paraphrases, and the **same words in another order lose all of it**, so the exact sequence is
+memorised, not just natural. The grids are also more predictable under the original framing. Consistent with tuning on
+ARC Prize harness traces; keep the exact prompt for the entry and the RL rollouts. (n = 1–2 tasks; the gap is large
+relative to task-to-task spread, but a full 6-task run is still to do.)

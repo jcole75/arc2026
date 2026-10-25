@@ -1,0 +1,5 @@
+{"task": "135a2760", "template": "arcprize", "instruction": [-1.7706, 77], "markers": [-7.6909, 28], "grids": [-0.7338, 5713]}
+{"task": "135a2760", "template": "para1", "instruction": [-3.2351, 80], "markers": [-9.1922, 28], "grids": [-0.9694, 5713]}
+{"task": "135a2760", "template": "para2", "instruction": [-3.5046, 71], "markers": [-10.0003, 28], "grids": [-0.9613, 5713]}
+{"task": "135a2760", "template": "shuffled", "instruction": [-3.6513, 77], "markers": [-9.7759, 28], "grids": [-1.0646, 5713]}
+{"task": "136b0064", "template": "arcprize", "instruction": [-1.7672, 77], "markers": [-6.7622, 28], "grids": [-0.8704, 3075]}
