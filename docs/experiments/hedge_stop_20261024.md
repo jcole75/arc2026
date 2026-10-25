@@ -53,3 +53,15 @@ Both held-out sets agree: ~20–25 % fewer tokens for ≤ 1 lost solve in 30–4
   vs 16.5 / 64.4k → about +9 %, not the +25 % of the offline estimate. The live stop fires more often (23 of 58)
   than the threshold implied on the tuning runs.
 - Forced answers after a stop never helped (0 of 23): drop `--hedge-force-tokens` to save the 2k tokens each.
+
+## Live result: hs-v60-h2440 (`--hedge-stop 24576:24,40960:21`, baseline prompt, seed 20261031)
+58 finished: **14 solved, mean 42.0k tokens** (−35 % vs the baseline mean 64.4k), 9 capped. 29 outputs stopped (22 at
+24k, 7 at 40k); forced answers right: 0.
+- Not stopped (29 outputs): 14 solved here, 13 and 13 in the two baseline seeds → no harm to the outputs it lets run.
+- Stopped (29): the baseline solved 6 (seed 20261031) and 1 (seed 20261032) of them → ~3.5 expected solves lost.
+- Against the baseline mean (16.5 solves, 64.4k): −15 % solves for −35 % tokens = **+30 % solves per token**.
+  The 40k-only arm (10 solved, 50.3k) had the odd drop on outputs it did not touch (10 vs 14); the two-checkpoint arm
+  does not, so that drop looks like seed noise.
+- Reading: the hedge stop trades solves for tokens at a good rate, but it does not "preserve solves" on a fixed panel.
+  It pays when freed tokens buy coverage (Kaggle runs reach 66–76 of 172 outputs). The test that decides it is a
+  full-length timed run on the entry stack, 172 outputs, hedge-stop vs control.
