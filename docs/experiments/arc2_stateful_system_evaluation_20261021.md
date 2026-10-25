@@ -46,3 +46,22 @@ sound engineering and can be mined for the gate implementation; the game loop an
 
 Snapshot scoring script: inline in the 10-21 session (reads `controller_state.json` + `episode/journal.json`); direct-arm
 numbers via the GH200 `submission.json` files under `/lambda/nfs/east-3/arc2026-drm/runs/*eval120*/`.
+
+## Addendum 2026-10-25: history handling compared with the ARC-3 harness (user question)
+The ARC-3 entry (Franzen Milestone-2 / Duck `ToolAgent`) keeps **one append-only conversation per game with every earlier
+reasoning block preserved** (`ARC3_PRESERVE_THINKING=1`; the Qwen3.8 templates render historical reasoning unless
+`preserve_thinking` is false). It trims rarely and deeply (about 116k → 57k tokens, newest turns kept; 357 trims in
+9,079 calls; ~94 % prefix-cache hits) and carries a small model-written "World model / Plan" block that is wiped at level
+changes. Its own ablations: dropping earlier reasoning 0.58× levels at +66 % completion tokens; forced forgetting
+0.83× levels at +35–85 % tokens per action; rolling summaries harmful; keeping condensed notes across levels null.
+
+Codex's stateful ARC-2 solver is built the opposite way: every turn is a fresh actor, earlier reasoning is never copied
+forward, and continuity rides on four ≤500-character notes plus boards and training feedback, under a 16K per-turn
+ceiling. That is the ARC-3 "no preserved reasoning + forced forgetting + condensed notes" condition, all three of which
+lost there, and it matches what we saw here: re-derivation every turn, five native tasks spending their full 131k
+allowance without a training fit, 1/23 exact.
+
+Our production direct arm does match the ARC-3 mechanism where it applies: one long uninterrupted reasoning stream per
+output (65k cap) and, for the follow-up turn, the same conversation with the first attempt's reasoning rendered (the
+default template keeps it). The exception is `try2_messages` with `--tail-priority finish`, which strips that reasoning
+when the context has no room (the alternative there is no follow-up at all, so it is not the ARC-3 comparison).
