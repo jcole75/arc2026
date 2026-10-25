@@ -26,6 +26,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +hum      --linear-backend humming for the NVFP4 MLPs
   +simple   NCCL_PROTO=Simple        +tree     NCCL_ALGO=Tree        +p2psys  NCCL_P2P_LEVEL=SYS
   +p2poff   NCCL_P2P_DISABLE=1       +ch8/ch16 NCCL_MIN_NCHANNELS=8/16   +shmcpy  NCCL_SHM_USE_CUDA_MEMCPY=1
+  +dual     two TP4 servers on the four GPUs under CUDA MPS, half the lanes each (overlap probe); +nomps: without MPS
   +ncdbg    NCCL_DEBUG=INFO, NCCL_DEBUG_SUBSYS=INIT,ENV,TUNING (did NCCL see NCCL_PROTO / NCCL_ALGO?)
   +ltk      ARC2_FNX_LOGITS_TOPK=20 (top-k logits gather instead of the full-vocab all-gather)
   +fp8o     Qwen/Qwen3.8-27B BF16 quantized online by vLLM (--quantization fp8: per-tensor W8A8, CUTLASS FP8 GEMMs on
@@ -104,26 +105,30 @@ def kind_of(mods) -> str:
     return "fp8" if "fp8w" in mods else "nvq" if "nvq" in mods else "bf16" if "fp8o" in mods else "nvfp4"
 
 
-def argv(spec: str) -> tuple[list, dict, int]:
+def argv(spec: str, port: int = PORT, dual: bool = False) -> tuple[list, dict, int]:
+    """dual: one of two servers sharing the four GPUs (research loop 10-25 02:56: two TP4 servers under CUDA MPS overlap
+    one server's all-reduce with the other's compute): half the lanes, Q27_DUAL_UTIL of the memory, stock allocator,
+    no host KV tier."""
     head, *mods = spec.split("+")
     if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
         mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8", "ch16", "shmcpy"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8", "ch16", "shmcpy", "dual", "nomps"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
     batch = 2048 if "b2k" in mods else 4096 if "b4k" in mods else 8192
     kind = kind_of(mods)
     model = MODELS[kind][2]
-    a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", PORT,
+    seqs = max(1, lanes // 2) if dual else lanes
+    a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", port,
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
          *(["--quantization", "compressed-tensors"] if kind in CT else ["--quantization", "fp8"] if kind == "bf16" else []),
-         "--max-model-len", 81920, "--max-num-seqs", lanes, "--max-num-batched-tokens", batch,
-         "--gpu-memory-utilization", "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
+         "--max-model-len", 81920, "--max-num-seqs", seqs, "--max-num-batched-tokens", batch,
+         "--gpu-memory-utilization", os.environ.get("Q27_DUAL_UTIL", "0.45") if dual else "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
          # cumem (VMM) buffers cannot be shared over CUDA IPC: custom / FlashInfer all-reduce failed graph capture with
          # custom_all_reduce.cuh:164 'invalid argument' (10-24), so those arms keep the stock allocator
-         *([] if {"car", "fipc"} & set(mods) else ["--enable-cumem-allocator"]),
+         *([] if {"car", "fipc"} & set(mods) or dual else ["--enable-cumem-allocator"]),
          "--kv-cache-dtype", "int4_per_token_head" if "int4kv" in mods else "fp8" if kind in {"bf16", "fp8c", "i8", "w4"} else "auto",
          "--reasoning-parser", "qwen3", "--language-model-only", "--no-enable-log-requests", "--enable-prefix-caching"]
     if "pp2" in mods:
@@ -140,11 +145,11 @@ def argv(spec: str) -> tuple[list, dict, int]:
         a += ["--kernel-config", json.dumps({"linear_backend_per_quant": {"nvfp4_w4a16": "humming"}})]
     if mtp:
         a += ["--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": mtp})]
-    if "nohost" not in mods:
+    if "nohost" not in mods and not dual:
         a += ["--kv-offloading-size", "32", "--kv-offloading-backend", "native"]
     # expandable segments only with cumem: vLLM refuses the host KV tier (OffloadingConnector) with expandable
     # segments unless cumem is on, and the IPC all-reduce arms run without cumem
-    env = {} if {"car", "fipc"} & set(mods) else {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    env = {} if {"car", "fipc"} & set(mods) or dual else {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
     if "hum" in mods:
         env.update(nvrtc_env())
     if "fcar" in mods:
@@ -286,6 +291,101 @@ def arm(spec: str):
     fb.mark(f"q27_{tag}", ok=True)
 
 
+MPS_ENV = {"CUDA_MPS_PIPE_DIRECTORY": str(fb.OUT / "mps" / "pipe"), "CUDA_MPS_LOG_DIRECTORY": str(fb.OUT / "mps" / "log")}
+
+
+def start_mps() -> bool:
+    for v in MPS_ENV.values():
+        Path(v).mkdir(parents=True, exist_ok=True)
+    try:
+        r = subprocess.run(["nvidia-cuda-mps-control", "-d"], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, **MPS_ENV))
+        ok, note = r.returncode == 0, (r.stdout + r.stderr)[:200]
+    except Exception as exc:  # noqa: BLE001
+        ok, note = False, repr(exc)[:200]
+    fb.event("mps_start", ok=ok, note=note)
+    return ok
+
+
+def stop_mps():
+    subprocess.run("echo quit | nvidia-cuda-mps-control", shell=True, timeout=60, check=False,
+                   env=dict(os.environ, **MPS_ENV))
+
+
+def arm_dual(spec: str):
+    """Two TP4 servers on the same four GPUs (ports PORT, PORT+1), each with half the lanes, under CUDA MPS unless
+    +nomps; two clients on disjoint halves of the panel; the score is the sum of both servers' steady tok/s."""
+    tag = spec.replace("+", "_")
+    if (fb.OUT / "phases" / f"q27_{tag}.done").exists():
+        return
+    d = fb.OUT / f"q27_{tag}"
+    d.mkdir(exist_ok=True)
+    m = spec.split("+")
+    download(kind_of(m))
+    mps = "nomps" not in m and start_mps()
+    bases, procs, ready = [], [], []
+    for i in range(2):
+        a, env, lanes = argv(spec, port=PORT + i, dual=True)
+        if mps:
+            env = {**env, **MPS_ENV}
+        r = fb.start_server(a, d / f"server_{'ab'[i]}.log", env_extra=env, port=PORT + i, ready_timeout=2400)
+        procs.append(fb.SERVER["p"])
+        ready.append(r)
+        bases.append(f"http://127.0.0.1:{PORT + i}")
+        if not r:
+            break
+    if not all(ready) or len(ready) < 2:
+        fb.mark(f"q27_{tag}", ok=False, reason="server")
+        for p in procs:
+            fb.SERVER["p"] = p
+            fb.stop_server()
+        if mps:
+            stop_mps()
+        return
+    for i, b in enumerate(bases):
+        fb.smoke(b, d / f"smoke_{'ab'[i]}.json")
+    ch = json.loads((fb.JOB / "arc-agi-2_evaluation_challenges.json").read_text())
+    tg = (json.loads((fb.JOB / "targets30.json").read_text()) if PANEL == "targets30"
+          else [[t, i] for t in sorted(ch) for i in range(len(ch[t]["test"]))])
+    secs = int(min(MINUTES * 60, fb.left() - 600))
+    clients, samplers = [], []
+    for i, b in enumerate(bases):
+        (d / f"targets_{'ab'[i]}.json").write_text(json.dumps(tg[i::2]))
+        cmd = [sys.executable, "-u", fb.JOB / "direct_arm.py", "--challenges", fb.JOB / "arc-agi-2_evaluation_challenges.json",
+               "--out", d / f"client_{'ab'[i]}", "--targets", d / f"targets_{'ab'[i]}.json", "--base-url", b, "--model", "fnx",
+               "--effort", "xhigh", "--max-tokens", 65536, "--attempts", 1, "--concurrency", lanes // 2 + 1,
+               "--seed-base", 20261024, "--template", fb.JOB / "arcprize_system_prompt.txt", "--deadline-seconds", secs,
+               "--chain-tests", "--context-tokens", 81920, "--min-useful-tokens", 1024]
+        sm = fb.vllm_metrics.Sampler(b, d / f"metrics_{'ab'[i]}.jsonl")
+        sm.start()
+        samplers.append(sm)
+        clients.append(subprocess.Popen(list(map(str, cmd)), stdout=open(d / f"client_{'ab'[i]}.log", "a"),
+                                        stderr=subprocess.STDOUT, env=fb.ENV_BASE))
+    fb.event("client_start", arm=spec, lanes=lanes, seconds=secs, servers=2, mps=bool(mps))
+    t0 = time.time()
+    for c in clients:
+        try:
+            c.wait(timeout=max(1, secs + 60 - (time.time() - t0)))
+        except subprocess.TimeoutExpired:
+            c.kill()
+    for sm in samplers:
+        sm.stop()
+    parts = [steady(sm.samples, WARM * 60) for sm in samplers]
+    s = {"arm": spec, "lanes": lanes, "servers": 2, "mps": bool(mps), "server_ready_seconds": ready, "parts": parts}
+    for k in ("steady_tok_s", "whole_tok_s", "running", "waiting"):
+        s[k] = round(sum(p.get(k, 0) or 0 for p in parts), 1)
+    s["kv_max"] = max(p.get("kv_max", 0) or 0 for p in parts)
+    s["preemptions"] = sum(p.get("preemptions", 0) or 0 for p in parts)
+    (d / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
+    fb.event("score", **{k: s[k] for k in ("arm", "steady_tok_s", "whole_tok_s", "running", "waiting", "kv_max", "preemptions", "mps")})
+    for p in procs:
+        fb.SERVER["p"] = p
+        fb.stop_server()
+    if mps:
+        stop_mps()
+    fb.mark(f"q27_{tag}", ok=True)
+
+
 def main():
     fb.event("start", job="q27_speed", arms=ARMS, minutes=MINUTES, budget=fb.BUDGET)
     if not fb.PY.exists():  # /tmp is wiped on a Spot restart while /kaggle/working (and its .done marks) is restored
@@ -308,7 +408,7 @@ def main():
             fb.event("skip", arm=spec, reason="budget")
             continue
         try:
-            arm(spec)
+            (arm_dual if "dual" in spec.split("+") else arm)(spec)
         except Exception as exc:  # noqa: BLE001 - one failed arm must not stop the rest
             fb.event("arm_failed", arm=spec, error=repr(exc)[:300])
             fb.stop_server()
