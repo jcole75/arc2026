@@ -59,7 +59,13 @@ MODEL = MODELS["nvfp4"][2]
 ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
 WARM = float(os.environ.get("Q27_WARM", "6"))  # minutes ignored at the start (prefill burst, ramp)
-PANEL = os.environ.get("Q27_PANEL", "eval120")  # eval120 = speed window; targets30 = accuracy (Jack's 30-output panel)
+PANEL = os.environ.get("Q27_PANEL", "eval120")
+# Q27_PROFILE=1: torch profiler on the server (VLLM_TORCH_PROFILER_DIR under the arm dir); at minute WARM + 2 of the
+# window one /start_profile ... /stop_profile of Q27_PROFILE_SECONDS, so the trace holds steady-state decode steps
+# (research loop 10-24 21:13: the 220 ms step is 40 ms fixed + 3.25 ms per lane, ~4x the per-lane roofline; only a
+# kernel trace says which class carries the slope)
+PROFILE = os.environ.get("Q27_PROFILE") == "1"
+PROFILE_SECONDS = float(os.environ.get("Q27_PROFILE_SECONDS", "4"))  # eval120 = speed window; targets30 = accuracy (Jack's 30-output panel)
 PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -145,6 +151,47 @@ def argv(spec: str) -> tuple[list, dict, int]:
     return a, env, lanes
 
 
+def post_json(path: str, body: dict | None = None, timeout: float = 120) -> tuple[int, str]:
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(BASE + path, data=json.dumps(body or {}).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")[:4000]
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")[:4000]
+    except Exception as exc:  # noqa: BLE001
+        return -1, repr(exc)[:400]
+
+
+def logprobs_probe(d: Path):
+    """Does this server return top-20 logprobs under its speculative config (research loop 0bk)? One short chat
+    request; the answer gates the entropy / </think>-rank stop signals of the G2 dive."""
+    code, body = post_json("/v1/chat/completions", {"model": "fnx", "messages": [{"role": "user", "content": "2+2="}],
+                                                    "max_tokens": 16, "logprobs": True, "top_logprobs": 20,
+                                                    "chat_template_kwargs": {"enable_thinking": False}}, 300)
+    n = None
+    try:
+        lp = (json.loads(body)["choices"][0].get("logprobs") or {}).get("content") or []
+        n = len(lp[0].get("top_logprobs") or []) if lp else 0
+    except Exception:  # noqa: BLE001
+        pass
+    (d / "logprobs_probe.json").write_text(json.dumps({"status": code, "top_logprobs_returned": n, "body": body[:1500]}, indent=1))
+    fb.event("logprobs_probe", status=code, top_logprobs=n)
+
+
+def profile_once(d: Path, after_s: float):
+    time.sleep(after_s)
+    t = time.time()
+    c1, b1 = post_json("/start_profile")
+    time.sleep(PROFILE_SECONDS)
+    c2, b2 = post_json("/stop_profile", timeout=1800)
+    files = sorted(str(p.relative_to(d)) for p in (d / "profile").rglob("*")) if (d / "profile").exists() else []
+    fb.event("profile", start=c1, stop=c2, seconds=round(time.time() - t, 1), files=len(files),
+             mb=round(sum((d / f).stat().st_size for f in files) / 1e6, 1) if files else 0, note=(b1 + " | " + b2)[:200])
+
+
 def steady(rows: list[dict], warm_s: float) -> dict:
     rows = [r for r in rows if "error" not in r]
     if len(rows) < 3:
@@ -168,6 +215,8 @@ def arm(spec: str):
     d = fb.OUT / f"q27_{tag}"
     d.mkdir(exist_ok=True)
     a, env, lanes = argv(spec)
+    if PROFILE:
+        env["VLLM_TORCH_PROFILER_DIR"] = str(d / "profile")
     m = spec.split("+")
     download(kind_of(m))
     ready = fb.start_server(a, d / "server.log", env_extra=env, port=PORT, ready_timeout=2400)
@@ -176,6 +225,7 @@ def arm(spec: str):
         fb.stop_server()
         return
     fb.smoke(BASE, d / "smoke.json")
+    logprobs_probe(d)
     ch = json.loads((fb.JOB / "arc-agi-2_evaluation_challenges.json").read_text())
     tg = (json.loads((fb.JOB / "targets30.json").read_text()) if PANEL == "targets30"
           else [[t, i] for t in sorted(ch) for i in range(len(ch[t]["test"]))])
@@ -191,6 +241,8 @@ def arm(spec: str):
     fb.event("client_start", arm=spec, lanes=lanes, seconds=secs)
     with open(d / "client.log", "a") as fh:
         client = subprocess.Popen(list(map(str, cmd)), stdout=fh, stderr=subprocess.STDOUT, env=fb.ENV_BASE)
+        if PROFILE:
+            profile_once(d, (WARM + 2) * 60)
         try:
             client.wait(timeout=secs + 60)
         except subprocess.TimeoutExpired:

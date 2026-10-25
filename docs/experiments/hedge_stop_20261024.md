@@ -65,3 +65,15 @@ Both held-out sets agree: ~20–25 % fewer tokens for ≤ 1 lost solve in 30–4
 - Reading: the hedge stop trades solves for tokens at a good rate, but it does not "preserve solves" on a fixed panel.
   It pays when freed tokens buy coverage (Kaggle runs reach 66–76 of 172 outputs). The test that decides it is a
   full-length timed run on the entry stack, 172 outputs, hedge-stop vs control.
+
+## Relative (RPDI-form) rule: closed (24 Oct, 23:30)
+Research loop 22:53 proposed the RPDI form: at each paragraph break past 16k, stop when the hedge rate in the last 8k
+tokens ≥ λ × the trace's own mean so far (plus an absolute floor). Offline replay (`scratchpad/stopan/relative.py`,
+tuned on rounds 2–4 + hs1, 310 outputs; held out: v60 three prompt arms + baseline seed 2, 285 outputs, 78 solved):
+| rule | held-out solves | tokens | solves per token |
+|---|---|---|---|
+| λ 1.5, floor 25 (≥97 % train solves) | 77/78 | 97 % | ×1.01 |
+| λ 1.25, floor 25 (≥85 %) | 74/78 | 86 % | ×1.11 |
+| absolute 24k:24 + 40k:21 (current) | 69/78 | 66 % | ×1.35 |
+The relative form rarely fires on ARC traces, which hedge at a steady rate from the start; the absolute threshold is
+what catches them. Keep the absolute rule.
