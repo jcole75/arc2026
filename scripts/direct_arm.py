@@ -799,10 +799,33 @@ def main():
                              "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
 
     def post(body):
-        req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=86400) as r:
-            return json.load(r)
+        """One chat request. A 400 for a prompt that leaves less than max_tokens of context (vLLM: "... contains N
+        input tokens ...") is retried with max_tokens clamped to the room left (10-25: the 5 longest eval prompts got
+        no answer at an 81,920 cap in a 98,304 context, in every run). The response then carries clamped_max_tokens."""
+        n_in, last = 0, ""
+        for _ in range(4):
+            req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=86400) as r:
+                    resp = json.load(r)
+                if n_in:
+                    resp["clamped_max_tokens"] = body["max_tokens"]
+                return resp
+            except urllib.error.HTTPError as e:
+                if e.code != 400:
+                    raise
+                last = e.read().decode("utf-8", "replace")[:400]
+                m = re.search(r"contains (at least )?(\d+) input tokens", last)
+                if not m:
+                    raise urllib.error.HTTPError(e.url, e.code, last[:300], e.headers, None) from None
+                # 0.30 reports a lower bound ("at least N") when it tokenized only up to the room it was asked to leave
+                n_in = max(int(m.group(2)) + 64, n_in + 1) if not m.group(1) else n_in + max(1024, (args.context_tokens - n_in) // 2)
+                room = args.context_tokens - n_in - 64
+                if room < max(256, args.min_useful_tokens // 2):
+                    raise urllib.error.HTTPError(e.url, e.code, f"no room for the prompt: {last[:200]}", e.headers, None) from None
+                body = dict(body, max_tokens=min(body["max_tokens"], room))
+        raise RuntimeError(f"chat request refused (400) after clamping: {last}")
 
     def try2_messages(history, hist_tokens, followup, cap):
         """(messages, max_tokens) for an attempt's try 2 (Son, 24-Oct: every attempt with an answer gets one). The
@@ -932,6 +955,8 @@ def main():
                     rec["hedge"] = resp["hedge"]
                 else:
                     resp = post(body)
+                if resp.get("clamped_max_tokens"):
+                    rec["max_tokens"] = resp["clamped_max_tokens"]
                 c = resp["choices"][0]
                 content = c["message"].get("content") or ""
                 reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
@@ -1028,8 +1053,9 @@ def main():
                 resp = hedge_post(body)
                 rec["hedge"] = resp["hedge"]
             else:
-                with urllib.request.urlopen(req, timeout=86400) as r:
-                    resp = json.load(r)
+                resp = post(body)
+            if resp.get("clamped_max_tokens"):
+                rec["max_tokens"] = resp["clamped_max_tokens"]
             c = resp["choices"][0]
             content = c["message"].get("content") or ""
             if isinstance(j, tuple):
