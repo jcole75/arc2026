@@ -60,12 +60,13 @@ ARMS = [a for a in os.environ.get("Q27_ARMS", "n32").split(",") if a]
 MINUTES = float(os.environ.get("Q27_MINUTES", "22"))
 WARM = float(os.environ.get("Q27_WARM", "6"))  # minutes ignored at the start (prefill burst, ramp)
 PANEL = os.environ.get("Q27_PANEL", "eval120")
-# Q27_PROFILE=1: torch profiler on the server (VLLM_TORCH_PROFILER_DIR under the arm dir); at minute WARM + 2 of the
-# window one /start_profile ... /stop_profile of Q27_PROFILE_SECONDS, so the trace holds steady-state decode steps
+# Q27_PROFILE=1: torch profiler on the server (--profiler-config, traces under <arm>/profile); at minute WARM + 2 of
+# the window one /start_profile ... /stop_profile capturing Q27_PROFILE_ITERS steady-state engine steps
 # (research loop 10-24 21:13: the 220 ms step is 40 ms fixed + 3.25 ms per lane, ~4x the per-lane roofline; only a
 # kernel trace says which class carries the slope)
 PROFILE = os.environ.get("Q27_PROFILE") == "1"
-PROFILE_SECONDS = float(os.environ.get("Q27_PROFILE_SECONDS", "4"))  # eval120 = speed window; targets30 = accuracy (Jack's 30-output panel)
+PROFILE_SECONDS = float(os.environ.get("Q27_PROFILE_SECONDS", "12"))  # wall time before /stop_profile
+PROFILE_ITERS = int(os.environ.get("Q27_PROFILE_ITERS", "30"))  # engine steps captured (max_iterations); ~7 s at 220 ms  # eval120 = speed window; targets30 = accuracy (Jack's 30-output panel)
 PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -215,8 +216,10 @@ def arm(spec: str):
     d = fb.OUT / f"q27_{tag}"
     d.mkdir(exist_ok=True)
     a, env, lanes = argv(spec)
-    if PROFILE:
-        env["VLLM_TORCH_PROFILER_DIR"] = str(d / "profile")
+    if PROFILE:  # vLLM 0.30: --profiler-config (the VLLM_TORCH_PROFILER_DIR env is gone); endpoints /start_profile, /stop_profile
+        a += ["--profiler-config", json.dumps({"profiler": "torch", "torch_profiler_dir": str(d / "profile"),
+                                               "torch_profiler_with_stack": False, "ignore_frontend": True,
+                                               "max_iterations": PROFILE_ITERS})]
     m = spec.split("+")
     download(kind_of(m))
     ready = fb.start_server(a, d / "server.log", env_extra=env, port=PORT, ready_timeout=2400)
