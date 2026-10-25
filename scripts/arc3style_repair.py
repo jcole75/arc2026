@@ -123,9 +123,10 @@ class Runner:
         return [json.loads(l) for l in open(p) if l.strip()] if p.exists() else []
 
     def request(self, messages, cap, seed, effort):
+        kw = ({"enable_thinking": False} if effort == "off" else {"reasoning_effort": effort})
         body = {"model": self.a.model, "messages": messages, "max_tokens": cap, "seed": seed,
                 "temperature": 1.0, "top_p": 0.95, "top_k": 20,
-                "chat_template_kwargs": {"reasoning_effort": effort, "preserve_thinking": self.a.arm == "P"}}
+                "chat_template_kwargs": {**kw, "preserve_thinking": self.a.arm == "P"}}
         t0 = time.time()
         r = post(self.a.base_url, body)
         c = r["choices"][0]
@@ -226,10 +227,12 @@ def main():
     r.add_argument("--base-url", default="http://127.0.0.1:18090"); r.add_argument("--model", default="q27")
     # v1 (12,288 at xhigh) capped out in both arms on the first output while still deliberating about code robustness;
     # the effort level is a system-prompt line (medium = none), so the code turn runs at medium and the repair at xhigh
-    r.add_argument("--program-cap", type=int, default=16384); r.add_argument("--repair-cap", type=int, default=20480)
+    r.add_argument("--program-cap", type=int, default=8192); r.add_argument("--repair-cap", type=int, default=20480)
     # v2 (medium, 16k) still capped out: arm S re-derived the rule, arm P hand-simulated every training pair before
     # writing code. v3 tells the model the harness executes the code (as in the ARC-3 agent loop) and runs it at low.
-    r.add_argument("--program-effort", default="low", choices=["xhigh", "medium", "low"])
+    # v3 (low, 16k): the 27B ignores the "keep thinking brief" line (61k chars, no code). v4: no thinking on the code
+    # turn, so arm P transcribes the rule it reasoned out and arm S must write it without that reasoning.
+    r.add_argument("--program-effort", default="off", choices=["off", "xhigh", "medium", "low"])
     r.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     r.add_argument("--max-repairs", type=int, default=1); r.add_argument("--concurrency", type=int, default=1)
     s = sub.add_parser("score")
