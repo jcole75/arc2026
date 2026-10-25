@@ -5,8 +5,9 @@ The pruned directory (prune_experts.py) symlinks the hybrid's PLE shards and lis
 model.safetensors.index.json. This script:
   1. downloads the BF16 PLE shards of Qwen/Qwen3.8-Flash-Next (the shards that hold `ple_embedding.ngram_embedding`
      tensors; ~100 GB) into BF16_DIR, unless present;
-  2. symlinks them into MODEL_DIR and points every PLE embedding tensor of the index at them; drops the FP8 table's
-     scale entries; files that then hold no listed tensor are left out of the index (vLLM loads index-listed files);
+  2. extracts the PLE tensors into PLE-only safetensors files in MODEL_DIR (the BF16 shards also hold other layer
+     weights, which must not be loaded) and points every PLE embedding tensor of the index at them; drops the FP8
+     table's scale entries; files that then hold no listed tensor leave the index (vLLM loads index-listed files);
   3. removes `ple_embedding_dtype` from config.json so vLLM allocates the table in the model dtype (with the
      arc2_fnx_plugins ple_bf16 patch for the auto-round quant config).
 Refuses if a hybrid PLE shard also holds non-PLE tensors (they would drop out of the index with it).
@@ -56,7 +57,7 @@ def download(repo: str, revision: str | None, bf16_dir: Path, log=print) -> dict
     return index
 
 
-def swap(model_dir: Path, bf16_dir: Path, bf16_index: dict, dry_run=False, log=print) -> dict:
+def swap(model_dir: Path, bf16_dir: Path, bf16_index: dict, dry_run=False, log=print, keep_sources=False) -> dict:
     idx_path = model_dir / "model.safetensors.index.json"
     index = json.loads(idx_path.read_text())
     wm = index["weight_map"]
@@ -81,16 +82,40 @@ def swap(model_dir: Path, bf16_dir: Path, bf16_index: dict, dry_run=False, log=p
     if dry_run:
         log(f"would move {moved} PLE tensors onto {len(files)} BF16 shards, drop {len(wm) - len(new_wm) - 0} entries")
         return {"moved": moved, "files": sorted(files)}
+    # The BF16 repo's shards hold the PLE tensors next to other layer weights (BF16 experts, projections), and vLLM
+    # loads every tensor of a listed file, so the PLE tensors are extracted into PLE-only files (10-25: a BF16
+    # down_proj reached the INT4 MoE layer and the load failed). Each source shard is deleted after extraction.
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+    out_files = {}
     for f in sorted(files):
-        src, dst = bf16_dir / f, model_dir / f
-        if not src.exists():
-            raise SystemExit(f"missing BF16 shard {src}")
-        if dst.is_symlink() or dst.exists():
-            dst.unlink()
-        os.symlink(src.resolve(), dst)
-    # sanity: the BF16 tensors are BF16 and have the expected 2-D shape
+        src = bf16_dir / f
+        out = model_dir / ("ple-bf16-" + f)
+        if not out.exists():
+            if not src.exists():
+                raise SystemExit(f"missing BF16 shard {src}")
+            tensors = {}
+            with safe_open(str(src), framework="pt") as fh:
+                for n in fh.keys():
+                    if PLE_KEY in n:
+                        tensors[n] = fh.get_tensor(n)
+            if not tensors:
+                raise SystemExit(f"{f} holds no PLE tensors")
+            tmp = out.with_suffix(".tmp")
+            save_file(tensors, str(tmp), metadata={"format": "pt"})
+            os.replace(tmp, out)
+            if not keep_sources:
+                src.unlink()
+        out_files[f] = out.name
+    for n, f in list(new_wm.items()):
+        if PLE_KEY in n:
+            new_wm[n] = out_files[f]
+    files = set(out_files.values())
+    # sanity: the extracted tensors are BF16 and 2-D, and the files hold nothing else
     h = header(model_dir / sorted(files)[0])
-    t = next(v for k, v in h.items() if PLE_KEY in k)
+    if any(PLE_KEY not in k for k in h):
+        raise SystemExit("PLE-only file holds other tensors")
+    t = next(iter(h.values()))
     if t["dtype"] != "BF16" or len(t["shape"]) != 2:
         raise SystemExit(f"unexpected BF16 PLE tensor {t}")
     index["weight_map"] = new_wm
