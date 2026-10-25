@@ -19,3 +19,18 @@ or conditional yield ≥ 0.15 (first-pass rerun yield is ~0.09).
 - **Lost to a launcher bug** (fnx_acc always passed --resume, which direct_arm refuses with views / colour perms / two
   answers; fixed in 6b2feff7): A2 rot90, A3 colour-perm, A4 two-answers. Rerun as round 1c (queued, same seed, with a
   second control).
+
+## Second pass: continue capped reasoning vs fresh rerun (sph-resume / sph-noresume; 10-25 14:38–17:50 CT, $2.6 each)
+Full 172 eval outputs, 3-h timed window, first pass then tail pass (`--tail-priority finish`, 2 tries), same seed and
+stack as above.
+| arm | solved /172 | attempt_1 | attempt_2 only | answered | first pass capped | tail tries | tokens (first / follow-up / tail) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| fresh rerun (noresume) | 58 | 53 | 5 | 82 | 96/172 | 82 | 9.19M / 0.83M / 2.09M |
+| **continue capped (resume)** | **70** | 67 | 3 | 130 | 89/167 | 118 | 8.57M / 1.23M / 1.64M |
+- **Continuing capped outputs beats a fresh rerun by +12 of 172** at the same budget (answered 130 vs 82: a capped first
+  pass already holds most of the work). This confirms the entry's continue-capped second pass (Son's setting); fresh
+  reruns are the wrong use of spare time. 70/172 (40.7 %) is the best timed FN number on this panel so far (63 earlier).
+- 3 resume tries hit "no room for the prompt" (prompt + carried reasoning > 98,304 context); small, fixable by
+  trimming the carried reasoning.
+- More than half of first passes cap at 64k here (40 lanes on one RTX); length is the main limiter, which is what the
+  RL line targets.
