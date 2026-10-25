@@ -25,6 +25,7 @@ Arms (Q27_ARMS, comma list; "+"-joined modifiers on a lane count, e.g. "n32,n32+
   +fipc     FlashInfer PCIe-IPC all-reduce (env Q27_FLASHINFER=0.7.2.post1 upgrades flashinfer at env time)
   +hum      --linear-backend humming for the NVFP4 MLPs
   +simple   NCCL_PROTO=Simple        +tree     NCCL_ALGO=Tree        +p2psys  NCCL_P2P_LEVEL=SYS
+  +p2poff   NCCL_P2P_DISABLE=1       +ch8      NCCL_MIN_NCHANNELS=8
   +ncdbg    NCCL_DEBUG=INFO, NCCL_DEBUG_SUBSYS=INIT,ENV,TUNING (did NCCL see NCCL_PROTO / NCCL_ALGO?)
   +ltk      ARC2_FNX_LOGITS_TOPK=20 (top-k logits gather instead of the full-vocab all-gather)
   +fp8o     Qwen/Qwen3.8-27B BF16 quantized online by vLLM (--quantization fp8: per-tensor W8A8, CUTLASS FP8 GEMMs on
@@ -108,7 +109,7 @@ def argv(spec: str) -> tuple[list, dict, int]:
     if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
         mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods else 2
@@ -160,6 +161,10 @@ def argv(spec: str) -> tuple[list, dict, int]:
         env["NCCL_ALGO"] = "Tree"
     if "p2psys" in mods:  # let NCCL use PCIe P2P through the host bridge instead of staging in host memory
         env["NCCL_P2P_LEVEL"] = "SYS"
+    if "p2poff" in mods:  # force the host-staged (SHM) transport if NCCL picked P2P through the host bridge
+        env["NCCL_P2P_DISABLE"] = "1"
+    if "ch8" in mods:  # more channels = more SMs on the copies (helps a host-staged transport)
+        env["NCCL_MIN_NCHANNELS"] = "8"
     if "ncdbg" in mods:  # NCCL prints the env it read and the protocol/algorithm table it enabled (server.log)
         env.update(NCCL_DEBUG="INFO", NCCL_DEBUG_SUBSYS="INIT,ENV,TUNING")
     if "ltk" in mods:  # Son's top-k logits gather (arc2_fnx_plugins): the 24 ms AllGather is the full-vocab lm_head gather
