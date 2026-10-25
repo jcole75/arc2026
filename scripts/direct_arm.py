@@ -402,6 +402,12 @@ def main():
                          "--long-lanes are busy; a cut request keeps its reasoning for the tail (--tail-resume). Tail "
                          "reruns stream too, with their answer forced before their clock cap")
     ap.add_argument("--adaptive-answer-tokens", type=int, default=4096)
+    ap.add_argument("--hedge-stop", default="",
+                    help="K:THR[,K:THR...]: first-pass requests stream; when one passes K generated tokens and the last "
+                         "quarter of its reasoning so far has more than THR hedges (maybe / perhaps / alternatively per "
+                         "10k chars), it is stopped there and answers after FORCE_ANSWER (--hedge-force-tokens; 0 = "
+                         "no answer). 10-24 harness traces: hedge rate predicts an unsolved output (AUC ~0.7)")
+    ap.add_argument("--hedge-force-tokens", type=int, default=2048)
     ap.add_argument("--long-lanes", type=int, default=0,
                     help="at most this many requests past --adaptive-cap tokens at once (first-pass requests thinking "
                          "on in place plus tail resumes), so long contexts fit the KV pool; 0 = no limit")
@@ -622,6 +628,74 @@ def main():
                    answered_after_think="</think>" in out_text)
         saved["continued"] = out_text  # the resumed attempt's conversation, for its try 2
         return grid
+
+    HEDGE = re.compile(r"\b(maybe|perhaps|alternatively)\b")
+    hedge_points = sorted((int(k), float(v)) for k, v in (x.split(":") for x in args.hedge_stop.split(",") if x))
+
+    def hedge_rate(text):
+        w = text[-max(1, len(text) // 4):].lower()
+        return len(HEDGE.findall(w)) / max(1, len(w)) * 1e4
+
+    def hedge_post(body):
+        """--hedge-stop: post()'s request streamed; at each K:THR checkpoint the reasoning so far is checked and a
+        request whose recent reasoning hedges more than THR is closed (the server aborts it) and, with
+        --hedge-force-tokens, answers from its own reasoning after FORCE_ANSWER. Returns post()'s response shape plus
+        a "hedge" block."""
+        b = dict(body, stream=True, stream_options={"include_usage": True, "continuous_usage_stats": True})
+        req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
+                                     headers={"Content-Type": "application/json"})
+        content, reasoning, finish, usage, n, stop, todo = [], [], None, {}, 0, None, list(hedge_points)
+        with urllib.request.urlopen(req, timeout=86400) as r:
+            for raw in r:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                chunk = json.loads(data)
+                if chunk.get("usage"):
+                    usage = chunk["usage"]
+                    n = usage.get("completion_tokens") or n
+                for c in chunk.get("choices") or []:
+                    d = c.get("delta") or {}
+                    if d.get("content"):
+                        content.append(d["content"])
+                    rd = d.get("reasoning") or d.get("reasoning_content")
+                    if rd:
+                        reasoning.append(rd)
+                    if c.get("finish_reason"):
+                        finish = c["finish_reason"]
+                while todo and finish is None and not content and n >= todo[0][0]:
+                    k, thr = todo.pop(0)
+                    rate = hedge_rate("".join(reasoning))
+                    if rate > thr:
+                        stop = {"at_tokens": n, "checkpoint": k, "rate": round(rate, 2), "thr": thr}
+                        break
+                if stop:
+                    break
+        text = "".join(reasoning)
+        if not usage:
+            usage = {"prompt_tokens": 0, "completion_tokens": n, "total_tokens": n}
+        out = {"choices": [{"message": {"content": "".join(content), "reasoning": text},
+                            "finish_reason": "hedge_stop" if stop else finish}], "usage": usage, "hedge": stop}
+        if stop and args.hedge_force_tokens:
+            kw = {"model": args.model}
+            prompt = post_path("/tokenize", {**kw, "messages": body["messages"], "add_generation_prompt": True,
+                                             "chat_template_kwargs": body["chat_template_kwargs"]}, 120)["tokens"]
+            if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
+                text = "<think>\n" + text
+            rest = post_path("/tokenize", {**kw, "prompt": text + FORCE_ANSWER, "add_special_tokens": False},
+                             120)["tokens"]
+            f = post_path("/v1/completions", {**kw, "prompt": prompt + rest, "max_tokens": args.hedge_force_tokens,
+                                              "skip_special_tokens": False, "seed": body.get("seed"),
+                                              **({"temperature": body["temperature"]} if "temperature" in body else {})})
+            ans = (f["choices"][0].get("text") or "").split("<|im_end|>", 1)[0]
+            fu = f.get("usage") or {}
+            out["usage"] = dict(usage, completion_tokens=(usage.get("completion_tokens") or 0) + (fu.get("completion_tokens") or 0))
+            out["choices"][0]["message"]["content"] = ans
+            out["choices"][0]["finish_reason"] = "hedge_" + str(f["choices"][0].get("finish_reason"))
+        return out
 
     long_lanes = {"n": 0}  # requests past --adaptive-cap tokens right now (in-place first passes + tail resumes)
     long_lock = threading.Lock()
@@ -853,6 +927,9 @@ def main():
                     # with history, the prompt is at least the earlier turn's prompt + completion + this input
                     resp = adaptive_post(body, True, min_prompt=hist_tokens + len(user) // 2 if len(msgs) > 1 else 0)
                     rec["adaptive"] = resp["adaptive"]
+                elif hedge_points:
+                    resp = hedge_post(body)
+                    rec["hedge"] = resp["hedge"]
                 else:
                     resp = post(body)
                 c = resp["choices"][0]
@@ -947,6 +1024,9 @@ def main():
             if args.adaptive_cap and not isinstance(j, tuple):
                 resp = adaptive_post(body, True)
                 rec["adaptive"] = resp["adaptive"]
+            elif hedge_points and not isinstance(j, tuple):
+                resp = hedge_post(body)
+                rec["hedge"] = resp["hedge"]
             else:
                 with urllib.request.urlopen(req, timeout=86400) as r:
                     resp = json.load(r)

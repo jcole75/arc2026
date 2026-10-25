@@ -1,0 +1,1 @@
+[{"name": "h40_base", "template": "v00_base.txt", "args": ["--hedge-stop", "40960:21"]}]
