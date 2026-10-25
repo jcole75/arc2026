@@ -102,6 +102,18 @@ def run_arm(arm):
     if model_kind == "QUANT8" and os.environ.get("FNX_GCS_PUSH") == "1" and not (model_dir / gc.MANIFEST).exists():
         if gc.push(d.QUANT + "8", model_dir, event=fb.event):
             (model_dir / gc.MANIFEST).write_text("pushed\n")
+    if os.environ.get("FNX_PLE_BF16") == "1":  # PLE precision A/B (25 Oct): BF16 n-gram table instead of the hybrid's FP8
+        import ple_bf16_swap as pbs
+        if not (model_dir / pbs.MARK).exists():
+            t = time.time()
+            bf16 = fb.MODELS / "ple_bf16"
+            try:
+                bidx = pbs.download("Qwen/Qwen3.8-Flash-Next", None, bf16, log=lambda m: fb.event("ple_bf16", note=str(m)[:200]))
+                rec = pbs.swap(model_dir, bf16, bidx, log=lambda m: fb.event("ple_bf16", note=str(m)[:200]))
+                fb.event("ple_bf16_swapped", seconds=round(time.time() - t), moved=rec["moved"], files=len(rec["bf16_files"]))
+            except SystemExit as exc:
+                fb.event("arm_server_failed", arm=arm, reason=f"ple_bf16: {exc}")
+                return
     out = OUT / arm
     if (out / "score.json").exists():
         fb.event("arm_done_before", arm=arm)
@@ -112,6 +124,8 @@ def run_arm(arm):
         dp, env, extra = 1, dict(d.BASE_ENV), d.attn_args()
     else:
         dp, env, extra = d.cfg("dp2_dp")
+    if os.environ.get("FNX_PLE_BF16") == "1":
+        env["ARC2_FNX_PLE_BF16"] = "1"
     per = -(-LANES // dp)
     sizes = sorted({1, 2, 4, 8, 12, per - 2, per - 1, per, per + 1, per + 2})
     mult = int(os.environ.get("FNX_ACC_SPEC_MULT", "1"))  # speculative decoding: tokens per step = lanes x (1 + k)

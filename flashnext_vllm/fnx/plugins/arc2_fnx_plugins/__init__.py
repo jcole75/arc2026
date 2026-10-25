@@ -7,6 +7,7 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_MOE_CAPTURE=<dir>       MoE block input/output rows per layer, for router + shared-expert repair (--enforce-eager)
   ARC2_FNX_QUANT_HC=1             hyper-connection up projections through the model's quant config (INT8/INT4)
   ARC2_FNX_QUANT_LM_HEAD=1         lm_head through the model's quant config (requant it with --module-bits lm_head=8)
+  ARC2_FNX_PLE_BF16=1              serve the n-gram PLE unquantized (BF16 shards swapped in by arc2vllm/ple_bf16_swap.py)
   ARC2_FNX_SKIP_EXPERTS=<keep>    batch-aware expert refill: own top-<keep>, other slots from experts the batch loads
   ARC2_FNX_LOAD_DIAG=1             log resolved quant methods of dense layers; name the layer on a load mismatch
   ARC2_FNX_EMBED_HOST=1            input embedding (embed_tokens) in pinned host memory, read via UVA; frees it for KV
@@ -72,6 +73,9 @@ def register() -> None:
         from .skip_experts import install as install_skip
 
         install_skip()
+    if os.environ.get("ARC2_FNX_PLE_BF16") == "1":  # BF16 n-gram PLE on the auto-round hybrid (ple_bf16_swap.py)
+        from .ple_bf16 import install as install_ple_bf16
+        install_ple_bf16()
     if os.environ.get("ARC2_FNX_LOAD_DIAG") == "1":
         try:  # diagnostics only: never the reason a server fails to start
             from .load_diag import install as install_diag

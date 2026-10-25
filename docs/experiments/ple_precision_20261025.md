@@ -35,3 +35,11 @@ gathers; 16M rows (5.1 GB) hit **85 %**. Grid tokens hit a tiny fixed set; the l
    an offline requantizer (from BF16, not from FP8) plus a gather+dequant kernel.
 Decision rule: run 1 after the outside repeat (≈ noon) narrows the prior; if FP8 costs ≥ 2 points on panel_v60 ×
 2 seeds, build 2 first (cheapest), then 3; if FP8 is clean, 4 is a RAM/boot item for Son's stack.
+
+**Step 1 launched (25 Oct ~08:25 CT):** `FNX_PLE_BF16=1` in the fnx_acc job: after the INT8-dense requant, `arc2vllm/
+ple_bf16_swap.py` downloads the 33 BF16 PLE shards of `Qwen/Qwen3.8-Flash-Next` (~100 GB), symlinks them into the served
+dir, repoints the index's PLE tensors at them (FP8 table + its global scale leave the index), removes `ple_embedding_dtype`
+from config.json; the server runs with `ARC2_FNX_PLE_BF16=1` (plugin `ple_bf16.py`: the unquantized PLE method for the
+auto-round quant config). Table: 102 GB pinned host memory (the RTX box has 176 GB; no host KV tier on TP1). Boxes
+hs-v60-plebf16-20261031 / -20261032: baseline prompt, panel_v60, both seeds (FP8 baselines 19 and 14 solved, 24 / 28
+capped, 62.3k / 66.5k mean). Unit test: `flashnext_vllm/tests/test_ple_bf16_swap.py`.

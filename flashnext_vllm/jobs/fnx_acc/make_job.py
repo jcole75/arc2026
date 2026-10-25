@@ -22,7 +22,7 @@ FILES = {
     "depth_load.py": ROOT / "arc2vllm/depth_load.py", "profile_families.py": ROOT / "arc2vllm/profile_families.py",
     "prune_experts.py": ROOT / "arc2vllm/prune_experts.py", "requant_dense.py": ROOT / "arc2vllm/requant_dense.py",
     "requant_experts.py": ROOT / "arc2vllm/requant_experts.py", "safetensors_raw.py": ROOT / "arc2vllm/safetensors_raw.py",
-    "gcs_cache.py": ROOT / "arc2vllm/gcs_cache.py",
+    "gcs_cache.py": ROOT / "arc2vllm/gcs_cache.py", "ple_bf16_swap.py": ROOT / "arc2vllm/ple_bf16_swap.py",
     "keep384_speedonly.json": ROOT / "masks/keep384_speedonly.json", "keep384_jack.json": ROOT / "masks/keep384_jack.json",
     "keep340_tau.json": ROOT / "masks/cap/keep340_tau.json",
     "keep320_arc2.json": ROOT / "masks/keep320_arc2.json",
