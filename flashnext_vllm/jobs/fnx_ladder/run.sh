@@ -43,6 +43,22 @@ if ! (cd $J/src && $PYK scripts.router_kd.bench_experts --device cuda --experts 
   fi
 fi
 echo "$(ct) expert path $ROUTER_KD_EXPERT_PATH gemm $ROUTER_KD_GEMM" >> $W/steps.txt
+if [ "${MODE:-ladder}" = sft ]; then
+  # LoRA SFT (router_kd/sft.py) on the served (optionally pruned: SFT_MASK) model; SFT_PROBE=8192,16384,... measures one fwd+bwd window
+  # per length and exits; otherwise trains on examples/ with held CE evals, exports adapter-{best,last} + merged-dense.safetensors
+  MASKARG=""; [ -n "${SFT_MASK:-}" ] && MASKARG="--mask $J/masks/$SFT_MASK"
+  PROBEARG=""; [ -n "${SFT_PROBE:-}" ] && PROBEARG="--probe $SFT_PROBE"
+  cd $J/src && PYTHONPATH=$J/src PYTHONDONTWRITEBYTECODE=1 FLA_FLASH_QLA=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+    $V/bin/python -u -m scripts.router_kd.sft --config $M --dense $M --experts dense --device cuda --no-vision \
+    --kernels ${KERNELS:-torch_segmented} --examples $J/examples --out $W/sft $MASKARG $PROBEARG \
+    --lr ${LR:-1e-5} --epochs ${EPOCHS:-1} --max-window ${SFT_WINDOW:-16384} --targets-per-step ${SFT_TPS:-32768} \
+    --budget-min ${SFT_BUDGET_MIN:-120} --max-held-tokens ${MAX_HELD_TOKENS:-600000} ${SFT_EXTRA:-} > $W/sft.log 2>&1
+  rc=$?
+  echo "$(ct) sft rc=$rc" >> $W/steps.txt
+  tail -5 $W/sft.log
+  exit $rc
+fi
 if [ "${MODE:-ladder}" = kd ]; then
   # router KD (logit only, fp32 masters) on KD_MASK against the shipped teacher cache (fnxladder-002), held KL every 10 steps;
   # exports kd/router-override{,-last}/pruned-routers.safetensors (arc2-routers-v1) for fnx_acc FNX_ACC_ROUTERS

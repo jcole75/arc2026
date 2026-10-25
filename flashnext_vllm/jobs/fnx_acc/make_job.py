@@ -22,7 +22,7 @@ FILES = {
     "depth_load.py": ROOT / "arc2vllm/depth_load.py", "profile_families.py": ROOT / "arc2vllm/profile_families.py",
     "prune_experts.py": ROOT / "arc2vllm/prune_experts.py", "requant_dense.py": ROOT / "arc2vllm/requant_dense.py",
     "requant_experts.py": ROOT / "arc2vllm/requant_experts.py", "safetensors_raw.py": ROOT / "arc2vllm/safetensors_raw.py",
-    "gcs_cache.py": ROOT / "arc2vllm/gcs_cache.py", "ple_bf16_swap.py": ROOT / "arc2vllm/ple_bf16_swap.py",
+    "gcs_cache.py": ROOT / "arc2vllm/gcs_cache.py", "apply_dense_overlay.py": ROOT / "arc2vllm/apply_dense_overlay.py", "ple_bf16_swap.py": ROOT / "arc2vllm/ple_bf16_swap.py",
     "keep384_speedonly.json": ROOT / "masks/keep384_speedonly.json", "keep384_jack.json": ROOT / "masks/keep384_jack.json",
     "keep340_tau.json": ROOT / "masks/cap/keep340_tau.json",
     "keep320_arc2.json": ROOT / "masks/keep320_arc2.json",
@@ -52,7 +52,7 @@ def main():
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--sign", default="", help="comma list of GCS-cached model dirs to ship 12-h signed URLs for (gcs_signed_urls.json)")
-    ap.add_argument("--routers", action="append", default=[], help="NAME=PATH: a KD router file to ship (serve with FNX_ACC_ROUTERS=NAME)")
+    ap.add_argument("--routers", action="append", default=[], help="NAME=PATH: an extra file to ship, e.g. KD routers (FNX_ACC_ROUTERS=NAME) or SFT merged-dense (FNX_ACC_DENSE_OVERLAY=NAME)")
     ap.add_argument("--file", action="append", default=[], help="NAME=PATH: any extra job file (e.g. a screening pool for FNX_ACC_CHALLENGES)")
     a = ap.parse_args()
     for spec in a.routers + a.file:

@@ -286,6 +286,8 @@ def main():
     d.set_keep(int(os.environ.get("FNX_ACC_KEEP", "384")), os.environ.get("FNX_ACC_MASK", "keep384_jack.json"), uneven)
     if uneven:
         d.EXTRA_ENV["ARC2_FNX_PER_LAYER_EXPERTS"] = "1"
+    if os.environ.get("FNX_ACC_DENSE_OVERLAY"):  # merged SFT dense weights (router_kd/sft.py; make_job.py --routers NAME=PATH ships it)
+        d.set_dense_overlay(os.environ["FNX_ACC_DENSE_OVERLAY"])
     if os.environ.get("FNX_ACC_ROUTERS"):  # KD-trained routers for FNX_ACC_MASK (router_kd/train.py export, make_job.py --routers)
         d.set_routers(os.environ["FNX_ACC_ROUTERS"])
     # GCS model cache (Jack's bucket, FNX_GCS_BUCKET): a US box fetches the finished INT8-dense model directory in a

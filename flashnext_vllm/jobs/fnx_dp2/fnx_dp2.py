@@ -69,6 +69,7 @@ PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 PRUNED, QUANT = f"lanes_keep{KEEP}", f"lanes_keep{KEEP}_q4"
 UNEVEN = False
+DENSE_OVERLAY = None  # set_dense_overlay(): merged LoRA dense tensors written into the pruned checkpoint before requant (router_kd/sft.py)
 ROUTERS = None  # set_routers(): KD-trained router rows replacing the pruned checkpoint's (router_kd/train.py, arc2-routers-v1)
 EXTRA_ENV: dict = {}  # added to every server's env (the verify plan's indexer cap, per-layer experts)
 
@@ -89,6 +90,17 @@ def set_routers(fname: str) -> None:
 
     ROUTERS = fname
     tag = "_r" + hashlib.sha256((fb.JOB / fname).read_bytes()).hexdigest()[:8]
+    PRUNED, QUANT = PRUNED + tag, QUANT.replace("_q4", "") + tag + "_q4"
+
+
+def set_dense_overlay(fname: str) -> None:
+    """Serve merged SFT dense weights (router_kd/sft.py merged-dense.safetensors, applied by apply_dense_overlay.py after prune, so
+    requant_dense quantizes the merged weights); model dirs tagged by the file's sha, like set_routers."""
+    global DENSE_OVERLAY, PRUNED, QUANT
+    import hashlib  # noqa: PLC0415
+
+    DENSE_OVERLAY = fname
+    tag = "_d" + hashlib.sha256((fb.JOB / fname).read_bytes()).hexdigest()[:8]
     PRUNED, QUANT = PRUNED + tag, QUANT.replace("_q4", "") + tag + "_q4"
 
 
@@ -173,6 +185,10 @@ def phase_prep():
                + (["--allow-uneven"] if UNEVEN else []), log=d / f"prune_{PRUNED}.log")
         if ROUTERS:
             fb.event("routers", **apply_routers(fb.MODELS / PRUNED))
+        if DENSE_OVERLAY:  # fails the prep unless every overlay tensor replaces one of the same name, dtype and shape
+            fb.run([sys.executable, fb.JOB / "apply_dense_overlay.py", fb.MODELS / PRUNED, fb.JOB / DENSE_OVERLAY],
+                   log=d / f"overlay_{PRUNED}.log")
+            fb.event("dense_overlay", overlay=DENSE_OVERLAY, receipt=json.loads((fb.MODELS / PRUNED / "OVERLAY_RECEIPT.json").read_text()))
         fb.event("prune", keep=KEEP, seconds=round(time.time() - t))
     if not (fb.MODELS / QUANT / "REQUANT_RECEIPT.json").exists():
         t = time.time()
