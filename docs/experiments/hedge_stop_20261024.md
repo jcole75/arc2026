@@ -41,3 +41,15 @@ prompt, panel_v60, seed 20261031 (same as the 19/58 baseline).
 | 24k, threshold 24 | 30 | 71 % | 1.32 |
 | 24k, threshold 18 | 28 | 55 % | 1.59 |
 Both held-out sets agree: ~20–25 % fewer tokens for ≤ 1 lost solve in 30–45, and up to ~45 % fewer tokens for ~12 % of solves.
+
+## Live result: hs-v60-h40 (`--hedge-stop 40960:21`, baseline prompt, seed 20261031)
+58 finished: **10 solved**, mean 50.3k tokens (baseline 62.3k / 66.5k on its two seeds: −20 to −24 %), 10 capped.
+23 outputs stopped at 40,960; none of their forced answers was correct. 2 outputs ended in HTTP 400 (not yet traced).
+- Cost of the stops: of the 23 stopped outputs, the baseline solved 5 on seed 20261031 and 0 on seed 20261032
+  (≈2.5 expected solves lost per run). The offline simulation on those runs predicted 1–3.
+- The rest: 14 solved among the 35 outputs not stopped in both baseline seeds vs 10 here. That's inside the ±4–5
+  seed spread, but it is the larger part of the drop and needs another seed before it can be called noise.
+- Solves per token, with the baseline mean (16.5 solves at 64.4k) and the expected stop cost: ≈ (16.5 − 2.5) / 50.3k
+  vs 16.5 / 64.4k → about +9 %, not the +25 % of the offline estimate. The live stop fires more often (23 of 58)
+  than the threshold implied on the tuning runs.
+- Forced answers after a stop never helped (0 of 23): drop `--hedge-force-tokens` to save the 2k tokens each.
