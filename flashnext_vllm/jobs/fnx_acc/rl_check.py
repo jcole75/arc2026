@@ -25,6 +25,16 @@ TARGETS = ("self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_att
            "linear_attn.in_proj_qkv", "linear_attn.in_proj_z", "linear_attn.out_proj")
 
 
+def pick(entry, token_id):
+    """The actual token's logprob from one prompt_logprobs entry (None for the first position)."""
+    if not entry:
+        return None
+    e = entry.get(str(token_id)) or entry.get(token_id)
+    if e is None:
+        raise KeyError(f"token {token_id} not in prompt_logprobs entry {list(entry)[:3]}")
+    return e["logprob"]
+
+
 def tolerant(a, post, tasks, msgs, res, save, log) -> int:
     """Raw prompt log-probs of fixed token sequences (prompt + a greedy completion fixed once), batch size 1, compared by |delta|
     against the server's own run-to-run noise (three null repeats).  Positive controls: one layer's q_proj x 1.5 (small) and every
@@ -43,7 +53,8 @@ def tolerant(a, post, tasks, msgs, res, save, log) -> int:
         out = []
         for ids in seqs:   # one request at a time (batch size 1)
             r = post("/v1/completions", {"model": a.model, "prompt": ids, "max_tokens": 1, "prompt_logprobs": 0, "temperature": 0.0})
-            out.append([next(iter(d.values()))["logprob"] if d else None for d in r["choices"][0]["prompt_logprobs"]])
+            # prompt_logprobs entries are {token_id: {...}} and also hold the top-1 token when it differs: key by the actual id
+            out.append([pick(d, tid) for d, tid in zip(r["choices"][0]["prompt_logprobs"], ids)])
         return out
 
     def cmp(x, y):
@@ -231,8 +242,8 @@ def main() -> int:
                                      "temperature": 0.0})
         pl = r["choices"][0]["prompt_logprobs"]
         P = len(s["prompt_ids"])
-        s["vllm_lp"] = [next(iter(d.values()))["logprob"] if d else None for d in pl[P:P + len(s["ids"])]]
-        # prompt_logprobs entries are {token_id: {...}}; with prompt_logprobs=0 the entry holds the actual token
+        # prompt_logprobs entries are {token_id: {...}} and also hold the top-1 token when it differs: key by the actual id
+        s["vllm_lp"] = [pick(d, tid) for d, tid in zip(pl[P:P + len(s["ids"])], s["ids"])]
     post("/sleep?level=1")
     sys.path.insert(0, str(a.src))
     from scripts.router_kd import checkpoint as ck  # noqa: E402
