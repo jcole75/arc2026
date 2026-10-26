@@ -195,3 +195,5 @@ flashnext_vllm/masks/reap_arc2_deep/), same 14 held sequences and teacher cache 
 
 Knee between 256 and 192 (4× the KL for a 25 % cut); nothing below 256 is within 2–3× of keep256. keep64 is the floor
 panel per the coordinator. (Held KL on training replies is a coarse filter; panels decide.)
+- 10-26 fnxladder-004 ($0.24): keep215_reapsum_tau held KL **0.0159** (top-1 0.954) = 1.9× keep256 (0.00844), vs keep192
+  0.0343 (4.1×). keep192's timed full-172 run was 56/172 vs keep256's 70/72 (premature wrong / no-grid commits).
