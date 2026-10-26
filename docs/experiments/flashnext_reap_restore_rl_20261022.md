@@ -241,3 +241,15 @@ output). Same 12 as at 57/60 → 12 of 14 committed answers correct. GH200 relea
 mean / 0.767 min (tau variant 0.924 / 0.905). Built CPU-only by q82 (prune 1 min + convert_fp8_moe_to_wna16 --device cpu 426 s,
 expert rel err 0.102) → /home/ubuntu/models/dots3-keep115-reapsum-int4 (84 GB). KL rung pending: q79 RUNGS="reapsum:115" on the
 GH200 (not RTX: the traces exceed sm120's ~2k working length); compare with reapsum_96 d_nll +0.013 / top-1 0.961.
+keep115 KL rung (GH200 18:11–18:21 CT, same 21 keep192-sampled traces, 262k tokens, FP8 teacher):
+
+| uniform reapsum K | d_nll (95% CI) | top-1 agree |
+|---|---|---|
+| 160 | −0.0020 (−0.0027, −0.0014) | 0.979 |
+| 128 | +0.0018 (+0.0005, +0.0033) | 0.974 |
+| **115** | **+0.0046 (+0.0027, +0.0069)** | 0.970 |
+| 96 | +0.0128 (+0.0087, +0.0175) | 0.961 |
+
+Knee is between 115 and 96: the cost per removed expert doubles below 115 (+0.00022/expert 128→115 vs +0.00043/expert
+115→96), and 115's CI clears 96's. 115 passes the coordinator's ≤ +0.008 gate → q83 runs panel_v60 on keep115 after ARC-3's
+08:00 release 10-27 (runs/dots3_panel_keep115).
