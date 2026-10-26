@@ -43,6 +43,9 @@ if [ ! -f $W/capture/progress.json ] || [ ! -s $W/prefill.log ]; then
   sudo -n docker logs $C 2>&1 | grep -i "REAP capture" | tail -1 | tee -a $W/steps.txt
   $CL prefill http://127.0.0.1:$PORT dots3 $W/seqs.json --concurrency 4 > $W/prefill.log 2>&1
   step "prefill: $(tail -1 $W/prefill.log | cut -c1-300)"
+  # the teacher log-probs on these traces (for the REAP-mask rungs, q79) while the FP8 server is up anyway
+  $CL score http://127.0.0.1:$PORT dots3 $W/seqs.json $W/teacher.json > $W/teacher_score.log 2>&1
+  step "teacher score: $(tail -1 $W/teacher_score.log | cut -c1-200)"
   stop fp8capture   # docker stop lets the plugin's atexit flush the last chunks
   step "capture: $(ls $W/capture | wc -l) files, $(du -sh $W/capture | cut -f1), progress $(cat $W/capture/progress.json 2>/dev/null | cut -c1-200)"
 fi
