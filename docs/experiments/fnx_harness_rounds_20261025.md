@@ -275,3 +275,20 @@ DRM solves a different slice than FN and is cheap compute (it ran free beside th
 entry decision: DRM answers on all 172 outputs (run on the 3090) and a slot rule: DRM's grid in attempt_2 when it differs
 from FN's attempt_1 (FN's own attempt_2 adds ~3/172 in sph-resume, so displacement is cheap), or attempt_1 when FN has
 none; score the union against sph-resume131c (72/172). Caveat: 50 outputs; holdout30 is 29 % of the set.
+
+## 10-26 18:10 CT — DRM in attempt_2: slot-policy estimate on holdout30 (no selection needed)
+FN = sph-resume131c; NVARC = nvarc93k_t16_r256a32_holdout30 (the best of 11 saved 93k holdout30 runs, top-1 7/50);
+DRM = drm569 local reproduction (g3, 10/50). Scratchpad script 18:05.
+
+| policy (50 outputs) | correct |
+|---|---:|
+| FN alone (attempt_1, attempt_2) | 18 |
+| 41.81 merge: attempt_1 FN (NVARC top if blank); attempt_2 NVARC top if it differs, else FN attempt_2 | 18 |
+| DRM top in attempt_2 if it differs from FN attempt_1 (DRM top in attempt_1 if FN blank), else NVARC top | **21** |
+| NVARC top in attempt_2; DRM only where NVARC agrees with FN attempt_1 (or FN blank) | 20 |
+| oracle over FN attempt_1/attempt_2, NVARC top, DRM top | 24 |
+
+Where FN attempt_1 is incorrect or blank (34/50): DRM top correct 5, NVARC top 2 (1 shared), FN attempt_2 2.
+Reading: a fixed slot rule gains +3/50 on this sample with zero judging. Open: (a) 50 outputs; (b) NVARC-93k is weak on
+holdout30, so the entry's NVARC (Son's, in the s56k kernel) may win more attempt_2s on the full set; need its submission;
+(c) DRM full-172 answers (w1280 g30 run armed on the 3090 after the llama.cpp profile; ~17 h, or g3 ~11 h).
