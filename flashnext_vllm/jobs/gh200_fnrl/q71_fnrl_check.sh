@@ -50,12 +50,12 @@ CHK="pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHON
   --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --tasks ${CHECK_TASKS:-135a2760,136b0064}"
 # gate: the tolerant prompt-logprob check (sleep/wake, identity sync, perturbed changes, restore); greedy-generation identity is not
 # a valid test (fnxrlcheck-001: exact fingerprints, divergent greedy text)
-$TR "$CHK --tolerant --out $OUT/rl_check_tolerant" > $OUT/rl_check_tolerant.log 2>&1
+$TR "$CHK --tolerant --out $OUT/rl_check_tolerant --sync-dir $OUT/sync_check" > $OUT/rl_check_tolerant.log 2>&1
 echo "$(ct) rl_check --tolerant rc=$?" >> $OUT/steps.txt
 python3 -c "import json,sys; p=json.load(open('$OUT/rl_check_tolerant/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" \
   >> $OUT/steps.txt 2>&1 || { echo "$(ct) tolerant rl_check FAILED: no RL" >> $OUT/steps.txt; exit 2; }
 # informational on the GH200's kernels: HF vs vLLM per-token logprobs (c) and the INT8-policy gap (c2); never gates
-[ "${FULLCHECK:-1}" = 1 ] && { $TR "$CHK --out $OUT/rl_check" > $OUT/rl_check.log 2>&1; echo "$(ct) rl_check (info) rc=$?" >> $OUT/steps.txt; }
+[ "${FULLCHECK:-1}" = 1 ] && { $TR "$CHK --out $OUT/rl_check --sync-dir $OUT/sync_check" > $OUT/rl_check.log 2>&1; echo "$(ct) rl_check (info) rc=$?" >> $OUT/steps.txt; }
 claimed && { echo "ARC-3 claim: stop before RL" >> $OUT/steps.txt; exit 75; }
 $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u -m scripts.router_kd.fn_rl \
   --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/keep256_reapsum_tau.json \

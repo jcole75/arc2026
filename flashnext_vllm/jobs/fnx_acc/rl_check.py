@@ -75,8 +75,8 @@ def tolerant(a, post, tasks, msgs, res, save, log) -> int:
     for n in names:
         with safe_open(str(a.hybrid / wm[n]), framework="pt") as fh:
             ident[n] = fh.get_tensor(n).contiguous()
-    sync = Path("/tmp/arc2_rlcheck")
-    sync.mkdir(exist_ok=True)
+    sync = a.sync_dir  # must be visible to the server process (a shared mount when the server runs in another container)
+    sync.mkdir(parents=True, exist_ok=True)
     save_file(ident, str(sync / "identity.safetensors"))
     post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
     res["t_identity_sync"] = cmp(base, lps())
@@ -127,6 +127,8 @@ def main() -> int:
     ap.add_argument("--tasks", default="")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--sample-tokens", type=int, default=6144)
+    ap.add_argument("--sync-dir", type=Path, default=Path("/tmp/arc2_rlcheck"),
+                    help="where weight-sync files are written; the GH200 runs server and checker in separate containers: use a shared dir")
     ap.add_argument("--tolerant", action="store_true",
                     help="10-26 re-check: prompt log-probs of a fixed prompt + completion (one request at a time), tolerance not identity: "
                          "null repeat, after sleep/wake, identity sync, perturbed sync (must differ), restore; then exit")
@@ -207,8 +209,8 @@ def main() -> int:
         with safe_open(str(a.hybrid / f), framework="pt") as fh:
             for n in ns:
                 ident[n] = fh.get_tensor(n).contiguous()
-    sync = Path("/tmp/arc2_rlcheck")
-    sync.mkdir(exist_ok=True)
+    sync = a.sync_dir  # must be visible to the server process (a shared mount when the server runs in another container)
+    sync.mkdir(parents=True, exist_ok=True)
     save_file(ident, str(sync / "identity.safetensors"))
     res["sync_tensors"] = len(ident)
     t = time.time()
