@@ -248,3 +248,13 @@ seed/panel/cap/tail flags as hv-r3 (TAIL=1, TAIL_RESUME=1, PRIORITY=finish, 64k 
 Adopt D1 only if all hold (scripts/r3_score.py "GATE r4"): branch-2 resumes correct ≥ 0.06 per try; ≥ D0's fresh
 second tries + 0.03 per try; union ≥ D0. Calibration (sph-resume 10-25): fresh second tries of unanswered outputs are
 the 0.02–0.04/try tail. D0 also gives a third keep256 control at this seed (control-vs-control noise).
+
+## 10-26 17:55 CT — task-based budgets: desk check (quidbuckingham / Jack / HermesAstra in #arc-2)
+8 FN keep256 first-pass runs on panel_v60: 31 of 60 outputs never correct in any run (22 capped in every run); they took
+59 % of all first-pass tokens. In the full-172 tail-pass runs (sph-resume family, 184 resumes), resumes converted
+never-correct panel outputs 3/52 (6 %), always-capped 3/43 (7 %), other panel outputs 3/17 (18 %). Cheap features do not
+separate never-correct from sometimes-correct: median output cells 400 vs 441, tests/task 1.84 vs 1.45, train pairs 3.10
+vs 2.86. Correct first passes end at median 35k, p75 51k, p90 62k, max 65k tokens (111 correct), so the 64k cap already
+truncates correct answers. Conclusion: a feature-based difficulty predictor would need to beat the behavioural signals
+(capped; confirmed) that resume ordering and --confirm-skip already use; worth one desk study (research loop) on richer
+features (noise density, component counts, output size), not a bet.
