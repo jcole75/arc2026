@@ -1,23 +1,60 @@
-"""Score holdout28 gate runs: per seed solved/47, cap-out rate, mean tokens; pooled; two-seed union. Usage: h28_score.py DIR [DIR]"""
-import json, sys, glob, statistics, itertools
+"""Score holdout28 gate runs (RL checkpoint vs base): per seed and pooled, a four-way outcome per reply (solved /
+wrong-committed / no-grid stop / capped), mean tokens, the entry value EV2 = solved + 0.16*capped + 0.09*wrong (a capped
+first pass is worth its first resume, 0.16 solves/try; a committed wrong answer a rerun, 0.09; research dive 10-26 04:50)
+and EV2 per M tokens, plus pairwise FN-FN agreement precision across seeds (--confirm-skip relies on it).
+Usage: h28_score.py DIR [DIR ...]   (each DIR holds v_H*/records.jsonl, any depth)"""
+import glob
+import itertools
+import json
+import statistics
+import sys
+
 sol = json.load(open('/home/jcole75/arc2026/data/arc-agi-2_evaluation_solutions.json'))
+
+
+def outcome(r, right):
+    if r.get('finish') == 'length':
+        return 'capped'
+    if r.get('grid') is None:
+        return 'nogrid'
+    return 'solved' if r.get('grid') == right else 'wrong'
+
+
 for root in sys.argv[1:]:
     seeds = {}
     for f in sorted(glob.glob(f'{root}/**/v_H*/records.jsonl', recursive=True)):
-        recs = [json.loads(l) for l in open(f)]
         rows = {}
-        for r in recs:
+        for line in open(f):
+            r = json.loads(line)
             j = r.get('test_index')
             for jj in (j if isinstance(j, list) else [j]):
                 rows[(r['task'], jj)] = r
         seeds[f.split('/v_')[1].split('/')[0]] = rows
     print(f'== {root}')
-    S = []
+    pooled = []
     for name, rows in seeds.items():
-        solved = sum(1 for (t, j), r in rows.items() if r.get('grid') == sol[t][j] or (isinstance(r.get('grids'), list) and False))
-        cap = sum(r.get('finish') == 'length' for r in rows.values())
-        tok = [(r.get('usage') or {}).get('completion_tokens', 0) for r in rows.values()]
-        S.append((solved, cap / len(rows), statistics.mean(tok)))
-        print(f'  {name}: outputs {len(rows)} solved {solved} cap-out {cap}/{len(rows)} ({cap/len(rows):.2f}) mean tokens {statistics.mean(tok)/1e3:.1f}k')
-    if S:
-        print(f'  pooled: solved mean {statistics.mean(s[0] for s in S):.2f} (per seed {[s[0] for s in S]}), cap-out {statistics.mean(s[1] for s in S):.3f}, tokens {statistics.mean(s[2] for s in S)/1e3:.1f}k')
+        oc = {k: outcome(r, sol[k[0]][k[1]]) for k, r in rows.items()}
+        n = len(rows)
+        c = {o: sum(v == o for v in oc.values()) for o in ('solved', 'wrong', 'nogrid', 'capped')}
+        tok = statistics.mean((r.get('usage') or {}).get('completion_tokens', 0) for r in rows.values())
+        ev2 = c['solved'] + 0.16 * c['capped'] + 0.09 * c['wrong']
+        pooled.append((c, n, tok, ev2))
+        print(f"  {name}: n {n} solved {c['solved']} wrong {c['wrong']} nogrid {c['nogrid']} capped {c['capped']} "
+              f"({c['capped'] / n:.2f}) tokens {tok / 1e3:.1f}k EV2 {ev2:.2f} EV2/M {ev2 / (n * tok) * 1e6:.2f}")
+    if pooled:
+        m = lambda key: statistics.mean(p[0][key] / p[1] for p in pooled)
+        tok = statistics.mean(p[2] for p in pooled)
+        ev2 = statistics.mean(p[3] for p in pooled)
+        n = statistics.mean(p[1] for p in pooled)
+        print(f"  pooled: solved {statistics.mean(p[0]['solved'] for p in pooled):.2f} | rates solved {m('solved'):.3f} "
+              f"wrong {m('wrong'):.3f} nogrid {m('nogrid'):.3f} capped {m('capped'):.3f} | tokens {tok / 1e3:.1f}k | "
+              f"EV2 {ev2:.2f} EV2/M {ev2 / (n * tok) * 1e6:.2f}")
+    agree = right = 0
+    for a, b in itertools.combinations(seeds.values(), 2):
+        for k in set(a) & set(b):
+            ga, gb = a[k].get('grid'), b[k].get('grid')
+            if ga is not None and gb is not None and ga == gb:
+                agree += 1
+                right += ga == sol[k[0]][k[1]]
+    if agree:
+        print(f'  agreement precision across seed pairs: {right}/{agree} = {right / agree:.3f}')
