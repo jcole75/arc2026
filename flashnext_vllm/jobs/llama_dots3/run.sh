@@ -13,9 +13,19 @@ log(){ echo "{\"t\": $(( $(date +%s) - T0 )), \"event\": \"$1\"${2:+, $2}}" | te
 { nvidia-smi; df -h / /tmp; free -g; nproc; } > $W/facts.txt 2>&1
 log start "\"slots\": $SLOTS, \"ctx_per_slot\": $CTX_PER_SLOT"
 cd $T
-for f in llama-b11899-bin-ubuntu-cuda-12.8-x64.tar.gz cudart-llama-b11899-bin-ubuntu-cuda-12.8-x64.tar.gz; do
-  curl -sSL --retry 3 -o $f https://github.com/ggml-org/llama.cpp/releases/download/b11899/$f && tar xzf $f; done
-BIN=$(dirname $(find $T -name llama-server -type f | head -1)); log binaries "\"bin\": \"$BIN\""
+# the release binaries need glibc 2.38 (Ubuntu 24.04); Kaggle's image is older, so build b11899 for sm89 from source
+# (the same build would ship in a Kaggle dataset). Resumable: a finished build is reused after a preemption.
+BIN=$W/llama_build/bin
+if [ ! -x $BIN/llama-server ]; then
+  NVCC=$(command -v nvcc || ls /usr/local/cuda*/bin/nvcc 2>/dev/null | head -1)
+  log build_start "\"nvcc\": \"$NVCC\""
+  rm -rf $T/llama.cpp && git clone -q --depth 1 --branch b11899 https://github.com/ggml-org/llama.cpp $T/llama.cpp
+  cmake -S $T/llama.cpp -B $W/llama_build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=89 -DCMAKE_CUDA_COMPILER=$NVCC \
+    -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DCMAKE_BUILD_TYPE=Release > $W/build.log 2>&1 \
+    && cmake --build $W/llama_build --target llama-server -j $(nproc) >> $W/build.log 2>&1
+  [ -x $BIN/llama-server ] || { log build_failed; tail -30 $W/build.log; exit 1; }
+fi
+log binaries "\"bin\": \"$BIN\""
 python3 -m pip install -q huggingface_hub hf_transfer >/dev/null 2>&1
 HF_HUB_ENABLE_HF_TRANSFER=1 python3 - <<'PY' > $W/download.log 2>&1
 from huggingface_hub import snapshot_download
@@ -23,7 +33,21 @@ snapshot_download("bartowski/dots-studio_dots3-note-prev-GGUF", allow_patterns=[
 print("DOWNLOAD_OK")
 PY
 grep -q DOWNLOAD_OK $W/download.log || { log download_failed; exit 1; }
-M=$(ls $T/gguf/*/*IQ2_XXS-00001-of-*.gguf); log downloaded "\"gb\": $(du -sb $T/gguf | awk '{printf "%.1f", $1/1e9}')"
+M=$(ls $T/gguf/*/*IQ2_XXS-00001-of-*.gguf)
+# expert-order check: the GGUF's blk.1.exp_probs_b must equal HF layer 1's gate.e_score_correction_bias (dumped on the
+# GH200), so REAP masks made on the HF/vLLM side index the same experts in the GGUF
+python3 -m pip install -q gguf==0.17.1 >/dev/null 2>&1
+python3 - "$M" $J/dots3_bias_l1.json > $W/expert_order.json 2>&1 <<'PY'
+import json, sys, numpy as np, gguf
+r = gguf.GGUFReader(sys.argv[1]); t = {x.name: x for x in r.tensors}
+name = next(n for n in t if n.startswith("blk.1.exp_probs_b"))
+g = np.asarray(t[name].data, dtype=np.float64).reshape(-1)
+raw = json.load(open(sys.argv[2])); h = np.asarray(raw.get("values", raw.get("bias")) if isinstance(raw, dict) else raw, dtype=np.float64).reshape(-1)
+print(json.dumps({"tensor": name, "n": int(g.size), "max_abs_diff_same_order": float(np.max(np.abs(g - h))),
+                  "same_order": bool(np.allclose(g, h, atol=1e-2)), "first": g[:4].round(3).tolist()}))
+PY
+log expert_order "\"result\": $(cat $W/expert_order.json | tail -1)"
+log downloaded "\"gb\": $(du -sb $T/gguf | awk '{printf "%.1f", $1/1e9}')"
 export LD_LIBRARY_PATH=$BIN:${LD_LIBRARY_PATH:-}
 $BIN/llama-server -m $M -ngl 999 -sm layer -c $(( SLOTS * CTX_PER_SLOT )) -np $SLOTS -fa on -ctk q8_0 -ctv q8_0 \
   --jinja --reasoning-format deepseek -b 2048 -ub 512 --host 127.0.0.1 --port 8080 --no-webui > $W/llama_server.log 2>&1 &
