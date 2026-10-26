@@ -203,25 +203,33 @@ class Runner:
 
 
 def score(a):
+    """Host-side scoring after generation. Splits by the source run's first-answer correctness (wrong = conversion
+    opportunity, right = breakage risk) and reports agreement between the verified program and the first answer."""
     S = json.load(open(a.solutions))
     for d in a.out:
         recs = [json.loads(l) for l in open(Path(d) / "records.jsonl") if l.strip()]
-        n = len(recs)
-        g1c = conv_any = conv_v = brk_v = vpass = vcorr = 0
-        gen = sum(r["generated_tokens"] for r in recs); pro = sum(r["prompt_tokens"] for r in recs)
-        for r in recs:
-            truth = S[r["task"]][r["test_index"]]
-            ok1 = r["g1"] == truth; g1c += ok1
-            v = r["verified_program_output"]
-            cands = [v] + [x.get("g3") for x in r["turns"]] + [x.get("test_output") for x in r["turns"]]
-            any_ok = any(c == truth for c in cands if c is not None)
-            vpass += v is not None; vcorr += v == truth
-            if not ok1 and any_ok: conv_any += 1
-            if not ok1 and v == truth: conv_v += 1
-            if ok1 and v is not None and v != truth: brk_v += 1
-        print(f"{d}: outputs {n} | first answer correct {g1c} | verified program on {vpass} (correct {vcorr}) | "
-              f"wrong->right via verified program {conv_v}, via any candidate {conv_any} | right->wrong if the verified "
-              f"program replaced the first answer {brk_v} | generated {gen:,} tokens, prompt {pro:,}")
+        print(f"== {d}: {len(recs)} outputs")
+        for label, want in (("wrong first answer", False), ("right first answer", True)):
+            sub = [r for r in recs if (r["g1"] == S[r["task"]][r["test_index"]]) == want]
+            if not sub:
+                continue
+            n = len(sub); code = sum(1 for r in sub if r["turns"] and r["turns"][0].get("has_code"))
+            ver = [r for r in sub if r["verified_program_output"] is not None]
+            agree = sum(1 for r in ver if r["verified_program_output"] == r["g1"])
+            ok = sum(1 for r in ver if r["verified_program_output"] == S[r["task"]][r["test_index"]])
+            rep = sum(1 for r in sub if len(r["turns"]) > 1)
+            rep_ver = sum(1 for r in sub if len(r["turns"]) > 1 and r["verified_program_output"] is not None)
+            anyc = sum(1 for r in sub if any(c == S[r["task"]][r["test_index"]] for c in
+                       [r["verified_program_output"]] + [x.get("g3") for x in r["turns"]] + [x.get("test_output") for x in r["turns"]] if c is not None))
+            gen = sum(r["generated_tokens"] for r in sub)
+            print(f"  {label}: {n} | code on turn 2 {code} | verified program {len(ver)} (equals first answer {agree}, "
+                  f"correct {ok}) | repair turns {rep} -> verified {rep_ver} | any candidate correct {anyc} | "
+                  f"generated {gen:,} ({gen // max(1, n):,}/output)")
+        wrong = [r for r in recs if r["g1"] != S[r["task"]][r["test_index"]]]
+        right = [r for r in recs if r["g1"] == S[r["task"]][r["test_index"]]]
+        conv = sum(1 for r in wrong if r["verified_program_output"] == S[r["task"]][r["test_index"]])
+        brk = sum(1 for r in right if r["verified_program_output"] is not None and r["verified_program_output"] != r["g1"])
+        print(f"  net if a verified program that differs replaced the first answer: +{conv} conversions, -{brk} breaks")
 
 
 def main():
