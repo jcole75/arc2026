@@ -235,3 +235,5 @@ keep256 controls on the same outputs (64k cap): dots3 REAP96 int4 12 correct / 2
 decodes 49 tok/s aggregate at 24 slots; the RTX sm120 path is numerically broken beyond ~2k tokens (0/58). Kept: the
 precision property (12 of 14 committed answers correct) and the tooling (DeepSeek-style prune / FP8→int4 compressed-tensors
 converter / REAP capture + scoring / uniform + GGUF masks) for any GH200-only use.
+q80 final (60/60, 16:54 CT): 12 correct, 15 stop / 45 length-capped, 1 no-grid stop, 3.55M completion tokens (59.1k per
+output). Same 12 as at 57/60 → 12 of 14 committed answers correct. GH200 released 16:54 CT.
