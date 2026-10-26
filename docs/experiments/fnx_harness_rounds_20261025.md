@@ -211,3 +211,12 @@ out on 51 of 60 outputs, so splitting the 64k budget loses the long traces that 
 but 12 vs 15 is below control, and solves per M tokens are 4.29 vs 4.49, so **not adopted**. Per-output flips (4–8 each way) sit
 inside the control-vs-control disagreement seen on this panel (r1a vs r1c controls agreed on 9 of 21 solved). Scorer:
 scratchpad r2b_score.py (best outcome per output over attempts; joint-test records split per output).
+
+## 10-26 12:25 CT — loop share of cap-outs (dive 06:50 P2, desk): 0 %, loop rollback CLOSED
+`scripts/loop_share.py` on 204 FN keep256 first-pass traces (hv-r2b B0 + B1, hv-r1a A0, hv-r1c A0; 112 capped, 52 solved,
+36 wrong, 4 no-grid). A loop is a word n-gram with ≥ 5 alphabetic words (grid rows excluded) repeated ≥ R times. Strict
+30×20 and loose 20×10 both found **0 loops in every class**. Sanity check on the 35 B0 cap-outs: no 10-gram repeats more
+than twice in any trace (median max 1). The top repeats are ordinary restatements ("Maybe output count = number of
+connected components of the …"). Under the pre-registered rule (< 10 % → close), the loop-rollback / temperature-bump tail (P3) is
+closed. FN cap-outs are slow, non-repeating search, not degenerate loops, which is consistent with continue-capped
+resume paying 0.16/try. Semantic loops (re-deriving with new wording) are not excluded by this detector.
