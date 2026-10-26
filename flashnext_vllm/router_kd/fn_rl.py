@@ -211,6 +211,8 @@ def main(argv=None) -> int:
     p.add_argument("--margin", type=int, default=1024)
     p.add_argument("--chunk", type=int, default=8192)
     p.add_argument("--save-every", type=int, default=1)
+    p.add_argument("--keep-adapters", type=int, default=0,
+                   help="keep adapter + optimizer files of only the last N steps (groups.jsonl kept for all); 0 keeps everything")
     p.add_argument("--seed", type=int, default=20261026)
     p.add_argument("--rollouts", type=Path, default=None, help="pre-sampled groups for the first step (jsonl)")
     p.add_argument("--sync-path", type=Path, default=Path("/tmp/arc2_fnrl/merged.safetensors"))
@@ -514,6 +516,10 @@ def main(argv=None) -> int:
         d = a.out / f"adapter_step{step + 1}"
         lora.save_adapter(adapters, d, {"step": step + 1, "lr": a.lr, "mask": str(a.mask)})
         torch.save(opt.state_dict(), d / "optimizer.pt")
+        if a.keep_adapters:
+            for old in sorted(a.out.glob("adapter_step*"), key=lambda x: int(x.name[len("adapter_step"):]))[:-a.keep_adapters]:
+                for f in ("adapter.safetensors", "optimizer.pt"):
+                    (old / f).unlink(missing_ok=True)
         with (d / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
             for g in groups:
                 fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish", "outcome")} | {"len": len(s["ids"])} for s in g]) + "\n")

@@ -61,6 +61,10 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         # FN RL serving checks (10-25, rl_check.py instead of the client): BF16 dense (weight sync copies BF16 tensors), sleep mode,
         # the weight-sync worker extension; VLLM_SERVER_DEV_MODE=1 exposes /sleep, /wake_up and /collective_rpc
         "rlcheck": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32", "--enable-sleep-mode",
+                                 "--worker-extension-cls", "arc2_fnx_plugins.weight_sync.ArcWeightSync"], "PRUNED"),
+        # FN RL on one box (10-26, keep192 training fix): the rlcheck server, then router_kd/fn_rl.py against it on the same GPU
+        # (the server sleeps while the trainer runs); resumable from acc/rltrain/rl after a preemption
+        "rltrain": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32", "--enable-sleep-mode",
                                  "--worker-extension-cls", "arc2_fnx_plugins.weight_sync.ArcWeightSync"], "PRUNED")}
 ARM_ORDER = [a for a in os.environ.get("FNX_ACC_ARMS", "ssm32,ssm32_bf16kv").split(",") if a]
 WINDOW = int(os.environ.get("FNX_ACC_WINDOW", "2700"))
@@ -178,8 +182,10 @@ def run_arm(arm):
         # sm75 or higher" (the bundled flashinfer does not know sm120). Keep FlashInfer out of the sampler there.
         d.EXTRA_ENV["VLLM_USE_FLASHINFER_SAMPLER"] = "0"
     server_env = {"VLLM_PLE_CPU_OFFLOAD": "1", "OMP_NUM_THREADS": "4", **env, **d.EXTRA_ENV}
-    if arm == "rlcheck":
+    if arm in ("rlcheck", "rltrain"):
         server_env["VLLM_SERVER_DEV_MODE"] = "1"
+    if arm == "rltrain":   # leave room for the trainer's CUDA context + LoRA/optimizer when the server wakes
+        argv[argv.index("--gpu-memory-utilization") + 1] = os.environ.get("FNX_RL_UTIL", "0.85")
     if "--moe-backend" in arm_extra and "humming" in arm_extra:
         # fnxacc-0010: humming's NVRTC JIT died with "failed to open libnvrtc-builtins.so.13.0" in the plain
         # vllm==0.30.0 venv. humming-kernels[cu13] pulls the nvrtc runtime (+builtins); put every pip CUDA lib dir on
@@ -211,6 +217,33 @@ def run_arm(arm):
         return
     summary.update(fb.server_facts(out / "server.log", out / "server_facts.txt"))
     (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    if arm == "rltrain":
+        rl = out / "rl"
+        rl.mkdir(exist_ok=True)
+        e = os.environ.get
+        tenv = {**fb.ENV_BASE, "PYTHONPATH": str(fb.JOB / "src"), "PYTHONDONTWRITEBYTECODE": "1", "FLA_FLASH_QLA": "0",
+                "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "HF_HUB_OFFLINE": "1"}
+        cmd = [fb.PY, "-u", "-m", "scripts.router_kd.fn_rl", "--config", fb.MODELS / "hybrid", "--dense", fb.MODELS / "hybrid",
+               "--experts", "dense", "--device", "cuda", "--no-vision", "--kernels", "torch_segmented", "--mask", fb.JOB / d.MASK,
+               "--server", d.BASE, "--challenges", CHALLENGES, "--solutions", fb.JOB / "eval_solutions.json",
+               "--outputs", fb.JOB / e("FNX_RL_POOL", "rl_pool.json"),
+               "--extra-challenges", fb.JOB / e("FNX_RL_XCH", "synth_challenges.json"),
+               "--extra-solutions", fb.JOB / e("FNX_RL_XSOL", "synth_solutions.json"),
+               "--holdout", fb.JOB / e("FNX_RL_HOLDOUT", "holdout.json"), "--template", fb.JOB / "arcprize_system_prompt.txt",
+               "--direct-arm", fb.JOB / "direct_arm.py", "--out", rl, "--steps", e("FNX_RL_STEPS", "8"),
+               "--save-every", e("FNX_RL_SAVE", "8"), "--keep-adapters", "2", "--tasks-per-step", e("FNX_RL_TPS", "6"), "--n", "8",
+               "--max-tokens", "65536", "--pg-tokens", "headtail", "--pg-max-tokens", e("FNX_RL_PGMAX", "16384"),
+               "--len-soft-start", "49152", "--len-penalty", "0.5", "--reward-mode", e("FNX_RL_REWARD", "correct_len"),
+               "--train-groups", e("FNX_RL_GROUPS", "mixed"), "--early-stop-step", "0", "--max-window", "16384",
+               "--lr", e("FNX_RL_LR", "1e-5"), "--sync-path", out / "sync" / "merged.safetensors"]
+        fb.event("rl_train_start", steps=e("FNX_RL_STEPS", "8"))
+        rc = fb.run(cmd, log=out / "fn_rl.log", env=tenv, check=False, timeout=max(600, fb.left() - 900))
+        steps = (rl / "rl_log.jsonl").read_text().splitlines() if (rl / "rl_log.jsonl").exists() else []
+        fb.event("rl_train", rc=rc, steps=len(steps), last=json.loads(steps[-1]) if steps else None)
+        if rc == 0:
+            (out / "score.json").write_text(json.dumps({"rl_train_rc": rc, "steps": len(steps)}) + "\n")
+        fb.stop_server()
+        return
     if arm == "rlcheck":
         fb.event("rl_check_start")
         rc = fb.run([fb.PY, "-u", fb.JOB / "rl_check.py", "--base", d.BASE, "--hybrid", fb.MODELS / "hybrid", "--mask", fb.JOB / d.MASK,
