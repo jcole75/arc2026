@@ -65,3 +65,9 @@ relative to task-to-task spread, but a full 6-task run is still to do.)
   (cheap): sph-resume131 = sph-resume with a 131,072 context (server and client), same seed.
 - P4 consequence: a second resume (0.04/try) ranks below any attempt-#2 arm with ≥ 0.05/try; the program-second and
   round-1c arms are compared against that bar.
+
+## Program-second in the tail (sph-progsec; 10-25 15:05–19:20 CT): not exercised
+sph-resume + `--program-second`, same seed: 68/172 vs 70 (noise). The program-second path only runs on fresh tail
+reruns, and with continue-capped resumes taking the tail it fired 4 times (0 programs found, 114k tokens). Inconclusive,
+not negative. The fork's program pilot found FN at xhigh spends a 12k budget deliberating instead of writing code
+(fixed there by a no-think code turn); the GH200 run's G1/G2 arms test first-pass `--program` on panel_v60.
