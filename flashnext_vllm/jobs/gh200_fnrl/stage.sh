@@ -15,7 +15,7 @@ cp $REPO/data/arc2_holdout30_task_ids.json $T/holdout.json
 cp $ROOT/masks/reap_arc2/keep256_reapsum_tau.json $T/masks/
 cp "${1:?pool json}" $T/pool.json
 [ -n "${2:-}" ] && cp "$2" $T/base_rates.json   # per-output base screen table for the weighted sampler + paired readout
-cp $(dirname "$0")/q71_fnrl_check.sh $T/
+cp $(dirname "$0")/*.sh $T/   # q71 + the resume helpers (rsync --delete would drop them otherwise)
 python3 - "$T/pool.json" "$T/holdout.json" <<'PY'
 import json, sys
 pool = json.load(open(sys.argv[1])); hold = set(json.load(open(sys.argv[2]))["task_ids"])
