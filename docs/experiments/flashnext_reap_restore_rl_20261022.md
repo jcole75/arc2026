@@ -197,3 +197,19 @@ Knee between 256 and 192 (4× the KL for a 25 % cut); nothing below 256 is withi
 panel per the coordinator. (Held KL on training replies is a coarse filter; panels decide.)
 - 10-26 fnxladder-004 ($0.24): keep215_reapsum_tau held KL **0.0159** (top-1 0.954) = 1.9× keep256 (0.00844), vs keep192
   0.0343 (4.1×). keep192's timed full-172 run was 56/172 vs keep256's 70/72 (premature wrong / no-grid commits).
+
+## 10-26 — dots3-note-prev prune knee (GH200; bias-ranked uniform masks, int4 experts, FP8-block dense)
+Pipeline: prune_experts (DeepSeek path) → convert_fp8_moe_to_wna16 --bits 4 (compressed-tensors, loads in vLLM 0.30) →
+serve TP1 (offload only where needed). Quality: 10 ARC-2 training traces sampled by keep96 (122k tokens), FP8 teacher
+(offload) log-probs; d_nll = mean(logp_T − logp_S) on those fixed tokens (not KL: keep96 sampled them and masks are nested).
+| keep K | top-1 agree | d_nll [95 % CI] |
+|---|---|---|
+| 192 | 0.933 | −0.010 [−0.026, +0.008] |
+| 160 | 0.893 | −0.016 [−0.034, +0.005] |
+| 128 | 0.896 | −0.019 [−0.047, +0.013] |
+| 96 | 0.873 (own text) | — |
+| 64 | 0.834 | +0.045 [+0.005, +0.097] |
+Knee between 96 and 64. keep96 int4 serving (GH200): 60.5 GiB weights, BF16 KV only (FP8 refused by the sparse MLA
+backend), 412k-token pool (~48.6 KB/token incl. MLA rows padded to SWA width), decode 600–645 tok/s at 11–12 running ×
+40k context; util 0.92 OOMed on a 6.8 GB prefill activation (0.85 + 4096 batched tokens fine). Blocker for L4: the DSA
+layers' sparse MLA backend is Hopper-only (FA3); dense Triton fallback scoped at 0.5–1 day.
