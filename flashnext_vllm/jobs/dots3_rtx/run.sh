@@ -46,7 +46,7 @@ import json, sys, time
 sys.path.insert(0, "$J")
 import gcs_cache
 from pathlib import Path
-ev = lambda name, **k: print(json.dumps({"event": name, **k}), flush=True)
+ev = lambda kind, **k: print(json.dumps({"event": kind, **k}), flush=True)
 ok = gcs_cache.fetch("$MODEL_NAME", Path("$M"), event=ev, workers=24)
 sys.exit(0 if ok else 1)
 PY
