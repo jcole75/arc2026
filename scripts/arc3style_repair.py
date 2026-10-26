@@ -234,7 +234,7 @@ def main():
     r.add_argument("--base-url", default="http://127.0.0.1:18090"); r.add_argument("--model", default="q27")
     # v1 (12,288 at xhigh) capped out in both arms on the first output while still deliberating about code robustness;
     # the effort level is a system-prompt line (medium = none), so the code turn runs at medium and the repair at xhigh
-    r.add_argument("--program-cap", type=int, default=8192); r.add_argument("--repair-cap", type=int, default=20480)
+    r.add_argument("--program-cap", type=int, default=8192); r.add_argument("--repair-cap", type=int, default=36864)
     # v2 (medium, 16k) still capped out: arm S re-derived the rule, arm P hand-simulated every training pair before
     # writing code. v3 tells the model the harness executes the code (as in the ARC-3 agent loop) and runs it at low.
     # v3 (low, 16k): the 27B ignores the "keep thinking brief" line (61k chars, no code). v4: no thinking on the code
