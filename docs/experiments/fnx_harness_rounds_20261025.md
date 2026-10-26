@@ -172,3 +172,15 @@ reasoning the 27B re-derives the task inside the repair turn and runs out of bud
 transfer (its stages pass a compact rule; the 27B's rule lives in its trace). The 20:50 dive's P1/P2 are closed for the FN
 entry; what survives: same-context 27B repair (+3/−1 on 35, ~16–17k tokens/output) for a 27B entry, and first-turn FN
 programs as a selector (q72 arms). Details: docs/experiments/arc3style_repair_3090_20261025.md.
+
+## 10-26 03:10 CT — 131k resume context (sph-resume131c, valid run; server and client at 131,072)
+| | 98k (sph-resume) | 131k (sph-resume131c) |
+|---|---:|---:|
+| solved /172 | 70 | **72** |
+| answered | 130 | 126 |
+| errors ("no room") | 3 | 0 |
+| first resume: tries / solved / per try / per M / median room | 61 / 10 / 0.16 / 9.1 / 24.9k | 55 / 10 / 0.18 / 8.9 / 34.5k |
+| other tail tries: solved / per try | 2 of 57 / 0.04 | 1 of 42 / 0.02 |
++2 of 172, inside noise, at the dive's predicted +1–3; it removes the "no room" failures and gives first resumes ~10k more
+room. Free on one RTX; on 4×L4 the open question is KV pressure late in the run (0cj). Candidate for the entry only after
+an L4 check of KV peak / preemptions; not adopted yet.
