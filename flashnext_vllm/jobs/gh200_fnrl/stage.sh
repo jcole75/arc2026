@@ -27,6 +27,6 @@ assert not bad, f"pool has holdout tasks: {bad[:5]}"
 print(len(pool), "pool outputs, none in holdout30")
 PY
 ssh $H "mkdir -p $R"
-rsync -a --delete --exclude "synth_pool_*" $T/ $H:$R/   # the coordinator scps synth_pool_* files in directly
+rsync -a --delete --exclude "synth_pool_*" --exclude base_rates.json $T/ $H:$R/   # the coordinator scps synth_pool_* files in directly
 rm -rf $T
 echo staged to $H:$R
