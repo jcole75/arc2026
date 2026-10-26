@@ -57,7 +57,8 @@ class Fake(BaseHTTPRequestHandler):
             for k in range(body["n"]):
                 ok = rng.random() < 0.5
                 capped = k == 0
-                ch.append({"message": {"content": "" if capped else ("[[1]]" if ok else "[[2]]")},
+                nogrid = k == 1
+                ch.append({"message": {"content": "" if capped else "I give up, no answer." if nogrid else ("[[1]]" if ok else "[[2]]")},
                            "finish_reason": "length" if capped else "stop",
                            "token_ids": [rng.randrange(Fake.vocab) for _ in range(body["max_tokens"] if capped else rng.randint(10, 30))]})
             out = {"prompt_token_ids": [rng.randrange(Fake.vocab) for _ in range(20)], "choices": ch}
@@ -170,6 +171,18 @@ def main() -> int:
                                    for r in recs[2:]]})[:1500])
     assert rc == 0 and [r["step"] for r in recs] == [1, 2, 3, 4]
     assert all(len(r["paired"]) == 2 for r in recs[2:]) and "paired_stop_check" in recs[3]
+    # reward mode correct_len (10-26 04:50 dive): solved 1 - soft pen, wrong-committed 0, capped 0, no-grid stop -len_penalty; mixed only
+    out3 = tmp / "rl3"
+    rc = fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold.json"), "--out", str(out3), "--steps", "1",
+                              "--reward-mode", "correct_len", "--train-groups", "mixed"])
+    g = [json.loads(x) for x in (out3 / "adapter_step1" / "groups.jsonl").read_text().splitlines()]
+    want = {"capped": 0.0, "no_grid_stop": -0.5, "wrong_committed": 0.0}
+    bad = [x for grp in g for x in grp if x["outcome"] in want and abs(x["r"] - want[x["outcome"]]) > 1e-9]
+    r3 = json.loads((out3 / "rl_log.jsonl").read_text().splitlines()[0])
+    print(json.dumps({"correct_len_outcomes": r3["outcomes"], "kinds": r3["trained_group_kinds"]}))
+    assert rc == 0 and not bad, bad
+    assert r3["outcomes"]["no_grid_stop"] == 0.25 and r3["outcomes"]["capped"] == 0.25
+    assert r3["trained_group_kinds"]["all_wrong"] == 0
     (tmp / "hold2.json").write_text(json.dumps({"task_ids": ["t1"]}))
     try:
         fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold2.json"), "--out", str(tmp / "rl2")])

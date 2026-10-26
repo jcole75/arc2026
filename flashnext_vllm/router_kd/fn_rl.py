@@ -183,6 +183,9 @@ def main(argv=None) -> int:
     p.add_argument("--pg-max-tokens", type=int, default=32768, help="k for --pg-tokens first / headtail / random")
     p.add_argument("--len-soft-start", type=int, default=49152,
                    help="DAPO soft overlong punishment: penalty grows linearly from this length to --max-tokens (0 disables)")
+    p.add_argument("--reward-mode", default="legacy", choices=("legacy", "correct_len"),
+                   help="legacy: correctness + soft length penalty on every sample, truncated = -len_penalty; correct_len (10-26 04:50 dive): "
+                        "soft length penalty on correct samples only, wrong-committed and capped 0, a stop with no parsable grid -len_penalty")
     p.add_argument("--len-penalty", type=float, default=0.5, help="penalty at --max-tokens (truncated samples: reward 0 - this)")
     p.add_argument("--train-groups", default="any", choices=("any", "mixed"),
                    help="any: every group whose shaped rewards vary; mixed: only groups with both correct and wrong samples")
@@ -314,7 +317,7 @@ def main(argv=None) -> int:
                 content = c["message"].get("content") or ""
                 grid = da.parse_grid(content) if c.get("finish_reason") == "stop" else None
                 g.append({"output": f"{t}:{i}", "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason"),
-                          "reward": float(grid is not None and grid == SOL[t][i])})
+                          "reward": float(grid is not None and grid == SOL[t][i]), "has_grid": grid is not None})
             groups.append(g)
         return groups
 
@@ -402,13 +405,18 @@ def main(argv=None) -> int:
             rec["t_rollout"] = round(time.time() - t)
             post("/sleep?level=1")
         samples = [s for g in groups for s in g]
-        for s in samples:   # s["reward"] = exact-grid correctness; s["r"] = what the advantage uses (correctness + length penalty)
+        for s in samples:   # s["reward"] = exact-grid correctness; s["r"] = what the advantage uses
             L = len(s["ids"])
-            pen = 0.0
+            capped = s["finish"] == "length"
+            s["outcome"] = ("solved" if s["reward"] else "capped" if capped else
+                            "wrong_committed" if s.get("has_grid", True) else "no_grid_stop")
+            soft = 0.0
             if a.len_soft_start and L > a.len_soft_start:
-                pen = -a.len_penalty * min(1.0, (L - a.len_soft_start) / max(1, a.max_tokens - a.len_soft_start))
-            if s["finish"] == "length":
-                pen = -a.len_penalty
+                soft = -a.len_penalty * min(1.0, (L - a.len_soft_start) / max(1, a.max_tokens - a.len_soft_start))
+            if a.reward_mode == "correct_len":
+                pen = soft if s["outcome"] == "solved" else (-a.len_penalty if s["outcome"] == "no_grid_stop" else 0.0)
+            else:
+                pen = -a.len_penalty if capped else soft
             s["len_pen"], s["r"] = pen, s["reward"] + pen
         rec["samples"] = len(samples)
         rec["reward"] = sum(s["reward"] for s in samples) / max(1, len(samples))
@@ -416,6 +424,8 @@ def main(argv=None) -> int:
         rec["cap_rate"] = sum(s["finish"] == "length" for s in samples) / max(1, len(samples))
         rec["mean_len"] = sum(len(s["ids"]) for s in samples) / max(1, len(samples))
         rec["solved_any"] = sum(any(s["reward"] for s in g) for g in groups)
+        rec["outcomes"] = {k: sum(s["outcome"] == k for s in samples) / max(1, len(samples))
+                           for k in ("solved", "wrong_committed", "no_grid_stop", "capped")}
         train = []
         tg = []
         kinds = {"mixed": 0, "all_wrong": 0, "all_right": 0}
@@ -454,15 +464,20 @@ def main(argv=None) -> int:
                 cap = sum(s["finish"] == "length" for s in g) / len(g)
                 ln = sum(len(s["ids"]) for s in g) / len(g)
                 acc = sum(s["reward"] for s in g) / len(g)
-                per.append({"output": g[0]["output"], "level": b.get("level", "output"), "d_cap": cap - b["cap"],
-                            "d_loglen": math.log(max(1.0, ln) / max(1.0, b["mean_len"])), "d_acc": acc - b["p"]})
+                row = {"output": g[0]["output"], "level": b.get("level", "output"), "d_cap": cap - b["cap"],
+                       "d_loglen": math.log(max(1.0, ln) / max(1.0, b["mean_len"])), "d_acc": acc - b["p"],
+                       "nogrid": sum(s["outcome"] == "no_grid_stop" for s in g) / len(g)}
+                if "nogrid" in b:
+                    row["d_nogrid"] = row["nogrid"] - b["nogrid"]
+                per.append(row)
             rec["paired"] = per
             win = [x for h in hist[-2:] for x in h.get("paired", [])] + per   # 3-step window (this + 2 previous)
             # eval rows are paired against the same output's screen; synthetic rows against their family's mean (noisier): separate stats
             for lvl, tag in (("output", "eval"), ("family", "synth")):
                 rows = [x for x in per if x.get("level", "output") == lvl]
                 if rows:
-                    rec[f"paired_mean_{tag}"] = {k: sum(x[k] for x in rows) / len(rows) for k in ("d_cap", "d_loglen", "d_acc")} | {"n": len(rows)}
+                    ks = ("d_cap", "d_loglen", "d_acc", "nogrid") + (("d_nogrid",) if all("d_nogrid" in x for x in rows) else ())
+                    rec[f"paired_mean_{tag}"] = {k: sum(x[k] for x in rows) / len(rows) for k in ks} | {"n": len(rows)}
                 w = [x for x in win if x.get("level", "output") == lvl]
                 if len(w) >= 2:
                     rec[f"paired_3step_{tag}"] = {k: mean_se([x[k] for x in w]) for k in ("d_cap", "d_loglen", "d_acc")}
@@ -501,7 +516,7 @@ def main(argv=None) -> int:
         torch.save(opt.state_dict(), d / "optimizer.pt")
         with (d / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
             for g in groups:
-                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish")} | {"len": len(s["ids"])} for s in g]) + "\n")
+                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish", "outcome")} | {"len": len(s["ids"])} for s in g]) + "\n")
         if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
             from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
 
