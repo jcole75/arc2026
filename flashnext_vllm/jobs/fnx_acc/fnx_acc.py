@@ -150,8 +150,11 @@ def run_arm(arm):
     # 4096 batched tokens reached 21.3 GiB allocated -> OOM. Humming's MoE workspace scales with the batched-token
     # count, so FNX_ACC_BATCH lets an arm trade prefill chunk size for fit (1024 / 2048 on L4).
     batch = int(os.environ.get("FNX_ACC_BATCH", batch))
+    # FNX_ACC_SERVER_ARGS: JSON list of extra vLLM flags, e.g. the repair pilot's tool parser and a --reasoning-config
+    # whose reasoning_end_str (Qwen's stop sentence + </think>) is forced when a request's thinking_token_budget runs out
+    server_args = [str(x) for x in json.loads(os.environ.get("FNX_ACC_SERVER_ARGS", "[]"))]
     argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, batch, d.LANES_UTIL, sizes, kv,
-                              extra_args=extra + arm_extra, dp=dp, max_len=MAX_LEN)
+                              extra_args=extra + arm_extra + server_args, dp=dp, max_len=MAX_LEN)
     argv = [str(x) for x in argv]
     if "--moe-backend" in arm_extra:  # the arm's backend replaces fnx_server_argv's hardcoded marlin
         i = argv.index("--moe-backend")
@@ -316,7 +319,22 @@ def run_repair(out: Path) -> None:
     common = ["--panel", fb.JOB / "repair_panel.json", "--challenges", CHALLENGES, "--base-url", d.BASE, "--model", "fnx",
               "--concurrency", os.environ.get("FNX_ACC_REPAIR_CONC", "8")]
     tool = [sys.executable, "-u", fb.JOB / "arc3style_repair.py"]
-    for arm, args in (("P", ["run", "--source", src, "--arm", "P", "--out", rep / "arm_P"]),
+    mode = os.environ.get("FNX_ACC_REPAIR_MODE", "nothink")
+    if os.environ.get("FNX_ACC_REPAIR_MODECHECK") == "1":
+        # research dive 2026-10-26 00:50: FN's no-think code turn is degenerate; pick budget / tool / prefill on 10 tasks
+        t = time.time()
+        fb.run(tool + ["modecheck", "--traces", fb.JOB / "repair_traces.json.gz", "--selection", fb.JOB / "panel_selection.json",
+                       "--out", rep / "modecheck", "--challenges", CHALLENGES, "--base-url", d.BASE, "--model", "fnx",
+                       "--modes", os.environ.get("FNX_ACC_REPAIR_MODES", "budget,tool,prefill"), "--concurrency", "10"],
+               log=rep / "modecheck.log", check=False, env=env, timeout=3600)
+        mc = json.loads((rep / "modecheck" / "modecheck.json").read_text()) if (rep / "modecheck" / "modecheck.json").exists() else {}
+        fb.event("repair_modecheck", chosen=mc.get("chosen"), summary=mc.get("summary"), seconds=round(time.time() - t))
+        if not mc.get("chosen"):
+            fb.event("repair_closed", reason="no code-turn mode reached the parsable bar")
+            (out / "score.json").write_text(json.dumps({"repair": True, "modecheck": mc}) + "\n")
+            return
+        mode = mc["chosen"]
+    for arm, args in (("P", ["run", "--source", src, "--arm", "P", "--out", rep / "arm_P", "--code-mode", mode]),
                       ("I", ["isolated", "--from-arm", rep / "arm_P", "--out", rep / "arm_I"])):
         left = int(fb.left() - 420)
         if left < 600:

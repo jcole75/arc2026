@@ -168,6 +168,115 @@ def execute(code, task, j):
             "test_error": None if test_out is not None else (t.get("error") or "not a grid")[:300]}
 
 
+# Code-turn modes (2026-10-26, research dive 00:50; Flash-Next's no-think code turn was degenerate on fnxrep-001):
+#   nothink  enable_thinking=false, 8k (the 27B pilot setting)
+#   budget   thinking on at medium effort, thinking_token_budget 6,144 (+3,072 for the answer); the server forces its
+#            reasoning_end_str (Qwen's stop sentence + </think> via --reasoning-config) when the budget runs out
+#   tool     xhigh with one run_python(code) tool, thinking_token_budget 12,288; the program is the first tool call's code
+#   prefill  no-think, assistant prefill "```python\ndef transform(grid):\n", min_tokens 64, <tool_call> banned
+# Repair turns: nothink keeps the 27B setting (xhigh, 36,864, no budget); the other modes repair at xhigh with a
+# 24,576-token thinking budget (+6,144), tool mode keeping the tool.
+CODE_MODES = ("nothink", "budget", "tool", "prefill")
+PREFILL = "```python\ndef transform(grid):\n"
+RUN_PYTHON = [{"type": "function", "function": {
+    "name": "run_python",
+    "description": "Execute a Python function transform(grid) on every training example and the test input and report the results.",
+    "parameters": {"type": "object", "properties": {"code": {"type": "string", "description": "complete Python source defining transform(grid)"}},
+                   "required": ["code"]}}}]
+TOOL_NOTE = (" Call the run_python tool once with the complete function as its code argument; the harness executes it on "
+             "every training example and the test input.")
+_TOOL_CALL_ID = {}
+
+
+def tool_call_token_id(base, model):
+    if base not in _TOOL_CALL_ID:
+        req = urllib.request.Request(base.rstrip("/") + "/tokenize", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"model": model, "prompt": "<tool_call>", "add_special_tokens": False}).encode())
+        with urllib.request.urlopen(req, timeout=120) as r:
+            toks = json.loads(r.read())["tokens"]
+        _TOOL_CALL_ID[base] = toks[0] if len(toks) == 1 else None
+    return _TOOL_CALL_ID[base]
+
+
+def program_request(mode):
+    return PROGRAM_REQUEST + (TOOL_NOTE if mode == "tool" else "")
+
+
+def build_body(model, messages, kind, mode, seed, preserve, base, program_cap=8192, repair_cap=36864):
+    """Chat request for a code turn (kind='code') or a repair turn (kind='repair') in the given mode."""
+    body = {"model": model, "messages": messages, "seed": seed, "temperature": 1.0, "top_p": 0.95, "top_k": 20}
+    if kind == "code" and mode == "nothink":
+        body.update(max_tokens=program_cap, chat_template_kwargs={"enable_thinking": False, "preserve_thinking": preserve})
+    elif kind == "code" and mode == "budget":
+        body.update(max_tokens=6144 + 3072, thinking_token_budget=6144,
+                    chat_template_kwargs={"reasoning_effort": "medium", "preserve_thinking": preserve})
+    elif kind == "code" and mode == "tool":
+        body.update(max_tokens=12288 + 4096, thinking_token_budget=12288, tools=RUN_PYTHON, tool_choice="auto",
+                    chat_template_kwargs={"reasoning_effort": "xhigh", "preserve_thinking": preserve})
+    elif kind == "code" and mode == "prefill":
+        body.update(messages=messages + [{"role": "assistant", "content": PREFILL}], max_tokens=program_cap, min_tokens=64,
+                    continue_final_message=True, add_generation_prompt=False,
+                    chat_template_kwargs={"enable_thinking": False, "preserve_thinking": preserve})
+        tid = tool_call_token_id(base, model)
+        if tid is not None:
+            body["logit_bias"] = {str(tid): -100}
+    elif kind == "repair" and mode == "nothink":
+        body.update(max_tokens=repair_cap, chat_template_kwargs={"reasoning_effort": "xhigh", "preserve_thinking": preserve})
+    else:  # repair in budget / tool / prefill modes
+        body.update(max_tokens=24576 + 6144, thinking_token_budget=24576,
+                    chat_template_kwargs={"reasoning_effort": "xhigh", "preserve_thinking": preserve})
+        if mode == "tool":
+            body.update(tools=RUN_PYTHON, tool_choice="auto")
+    return body
+
+
+def call(base, body):
+    """POST one turn; returns content, reasoning, the program found, finish, usage, seconds."""
+    t0 = time.time()
+    try:
+        r = post(base, body)
+    except urllib.error.HTTPError as e:
+        text = e.read().decode(errors="replace")
+        if "logit_bias" in text and "logit_bias" in body:  # speculative-decoding servers refuse logit_bias
+            r = post(base, {k: v for k, v in body.items() if k != "logit_bias"})
+        else:
+            raise RuntimeError(f"HTTP {e.code}: {text[:300]}") from None
+    c = r["choices"][0]
+    msg = c["message"]
+    content = msg.get("content") or ""
+    reasoning = msg.get("reasoning") or msg.get("reasoning_content") or ""
+    code = None
+    for tc in msg.get("tool_calls") or []:
+        try:
+            code = json.loads(tc["function"]["arguments"]).get("code")
+        except Exception:  # noqa: BLE001
+            code = None
+        if code:
+            break
+    if not code:
+        m = re.search(r"<parameter=code>\s*\n?(.*?)</parameter>", content + reasoning, re.S)
+        code = m.group(1) if m and "def transform" in m.group(1) else None
+    if not code and body.get("continue_final_message"):
+        cont = (content or reasoning)
+        code = "def transform(grid):\n" + cont.split("```")[0]
+    if not code:
+        code = last_code(content)
+    return {"content": content, "reasoning": reasoning, "code": code, "finish": c.get("finish_reason"),
+            "usage": r.get("usage") or {}, "seconds": round(time.time() - t0, 1),
+            "tool_calls": bool(msg.get("tool_calls"))}
+
+
+def parsable(code):
+    import ast
+    if not code or "def transform" not in code:
+        return False
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return False
+    return any(isinstance(n, ast.FunctionDef) and n.name == "transform" and n.body for n in ast.walk(tree))
+
+
 class Runner:
     def __init__(self, a):
         self.a = a
@@ -181,34 +290,26 @@ class Runner:
         p = self.out / "records.jsonl"
         return [json.loads(l) for l in open(p) if l.strip()] if p.exists() else []
 
-    def request(self, messages, cap, seed, effort):
-        kw = ({"enable_thinking": False} if effort == "off" else {"reasoning_effort": effort})
-        body = {"model": self.a.model, "messages": messages, "max_tokens": cap, "seed": seed,
-                "temperature": 1.0, "top_p": 0.95, "top_k": 20,
-                "chat_template_kwargs": {**kw, "preserve_thinking": self.a.arm == "P"}}
-        t0 = time.time()
-        r = post(self.a.base_url, body)
-        c = r["choices"][0]
-        msg = c["message"]
-        return {"content": msg.get("content") or "", "reasoning": msg.get("reasoning") or msg.get("reasoning_content") or "",
-                "finish": c.get("finish_reason"), "usage": r.get("usage") or {}, "seconds": round(time.time() - t0, 1)}
-
     def one(self, t, j, idx):
+        a = self.a
         tr = json.load(gzip.open(self.src / "traces" / f"{t}_{j}_a1.json.gz", "rt"))
         task = self.ch[t]
         g1 = grid_of(tr["content"])
         history = list(tr["messages"]) + [{"role": "assistant", "content": tr["content"], "reasoning_content": tr["reasoning"]}]
         seed = 20261025 + idx * 10
-        rec = {"task": t, "test_index": j, "arm": self.a.arm, "g1": g1, "turns": []}
-        msgs = history + [{"role": "user", "content": PROGRAM_REQUEST}]
-        r2 = self.request(msgs, self.a.program_cap, seed, self.a.program_effort)
-        code = last_code(r2["content"])
+        preserve = a.arm == "P"
+        rec = {"task": t, "test_index": j, "arm": a.arm, "code_mode": a.code_mode, "g1": g1, "turns": []}
+        msgs = history + [{"role": "user", "content": program_request(a.code_mode)}]
+        r2 = call(a.base_url, build_body(a.model, msgs, "code", a.code_mode, seed, preserve, a.base_url, a.program_cap, a.repair_cap))
+        code = r2["code"] if parsable(r2["code"]) else (r2["code"] if r2["code"] else None)
         ex2 = execute(code, task, j) if code else None
         rec["turns"].append({"turn": 2, "finish": r2["finish"], "usage": r2["usage"], "seconds": r2["seconds"],
-                             "has_code": bool(code), **({k: ex2[k] for k in ("train_passed", "train_total", "test_output", "test_error")} if ex2 else {})})
-        conv = msgs + [{"role": "assistant", "content": r2["content"], "reasoning_content": r2["reasoning"]}]
+                             "has_code": bool(code), "parsable": parsable(code), "tool_call": r2["tool_calls"],
+                             **({k: ex2[k] for k in ("train_passed", "train_total", "test_output", "test_error")} if ex2 else {})})
+        reply2 = r2["content"] if not code or code in r2["content"] else (r2["content"] + "\n```python\n" + code + "\n```")
+        conv = msgs + [{"role": "assistant", "content": reply2, "reasoning_content": r2["reasoning"]}]
         best = ex2 if ex2 and ex2["train_passed"] == ex2["train_total"] else None
-        if ex2 and best is None and self.a.max_repairs > 0:
+        if ex2 and best is None and a.max_repairs > 0:
             if ex2["test_output"] is None:
                 test_line = f"failed ({ex2['test_error']})"
             elif ex2["test_output"] == g1:
@@ -218,12 +319,12 @@ class Runner:
             fb = ("Harness check: your `transform` was executed on the training examples.\n" + "\n".join(ex2["lines"])
                   + f"\nOn the test input it {test_line}.\n\n" + FEEDBACK_TAIL)
             msgs3 = conv + [{"role": "user", "content": fb}]
-            r3 = self.request(msgs3, self.a.repair_cap, seed + 1, self.a.repair_effort)
-            code3 = last_code(r3["content"])
+            r3 = call(a.base_url, build_body(a.model, msgs3, "repair", a.code_mode, seed + 1, preserve, a.base_url, a.program_cap, a.repair_cap))
+            code3 = r3["code"]
             ex3 = execute(code3, task, j) if code3 else None
             g3 = grid_of(r3["content"])
             rec["turns"].append({"turn": 3, "finish": r3["finish"], "usage": r3["usage"], "seconds": r3["seconds"],
-                                 "has_code": bool(code3), "g3": g3,
+                                 "has_code": bool(code3), "parsable": parsable(code3), "tool_call": r3["tool_calls"], "g3": g3,
                                  **({k: ex3[k] for k in ("train_passed", "train_total", "test_output", "test_error")} if ex3 else {})})
             conv = msgs3 + [{"role": "assistant", "content": r3["content"], "reasoning_content": r3["reasoning"]}]
             if ex3 and ex3["train_passed"] == ex3["train_total"]:
@@ -236,7 +337,7 @@ class Runner:
         with self.lock:
             with open(self.out / "records.jsonl", "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
-        print(json.dumps({"task": t, "j": j, "arm": self.a.arm, "turns": len(rec["turns"]),
+        print(json.dumps({"task": t, "j": j, "arm": a.arm, "turns": len(rec["turns"]),
                           "train": [(x.get("train_passed"), x.get("train_total")) for x in rec["turns"]],
                           "gen": rec["generated_tokens"], "verified": rec["verified_program_output"] is not None}), flush=True)
 
@@ -314,14 +415,13 @@ def run_isolated(a):
         k = max(i for i, m in enumerate(conv) if m["role"] == "user" and m["content"].startswith("Harness check"))
         msgs = [{kk: vv for kk, vv in m.items() if kk != "reasoning_content"} for m in conv[:k + 1]]
         seed = 20261025 + idx[(t, j)] * 10 + 1
-        body = {"model": a.model, "messages": msgs, "max_tokens": a.repair_cap, "seed": seed,
-                "temperature": 1.0, "top_p": 0.95, "top_k": 20,
-                "chat_template_kwargs": {"reasoning_effort": a.repair_effort, "preserve_thinking": False}}
-        t0 = time.time(); resp = post(a.base_url, body); c = resp["choices"][0]; m = c["message"]
-        content = m.get("content") or ""
-        code3 = last_code(content); ex3 = execute(code3, ch[t], j) if code3 else None
-        turn = {"turn": 3, "finish": c.get("finish_reason"), "usage": resp.get("usage") or {}, "seconds": round(time.time() - t0, 1),
-                "has_code": bool(code3), "g3": grid_of(content),
+        mode = r.get("code_mode", "nothink")
+        r3 = call(a.base_url, build_body(a.model, msgs, "repair", mode, seed, False, a.base_url, repair_cap=a.repair_cap))
+        content, code3 = r3["content"], r3["code"]
+        ex3 = execute(code3, ch[t], j) if code3 else None
+        m = {"reasoning": r3["reasoning"]}
+        turn = {"turn": 3, "finish": r3["finish"], "usage": r3["usage"], "seconds": r3["seconds"],
+                "has_code": bool(code3), "parsable": parsable(code3), "tool_call": r3["tool_calls"], "g3": grid_of(content),
                 **({kk: ex3[kk] for kk in ("train_passed", "train_total", "test_output", "test_error")} if ex3 else {})}
         rec = {"task": t, "test_index": j, "arm": "I", "g1": r["g1"], "turns": [turn],
                "verified_program_output": ex3["test_output"] if ex3 and ex3["train_passed"] == ex3["train_total"] else None,
@@ -342,6 +442,63 @@ def run_isolated(a):
             except Exception as e:  # noqa: BLE001
                 print(json.dumps({"task": futs[f][0], "j": futs[f][1], "arm": "I", "error": repr(e)[:300]}), flush=True)
     print("ARM_DONE I", flush=True)
+
+
+def run_modecheck(a):
+    """Pick a code-turn mode before a panel (research dive 2026-10-26 00:50): for N first-pass wrong answers, one
+    isolated code request per mode (ARC Prize prompt + the turn-1 post-</think> answer and stated rule + the program
+    request, no reasoning). Adopt the first mode, in the order given, with >= need/N parsable programs and a median of
+    <= max_tokens generated tokens; write modecheck.json with "chosen" (null if none qualifies)."""
+    run_program("def transform(grid):\n    return grid\n", [[[1]]], timeout=20)
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    ch = json.load(open(a.challenges))
+    traces = json.load(gzip.open(a.traces, "rt")) if a.traces.endswith(".json.gz") else None
+    sel = json.load(open(a.selection))
+    wrong = [tuple(x) for x in sel["wrong_first_answer"]]
+    kinds = sel.get("kinds", {})
+    pool = [(t, j) for t, j in wrong if kinds.get(f"{t}_{j}", "first_pass") == "first_pass"]
+    import random
+    picks = random.Random(a.seed).sample(pool, min(a.n, len(pool)))
+    modes = [m for m in a.modes.split(",") if m]
+    rows, lock = [], threading.Lock()
+
+    def one(mode, i, t, j):
+        tr = traces[f"{t}_{j}"]
+        msgs = [{k: v for k, v in m.items() if k != "reasoning_content"} for m in tr["messages"]]
+        msgs = msgs + [{"role": "assistant", "content": tr["content"]}, {"role": "user", "content": program_request(mode)}]
+        try:
+            r = call(a.base_url, build_body(a.model, msgs, "code", mode, 20261026 + i, False, a.base_url))
+        except Exception as e:  # noqa: BLE001
+            row = {"mode": mode, "task": t, "j": j, "error": repr(e)[:300]}
+        else:
+            ok = parsable(r["code"])
+            ex = execute(r["code"], ch[t], j) if ok else None
+            row = {"mode": mode, "task": t, "j": j, "parsable": ok, "tool_call": r["tool_calls"], "finish": r["finish"],
+                   "tokens": r["usage"].get("completion_tokens") or 0,
+                   "train_passed": ex["train_passed"] if ex else None, "train_total": ex["train_total"] if ex else None,
+                   "code_head": (r["code"] or "")[:300], "content_head": r["content"][:300]}
+        with lock:
+            rows.append(row)
+            with open(out / "modecheck_rows.jsonl", "a") as fh:
+                fh.write(json.dumps(row) + "\n")
+        print(json.dumps({k: row.get(k) for k in ("mode", "task", "parsable", "tokens", "train_passed", "train_total", "error")}), flush=True)
+
+    with cf.ThreadPoolExecutor(a.concurrency) as ex:
+        list(ex.map(lambda x: one(*x), [(m, i, t, j) for m in modes for i, (t, j) in enumerate(picks)]))
+    summary, chosen = {}, None
+    for m in modes:
+        rs = [r for r in rows if r["mode"] == m]
+        toks = sorted(r.get("tokens", 0) for r in rs if "tokens" in r)
+        med = toks[len(toks) // 2] if toks else None
+        summary[m] = {"n": len(rs), "parsable": sum(1 for r in rs if r.get("parsable")), "median_tokens": med,
+                      "train_passing": sum(1 for r in rs if r.get("train_passed") is not None and r["train_passed"] == r["train_total"]),
+                      "errors": sum(1 for r in rs if "error" in r)}
+        if chosen is None and summary[m]["parsable"] >= a.need and med is not None and med <= a.max_tokens:
+            chosen = m
+    res = {"picks": picks, "modes": modes, "summary": summary, "chosen": chosen,
+           "rule": f"first mode with >= {a.need}/{len(picks)} parsable programs and median generated tokens <= {a.max_tokens}"}
+    (out / "modecheck.json").write_text(json.dumps(res, indent=1) + "\n")
+    print("MODECHECK", json.dumps({"summary": summary, "chosen": chosen}), flush=True)
 
 
 def paired_repair(a, S):
@@ -383,6 +540,7 @@ def main():
     r.add_argument("--program-effort", default="off", choices=["off", "xhigh", "medium", "low"])
     r.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     r.add_argument("--max-repairs", type=int, default=1); r.add_argument("--concurrency", type=int, default=1)
+    r.add_argument("--code-mode", default="nothink", choices=CODE_MODES)
     i = sub.add_parser("isolated")
     i.add_argument("--from-arm", required=True); i.add_argument("--panel", required=True); i.add_argument("--out", required=True)
     i.add_argument("--challenges", default=str(HERE.parent / "data/arc-agi-2_evaluation_challenges.json"))
@@ -390,6 +548,13 @@ def main():
     i.add_argument("--repair-cap", type=int, default=36864)
     i.add_argument("--concurrency", type=int, default=1)
     i.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
+    mc = sub.add_parser("modecheck")
+    mc.add_argument("--traces", required=True); mc.add_argument("--selection", required=True); mc.add_argument("--out", required=True)
+    mc.add_argument("--challenges", default=str(HERE.parent / "data/arc-agi-2_evaluation_challenges.json"))
+    mc.add_argument("--base-url", default="http://127.0.0.1:18090"); mc.add_argument("--model", default="q27")
+    mc.add_argument("--modes", default="budget,tool,prefill"); mc.add_argument("--n", type=int, default=10)
+    mc.add_argument("--need", type=int, default=8); mc.add_argument("--max-tokens", type=int, default=10000)
+    mc.add_argument("--seed", type=int, default=20261026); mc.add_argument("--concurrency", type=int, default=8)
     s = sub.add_parser("score")
     s.add_argument("--out", nargs="+", required=True); s.add_argument("--source")
     s.add_argument("--solutions", required=True)
@@ -399,6 +564,8 @@ def main():
         Runner(a).run()
     elif a.cmd == "isolated":
         run_isolated(a)
+    elif a.cmd == "modecheck":
+        run_modecheck(a)
     else:
         score(a)
 
