@@ -91,5 +91,21 @@ S: 0 of 8), before any arm-I generation.
 - Next FN attempt (after the box cap resets): keep thinking on for the code turn but bound it, e.g. vLLM
   `thinking_token_budget` ~4-6k with the reasoning parser, and check one task by hand before a panel.
 
+### fnxrep-001 final (01:01 CT 10-26, $2.33)
+- Arm P: as in the interim (63 wrong: code 28, 1 train-passing program, 0 conversions; 20 right: 0 train-passing).
+- Arm I on P's 35 repair turns: every turn ran to the 36,864 cap with no program (1.29M tokens). Same-context P: 1
+  train-passing (wrong). On FN at xhigh with no budget, the repair turn deliberates until the cap, isolated or not.
+
+### fnxrep-002 (submitted 01:05 CT; research dive 00:50; one box, 3 h cap)
+- Mode check first (`arc3style_repair.py modecheck`): 10 first-pass wrong answers, one isolated code request per mode,
+  in order budget (medium + thinking_token_budget 6,144, Qwen's stop sentence + </think> forced via
+  --reasoning-config), tool (xhigh + run_python tool via --tool-call-parser qwen3_coder, budget 12,288), prefill
+  (no-think, "```python\ndef transform(grid):\n" prefill, min_tokens 64, <tool_call> banned). Adopt the first with
+  >= 8/10 parsable programs at a median <= 10k generated tokens; if none, close FN repair.
+- Then arm P and arm I re-run with the chosen mode on all 83 outputs; repair turns xhigh with a 24,576 budget
+  (+6,144). Bar (research loop): >= 0.05 conversions per try and >= +4 net on the 63 wrong answers.
+- Local format checks on the 3090 27B: budget 2/2 parsable (6.9k, 9.2k tokens); prefill opens correctly
+  (logit_bias refused by speculative decoding there, so the client retries without it; the FN box has no spec decode).
+
 ## Results
 Pending: final P (35), S (35), I (P's repair outputs), written by the run's finish watcher to `SCORE.txt`.
