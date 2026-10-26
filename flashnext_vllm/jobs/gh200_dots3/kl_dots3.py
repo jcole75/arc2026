@@ -38,15 +38,21 @@ def gen(a):
     template = Path(a.template).read_text()
 
     def one(t):
-        r = post(a.base, "/v1/chat/completions", {"model": a.model, "messages": [{"role": "user", "content": da.build_prompt(template, ch[t], 0)}],
+        left = a.deadline - (time.time() - t0) if a.deadline else 7200
+        if left < 60:
+            return None
+        try:
+            r = post(a.base, "/v1/chat/completions", {"model": a.model, "messages": [{"role": "user", "content": da.build_prompt(template, ch[t], 0)}],
                                                    "max_tokens": a.max_tokens, "return_token_ids": True,
-                                                   "chat_template_kwargs": {"reasoning_effort": "xhigh"}})
+                                                   "chat_template_kwargs": {"reasoning_effort": "xhigh"}}, timeout=left)
+        except Exception:  # noqa: BLE001 - past the deadline (or a failed request): the trace is dropped
+            return None
         c = r["choices"][0]
         return {"task": t, "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason")}
 
     t0 = time.time()
-    with ThreadPoolExecutor(len(outs)) as ex:
-        seqs = list(ex.map(one, outs))
+    with ThreadPoolExecutor(a.concurrency or len(outs)) as ex:
+        seqs = [x for x in ex.map(one, outs) if x]
     Path(a.out).write_text(json.dumps({"seqs": seqs, "seconds": round(time.time() - t0)}))
     print(json.dumps({"seqs": len(seqs), "tokens": sum(len(s["ids"]) for s in seqs), "seconds": round(time.time() - t0),
                       "finish": [s["finish"] for s in seqs]}))
@@ -70,6 +76,20 @@ def score(a):
         res.append({"task": s["task"], "lp": lp, "top1": top})
     Path(a.out).write_text(json.dumps({"scores": res, "seconds": round(time.time() - t0)}))
     print(json.dumps({"scored": len(res), "tokens": sum(len(x["lp"]) for x in res), "seconds": round(time.time() - t0)}))
+
+
+def prefill(a):
+    """Push every sequence through the server once (max_tokens 1): REAP capture on the server side records the MoE rows."""
+    seqs = json.loads(Path(a.seqs).read_text())["seqs"]
+    t0, n = time.time(), 0
+
+    def one(s):
+        post(a.base, "/v1/completions", {"model": a.model, "prompt": s["prompt_ids"] + s["ids"], "max_tokens": 1, "temperature": 0.0})
+        return len(s["prompt_ids"]) + len(s["ids"])
+
+    with ThreadPoolExecutor(a.concurrency) as ex:
+        n = sum(ex.map(one, seqs))
+    print(json.dumps({"prefilled": len(seqs), "tokens": n, "seconds": round(time.time() - t0), "tok_s": round(n / max(1, time.time() - t0))}))
 
 
 def kl(a):
@@ -103,6 +123,12 @@ for x in ("base", "model", "challenges", "template", "targets", "out"):
     g.add_argument(x)
 g.add_argument("--n", type=int, default=10)
 g.add_argument("--max-tokens", type=int, default=16384)
+g.add_argument("--deadline", type=int, default=0, help="seconds; requests still running then are dropped")
+g.add_argument("--concurrency", type=int, default=0)
+pf = sub.add_parser("prefill")
+for x in ("base", "model", "seqs"):
+    pf.add_argument(x)
+pf.add_argument("--concurrency", type=int, default=4)
 s = sub.add_parser("score")
 for x in ("base", "model", "seqs", "out"):
     s.add_argument(x)
@@ -110,4 +136,4 @@ k = sub.add_parser("kl")
 k.add_argument("teacher")
 k.add_argument("student")
 a = ap.parse_args()
-{"gen": gen, "score": score, "kl": kl}[a.cmd](a)
+{"gen": gen, "score": score, "kl": kl, "prefill": prefill}[a.cmd](a)
