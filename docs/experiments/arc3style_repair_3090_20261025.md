@@ -72,5 +72,15 @@ S: 0 of 8), before any arm-I generation.
 - Reading: conversions on the 63 wrong answers (P vs I paired on P's repair turns), breaks and confirmations on the
   20 right ones, generated tokens per conversion against the tail's per-try yields (first resume 0.16, second 0.04).
 
+### Flash-Next interim (fnxrep-001, 00:15 CT 10-26; arm P 81 of 83): the no-think code turn does not transfer
+- Arm P on FN: code on turn 2 for 28 of 63 wrong first answers (27B on the 3090: 23 of 23); 1 train-passing program in
+  63; 0 conversions. Repair turns at xhigh: 28 -> 1 train-passing.
+- Cause: with `enable_thinking=false` FN emits degenerate code turns: 2-token replies ("def", "<tool_call>"),
+  signature-only skeletons with no bodies (20 `SyntaxError: expected ':'` on line 1), median ~20 generated tokens. The
+  27B wrote complete programs in a few hundred tokens under the same setting. So this run measures FN's no-think mode,
+  not repair.
+- Next FN attempt (after the box cap resets): keep thinking on for the code turn but bound it, e.g. vLLM
+  `thinking_token_budget` ~4-6k with the reasoning parser, and check one task by hand before a panel.
+
 ## Results
 Pending: final P (35), S (35), I (P's repair outputs), written by the run's finish watcher to `SCORE.txt`.
