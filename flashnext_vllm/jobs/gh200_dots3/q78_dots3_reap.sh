@@ -16,10 +16,12 @@ trap 'sudo -n docker rm -f $C >/dev/null 2>&1; echo "- $(TZ=America/Chicago date
 CL="sudo -n docker run --rm --network host -v $R:$R:ro -v $W:$W --entrypoint python3 $IMG $R/kl_dots3.py"
 serve() {   # serve MODEL_DIR OFFLOAD_GB [capture]
   sudo -n docker rm -f $C >/dev/null 2>&1
-  local extra="" envs=""
-  if [ "${3:-}" = capture ]; then extra="--enforce-eager"; envs="-e ARC2_FNX_REAP_CAPTURE=$W/capture -e ARC2_FNX_REAP_STRIDE=${STRIDE:-16} -e ARC2_FNX_REAP_MAX=${MAXROWS:-40000}"; fi
+  local extra="" envs="" pip="true"
+  # our wheel only where the capture needs it (its oom_margin plugin also reserves memory: keep192 + wheel left 0.89 GiB of KV)
+  if [ "${3:-}" = capture ]; then extra="--enforce-eager"; pip="pip install -q --no-deps $R/arc2_fnx_plugins-*.whl"
+    envs="-e ARC2_FNX_REAP_CAPTURE=$W/capture -e ARC2_FNX_REAP_STRIDE=${STRIDE:-16} -e ARC2_FNX_REAP_MAX=${MAXROWS:-40000}"; fi
   sudo -n docker run -d --name $C --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 $envs \
-    -v $1:/models/m:ro -v $R:$R:ro -v $W:$W --entrypoint bash $IMG -c "pip install -q --no-deps $R/arc2_fnx_plugins-*.whl && \
+    -v $1:/models/m:ro -v $R:$R:ro -v $W:$W --entrypoint bash $IMG -c "$pip && \
     exec python3 -m vllm.entrypoints.openai.api_server --model /models/m --served-model-name dots3 --host 127.0.0.1 --port $PORT \
     --tensor-parallel-size 1 --cpu-offload-gb $2 --max-model-len 65536 --max-num-seqs 16 --gpu-memory-utilization 0.85 \
     --max-num-batched-tokens 4096 --reasoning-parser qwen3 --limit-mm-per-prompt '{\"image\":0,\"video\":0,\"audio\":0}' $extra" > $W/docker_run.out 2>&1
@@ -30,9 +32,9 @@ serve() {   # serve MODEL_DIR OFFLOAD_GB [capture]
 stop() { sudo -n docker logs $C > $W/server_$1.log 2>&1; sudo -n docker stop -t 180 $C >/dev/null 2>&1; sudo -n docker rm -f $C >/dev/null 2>&1; }
 # 1. on-policy traces from keep192 int4
 if [ ! -s $W/seqs.json ]; then
-  serve /home/ubuntu/models/dots3-keep192-int4 ${OFF192:-35} || { step "serve keep192 FAILED"; exit 1; }
+  serve /home/ubuntu/models/dots3-keep192-int4 ${OFF192:-55} || { step "serve keep192 FAILED"; exit 1; }
   $CL gen http://127.0.0.1:$PORT dots3 $R/arc-agi-2_training_challenges.json $R/arcprize_system_prompt.txt $R/reap_targets.json \
-    $W/seqs.json --n ${NSEQ:-60} --max-tokens 16384 --concurrency 16 --deadline $(( ${GEN_MIN:-45} * 60 )) > $W/gen.log 2>&1
+    $W/seqs.json --n ${NSEQ:-60} --max-tokens 16384 --concurrency ${GEN_CONC:-12} --deadline $(( ${GEN_MIN:-45} * 60 )) > $W/gen.log 2>&1
   step "gen: $(tail -1 $W/gen.log | cut -c1-300)"
   stop keep192
 fi
