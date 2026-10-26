@@ -124,5 +124,31 @@ S: 0 of 8), before any arm-I generation.
   selector use alive; it cannot transcribe one in a short follow-up turn.
 - Side effect: the keep-256 INT8 model is now in the GCS cache (90.4 GB, pushed in 91 s).
 
-## Results
-Pending: final P (35), S (35), I (P's repair outputs), written by the run's finish watcher to `SCORE.txt`.
+## Results (final, 3090 27B, 10-26 01:50 CT)
+### Arm I vs arm P on the same 20 repair turns (identical program, diffs, seed and cap; only the turn-1 reasoning differs)
+| | train-passing after repair | right on test | any repair candidate right | ran to the 36,864 cap with no program | generated |
+|---|---|---|---|---|---|
+| P same context, reasoning kept | 10 | 6 | 8 | 7 | 531k |
+| I isolated, no reasoning | 2 | 1 | 2 | 17 | 724k |
+On the 13 wrong first answers among them: P converted 2 (a395ee82, bf45cf4b), I converted 0.
+
+**Verdict against the pre-registration.** Predicted I >= S > P on the wrong first answers; observed P > I = S
+(conversions 3 / 0 / 0 of 23). The decision rule (adopt the isolated form if I or S beats P by >= 3 of 23) is not met;
+P wins, so the isolated repair form is closed for the 27B at this budget. Without its reasoning the model re-derives
+the task inside the repair turn and runs out of budget (17 of 20 cap-outs), the same failure as arm S. The Hourglass
+result (isolated stages beat one context) does not transfer here: its stages pass a compact rule and re-generate
+everything, while the 27B's rule lives in its reasoning trace.
+
+### Summary
+- **Keep the reasoning.** Same-context repair (P): +3 conversions, -1 break on 35 (net +2), ~16-17k generated tokens
+  per output; stripped (S) and isolated (I) repair: 0 conversions at roughly 2x the tokens.
+- **Train-passing programs are a selector.** On P, a train-passing program that reproduces the first answer marks it
+  right 8 of 15 times vs 4 of 20 without (base 12 of 35).
+- **Flash-Next cannot do the follow-up code turn** (keep-256 pruned FN, separate turn after the answer): no-think,
+  bounded thinking, tool and prefill modes all give < 50 % parsable programs; FN repair closed for the Oct 30 entry.
+  FN programs requested inside the first turn with full thinking (GH200 q72) remain a live selector.
+- **What would carry this to the entry:** only the 27B, same-context form: a no-think transcription turn after an
+  answered output, executed on training, one same-context repair turn on failure, the program's output to slot 2 only
+  when it differs and passes training. At ~16k tokens per output and ~1 in 8 wrong answers converted, it ranks about
+  with the first continue-capped resume (main thread's comparison), but it is a 27B-path feature and the entry is
+  Flash-Next.
