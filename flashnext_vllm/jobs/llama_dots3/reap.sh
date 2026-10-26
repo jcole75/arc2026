@@ -15,6 +15,14 @@ BIN=$W/llama_build/bin
 if [ ! -x $BIN/llama-server ] || [ ! -x $BIN/llama-bench ]; then
   NVCC=$(command -v nvcc || ls /usr/local/cuda*/bin/nvcc 2>/dev/null | head -1)
   rm -rf $T/llama.cpp && git clone -q --depth 1 --branch b11899 https://github.com/ggml-org/llama.cpp $T/llama.cpp
+  # dots3's 33 SWA layers run absorbed MLA at D_K 1088 / D_V 1024; CUDA flash attention has no kernel above 576, so with
+  # -fa on the scheduler silently put every SWA attention on the CPU (prefill 40-90 tok/s, GPUs idle). Use the plain
+  # mul_mat + soft_max path for heads wider than 576 (SWA n_kv is <= window + ubatch, so the KQ buffer stays small);
+  # the 13 DSA layers (576/512) keep flash attention.
+  if [ "${FA_WIDE_PATCH:-1}" = 1 ]; then
+    sed -i 's/const bool use_flash_attn = cparams.flash_attn \&\& kq_b == nullptr;/const bool use_flash_attn = cparams.flash_attn \&\& kq_b == nullptr \&\& q->ne[0] <= 576;/' $T/llama.cpp/src/llama-graph.cpp
+    grep -q 'q->ne\[0\] <= 576;' $T/llama.cpp/src/llama-graph.cpp && log fa_wide_patch || { log fa_wide_patch_failed; exit 1; }
+  fi
   cmake -S $T/llama.cpp -B $W/llama_build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=89 -DCMAKE_CUDA_COMPILER=$NVCC \
     -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DCMAKE_BUILD_TYPE=Release > $W/build.log 2>&1 \
     && cmake --build $W/llama_build --target llama-server llama-bench -j $(nproc) >> $W/build.log 2>&1
@@ -38,15 +46,15 @@ export LD_LIBRARY_PATH=$BIN:${LD_LIBRARY_PATH:-}
 
 # --- diagnosis (~10 min): utilisation sampled once a second while llama-bench runs
 ( nvidia-smi dmon -s u -d 2 > $W/dmon.txt 2>&1 & echo $! > $T/dmon.pid; top -b -d 2 -n 400 | grep -E "^%Cpu|llama" > $W/top.txt 2>&1 ) &
-for kv in q8_0 f16; do
-  timeout 600 $BIN/llama-bench -m $P -ngl 999 -sm layer -fa 1 -ctk $kv -ctv $kv -p 2048 -n 32 -ub 512,2048 -r 1 -o md \
+for kv in ${BENCH_KV:-f16}; do
+  timeout 600 $BIN/llama-bench -m $P -ngl 999 -sm layer -fa 1 -ctk $kv -ctv $kv -p 2048 -n 32 -d 0,8192 -ub 512,2048 -r 1 -o md \
     > $W/llama_bench_$kv.md 2> $W/llama_bench_$kv.err
   log bench "\"kv\": \"$kv\", \"rc\": $?, \"rows\": \"$(grep '^| ' $W/llama_bench_$kv.md | tail -n +3 | awk -F'|' '{printf "%s%s ub%s %s", (NR>1?"; ":""), $(NF-2), $(NF-4), $(NF-1)}' | tr -s ' ')\""
 done
 kill $(cat $T/dmon.pid) 2>/dev/null; pkill -f "top -b" 2>/dev/null
 
 # --- server; GGML_SCHED_DEBUG=1 logs the backend of every split once at graph build (CPU splits = fallback)
-GGML_SCHED_DEBUG=1 $BIN/llama-server -m $P -ngl 999 -sm layer -c $(( SLOTS * CTX_PER_SLOT )) -np $SLOTS -fa on -ctk q8_0 -ctv q8_0 \
+GGML_SCHED_DEBUG=1 $BIN/llama-server -m $P -ngl 999 -sm layer -c $(( SLOTS * CTX_PER_SLOT )) -np $SLOTS -fa on -ctk ${KV:-f16} -ctv ${KV:-f16} \
   --jinja --reasoning-format deepseek -b 2048 -ub $UB -lv 3 --host 127.0.0.1 --port 8080 --no-webui > $W/llama_server.log 2>&1 &
 SP=$!
 for i in $(seq 360); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; kill -0 $SP 2>/dev/null || break; sleep 10; done
