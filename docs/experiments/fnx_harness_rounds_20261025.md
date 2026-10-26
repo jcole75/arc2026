@@ -196,3 +196,18 @@ parallel chains lose to continuing one chain), no multi-temperature second attem
 | answered | 165 | 0 | 32 (19 %) |
 Strict loops are rare in capped traces, and the loose repeats are as common in answered ones (grid rows repeat). FN's
 cap-outs are slow progress, not loops: the loop-rollback idea (P3) is closed, and RL's cap penalty is not paying for loops.
+
+## 10-26 12:10 CT — round 2b (hv-r2b, RTX keep256, panel_v60 seed 20261031, 64k cap): nothing adopted
+| variant | solved | wrong | no-grid | capped | tokens/output | vs B0 (+/−) |
+|---|---:|---:|---:|---:|---:|---|
+| B0 control | 15 | 9 | 1 | 35 | 55.6k | — |
+| B1 `--temperature 0.6` | 14 | 16 | 0 | 30 | 51.5k | +4 / −5 |
+| B2 `--max-tokens 32768 --attempts 2` | 9 | 0 | 0 | 51 | 62.3k | +1 / −7 |
+| B3 `--joint-tests` | 12 | 9 | 0 | 39 | 46.6k | +5 / −8 |
+
+Pre-registered rules: B1 adopt only at ≥ B0+5, or ≥ B0 at ≤ 0.9× tokens → 14 at 0.93× fails, **not adopted** (lower
+temperature turns caps into committed wrong answers: 16 vs 9). B2 close at ≤ B0−3 → 9 vs 15, **closed**: two 32k tries cap
+out on 51 of 60 outputs, so splitting the 64k budget loses the long traces that solve. B3 joint tests saves 16 % tokens,
+but 12 vs 15 is below control, and solves per M tokens are 4.29 vs 4.49, so **not adopted**. Per-output flips (4–8 each way) sit
+inside the control-vs-control disagreement seen on this panel (r1a vs r1c controls agreed on 9 of 21 solved). Scorer:
+scratchpad r2b_score.py (best outcome per output over attempts; joint-test records split per output).
