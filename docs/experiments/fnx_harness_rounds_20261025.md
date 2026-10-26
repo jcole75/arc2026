@@ -137,3 +137,8 @@ scores are lower than the RTX stack (control 10 vs 17 of 60), so read the deltas
   further tail tries on an output once NVARC's top or one of our reruns equals slot 1. Off by default; adoption needs an
   entry-shaped timed run with NVARC present (the RTX panels have no NVARC), expected +1–3/172 by moving tries to
   unconfirmed outputs.
+
+## 10-26 00:00 CT — 131k resume test: invalid run, re-queued
+sph-resume131b set only FNX_ACC_CONTEXT=131072 (the client's limit); the server stayed at max-model-len 98,304, so 49
+requests failed (41 "Bad Request" from tail resumes sized for 131k, 8 "no room") and the run scored 60/172. Not a result.
+Re-queued as sph-resume131c with FNX_ACC_MAX_LEN=131072 too (the fork's server-context env).
