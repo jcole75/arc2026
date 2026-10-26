@@ -184,3 +184,15 @@ programs as a selector (q72 arms). Details: docs/experiments/arc3style_repair_30
 +2 of 172, inside noise, at the dive's predicted +1–3; it removes the "no room" failures and gives first resumes ~10k more
 room. Free on one RTX; on 4×L4 the open question is KV pressure late in the run (0cj). Candidate for the entry only after
 an L4 check of KV peak / preemptions; not adopted yet.
+
+## 10-26 07:55 CT — research dive 06:50 (r2b-temperature-split) read; P2 loop desk done → loop rollback closed
+Dive priors for round 2b: temperature 0.6 ≈ ±0 (low T loops more on pruned models), the 2×32k split −4 to −8 (truncated
+parallel chains lose to continuing one chain), no multi-temperature second attempt (P4 adopted). Pre-registered read
+(P1): adopt B1 only at ≥ B0 + 5, or ≥ B0 at ≤ 0.9× tokens with cap-outs not higher; close B2 at ≤ B0 − 3.
+**P2 loop desk** (first-pass traces of sph-resume + round 1c; Pipis 30-gram × 20 and a looser 20-gram × 10):
+| outcome | traces | 30×20 loops | 20×10 repeats |
+|---|---:|---:|---:|
+| capped | 242 | **3 (1.2 %)** | 35 (14 %) |
+| answered | 165 | 0 | 32 (19 %) |
+Strict loops are rare in capped traces, and the loose repeats are as common in answered ones (grid rows repeat). FN's
+cap-outs are slow progress, not loops: the loop-rollback idea (P3) is closed, and RL's cap penalty is not paying for loops.
