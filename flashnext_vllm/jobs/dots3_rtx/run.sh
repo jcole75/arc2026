@@ -18,8 +18,19 @@ if [ ! -x $V/bin/python ] || [ ! -f $V/.ok ]; then
   python3 -m uv pip install -q --python $V/bin/python vllm==0.30.0 wrapt > $W/env/pip.log 2>&1 || { log env_failed; tail -5 $W/env/pip.log; exit 12; }
   rm -rf /tmp/d3/plugin && cp -r $J/plugin /tmp/d3/plugin   # /kaggle/input is read-only; setuptools writes egg-info beside it
   python3 -m uv pip install -q --python $V/bin/python /tmp/d3/plugin >> $W/env/pip.log 2>&1 || { log plugin_failed; tail -5 $W/env/pip.log; exit 12; }
+  # DeepGEMM (FP8 block linear post-processing at load, and the DSA indexer logits) JIT-compiles with $CUDA_HOME/bin/nvcc
+  # and asserts NVCC >= 12.9; the box image's toolkit is older. pip's CUDA 13 wheels (nvcc, nvvm/cicc, runtime and CCCL
+  # headers) all install into one nvidia/cu13 tree, which works as a CUDA_HOME. 13.0 matches the box driver (580, CUDA 13.0).
+  python3 -m uv pip install -q --python $V/bin/python "nvidia-cuda-nvcc==13.0.*" "nvidia-nvvm==13.0.*" \
+    "nvidia-cuda-runtime==13.0.*" "nvidia-cuda-cccl==13.0.*" "nvidia-cuda-crt==13.0.*" >> $W/env/pip.log 2>&1 || { log nvcc_failed; tail -5 $W/env/pip.log; exit 12; }
   touch $V/.ok
 fi
+SITE=$($V/bin/python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+export CUDA_HOME=$SITE/nvidia/cu13 PATH=$SITE/nvidia/cu13/bin:$PATH
+# nvcc.profile searches $(TOP)/targets/x86_64-linux/include; the wheels install headers at $(TOP)/include (checked locally:
+# an sm_120a cubin with cuda_fp8.h + cuda/std compiles with this layout)
+mkdir -p $CUDA_HOME/targets/x86_64-linux && ln -sfn ../../include $CUDA_HOME/targets/x86_64-linux/include
+log nvcc "\"version\": \"$($CUDA_HOME/bin/nvcc --version 2>&1 | grep -o 'release [0-9.]*' | head -1)\", \"cicc\": $(ls $CUDA_HOME/nvvm/bin/cicc >/dev/null 2>&1 && echo true || echo false)"
 $V/bin/python - > $W/env/checks.json 2>&1 <<'PY'
 import json, importlib.metadata as md
 out = {"vllm": md.version("vllm")}
