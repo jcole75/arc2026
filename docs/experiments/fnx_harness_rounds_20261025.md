@@ -292,3 +292,14 @@ Where FN attempt_1 is incorrect or blank (34/50): DRM top correct 5, NVARC top 2
 Reading: a fixed slot rule gains +3/50 on this sample with zero judging. Open: (a) 50 outputs; (b) NVARC-93k is weak on
 holdout30, so the entry's NVARC (Son's, in the s56k kernel) may win more attempt_2s on the full set; need its submission;
 (c) DRM full-172 answers (w1280 g30 run armed on the 3090 after the llama.cpp profile; ~17 h, or g3 ~11 h).
+
+## 10-26 17:50 CT — round 3 result (hv-r3): `--tail-notx` NOT ADOPTED, and it hurts
+| arm | first pass correct / incorrect / no grid / capped | attempt_2 reruns | distinct from attempt_1 | correct per try | no grid | union |
+|---|---|---:|---:|---:|---:|---:|
+| C0 control | 13 / 11 / 0 / 36 | 98 | 0.29 | 0.122 | 0.58 | 21 |
+| C1 `--tail-notx` | 15 / 10 / 0 / 35 | 90 (55 flagged) | 0.19 | 0.044 | 0.79 | 19 |
+Unanswered-output tries: C0 resumes 3/36 (0.083), fresh reruns 1/12; C1 resumes 1/35, fresh 0/9.
+Gate: distinct −10 pts (fail), per-try 0.044 (fail), union 19 vs 21 (fail). Showing the rerun the attempt_1 grid with
+"it was not accepted" anchors it: fewer distinct answers and far more no-grid stops. The not-X idea is closed. Side
+finding: C0's attempt_2 reruns were correct 12/98 (0.122) here, above the 0.04 sph calibration (different box, 40 lanes,
+panel_v60), so rerun value varies by run; the resume/rerun yields for unanswered outputs stayed ~0.08.
