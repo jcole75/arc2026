@@ -71,3 +71,14 @@ sph-resume + `--program-second`, same seed: 68/172 vs 70 (noise). The program-se
 reruns, and with continue-capped resumes taking the tail it fired 4 times (0 programs found, 114k tokens). Inconclusive,
 not negative. The fork's program pilot found FN at xhigh spends a 12k budget deliberating instead of writing code
 (fixed there by a no-think code turn); the GH200 run's G1/G2 arms test first-pass `--program` on panel_v60.
+
+## 10-25 20:55 CT — research dive 20:50 (isolated-repair-vs-same-context), read in full; acted on
+- Split by trace state: an *unfinished* (capped) trace is working memory, so keep it (resume +12). A *committed wrong*
+  answer anchors anything in the same context (self-check 17 → 17; Hourglass's same-context structured repair falls
+  below self-refine, 41.5 vs 60.6 GPT-5.5). Repair must be isolated (fresh call: prompt + answer + stated rule + code +
+  diffs), ≤ 2 rounds, then a fresh restart (DDI).
+- Adopted now: **P3** (any repair loop: ≤ 2 rounds in one context, then fresh), **P4** (closed: same-conversation
+  check / reconsider / alternative follow-ups on answered outputs). **P1** sent to the fork's 3090 arc3style_repair
+  pilot (add isolated arm I; pre-registered I ≥ S > P on the 23 wrong answers, decision at ≥ 3 of 23).
+- **P2** (`--repair-answered`: isolated transcribe-and-repair on answered outputs NVARC doesn't confirm, replacing
+  second resumes, which yield 0.04/try) waits on P1's verdict before the ½-day build.
