@@ -97,6 +97,12 @@ class Offloader:
 
 
 # ------------------------------------------------------------------------------------------------------------- policy gradient
+def mean_se(v: list[float]) -> dict:
+    m = sum(v) / len(v)
+    se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v)) if len(v) > 1 else float("nan")
+    return {"mean": m, "se": se, "n": len(v)}
+
+
 def select_tokens(n: int, mode: str, k: int, rng: random.Random) -> list[int]:
     """Indices of the sampled tokens the PG loss covers: all; first k; head+tail (first k/2 + last k/2); or one random window of k."""
     if mode == "all" or n <= k:
@@ -359,7 +365,8 @@ def main(argv=None) -> int:
                 g = json.loads(line)
                 b = base.get(g[0]["output"])
                 if b:
-                    per.append({"output": g[0]["output"], "d_cap": sum(x["finish"] == "length" for x in g) / len(g) - b["cap"],
+                    per.append({"output": g[0]["output"], "level": b.get("level", "output"),
+                                "d_cap": sum(x["finish"] == "length" for x in g) / len(g) - b["cap"],
                                 "d_loglen": math.log(max(1.0, sum(x["len"] for x in g) / len(g)) / max(1.0, b["mean_len"])),
                                 "d_acc": sum(x["reward"] for x in g) / len(g) - b["p"]})
             h["paired"] = per
@@ -447,19 +454,18 @@ def main(argv=None) -> int:
                 cap = sum(s["finish"] == "length" for s in g) / len(g)
                 ln = sum(len(s["ids"]) for s in g) / len(g)
                 acc = sum(s["reward"] for s in g) / len(g)
-                per.append({"output": g[0]["output"], "d_cap": cap - b["cap"], "d_loglen": math.log(max(1.0, ln) / max(1.0, b["mean_len"])),
-                            "d_acc": acc - b["p"]})
+                per.append({"output": g[0]["output"], "level": b.get("level", "output"), "d_cap": cap - b["cap"],
+                            "d_loglen": math.log(max(1.0, ln) / max(1.0, b["mean_len"])), "d_acc": acc - b["p"]})
             rec["paired"] = per
-            if per:
-                rec["paired_mean"] = {k: sum(x[k] for x in per) / len(per) for k in ("d_cap", "d_loglen", "d_acc")}
-            hist_rows = [x for h in hist[-2:] for x in h.get("paired", [])] + per   # 3-step window (this + 2 previous)
-            if len(hist_rows) >= 2:
-                rec["paired_3step"] = {}
-                for k in ("d_cap", "d_loglen", "d_acc"):
-                    v = [x[k] for x in hist_rows]
-                    m = sum(v) / len(v)
-                    se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v))
-                    rec["paired_3step"][k] = {"mean": m, "se": se, "n": len(v)}
+            win = [x for h in hist[-2:] for x in h.get("paired", [])] + per   # 3-step window (this + 2 previous)
+            # eval rows are paired against the same output's screen; synthetic rows against their family's mean (noisier): separate stats
+            for lvl, tag in (("output", "eval"), ("family", "synth")):
+                rows = [x for x in per if x.get("level", "output") == lvl]
+                if rows:
+                    rec[f"paired_mean_{tag}"] = {k: sum(x[k] for x in rows) / len(rows) for k in ("d_cap", "d_loglen", "d_acc")} | {"n": len(rows)}
+                w = [x for x in win if x.get("level", "output") == lvl]
+                if len(w) >= 2:
+                    rec[f"paired_3step_{tag}"] = {k: mean_se([x[k] for x in w]) for k in ("d_cap", "d_loglen", "d_acc")}
         sel_rng = random.Random(a.seed * 1000 + step)
         for s, _ in train:
             s["tok_idx"] = select_tokens(len(s["ids"]), a.pg_tokens, a.pg_max_tokens, sel_rng)
@@ -504,12 +510,11 @@ def main(argv=None) -> int:
         rec["t_step"] = round(time.time() - t_step)
         hist.append(rec)
         if a.paired_stop_step and step + 1 == a.paired_stop_step:
-            rows = [x for h in hist[-4:] for x in h.get("paired", [])]   # steps (N-3)..N
+            rows = [x for h in hist[-4:] for x in h.get("paired", []) if x.get("level", "output") == "output"]   # steps (N-3)..N, eval only
             if len(rows) >= 2:
-                v = [x["d_cap"] for x in rows]
-                m = sum(v) / len(v)
-                se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v))
-                rec["paired_stop_check"] = {"d_cap_mean": m, "se": se, "n": len(v)}
+                r_ = mean_se([x["d_cap"] for x in rows])
+                m, se = r_["mean"], r_["se"]
+                rec["paired_stop_check"] = {"d_cap_mean": m, "se": se, "n": len(rows), "rows": "eval (output-level base) only"}
                 if m >= 0 and m - se > -0.05:
                     rec["early_stop"] = f"paired d_cap over steps {step - 2}-{step + 1}: {m:+.3f} (SE {se:.3f}) >= 0, band excludes -0.05"
         if not rec.get("early_stop") and a.early_stop_step and step + 1 >= a.early_stop_step and len(hist) >= 3:
