@@ -82,3 +82,19 @@ not negative. The fork's program pilot found FN at xhigh spends a 12k budget del
   pilot (add isolated arm I; pre-registered I ≥ S > P on the 23 wrong answers, decision at ≥ 3 of 23).
 - **P2** (`--repair-answered`: isolated transcribe-and-repair on answered outputs NVARC doesn't confirm, replacing
   second resumes, which yield 0.04/try) waits on P1's verdict before the ½-day build.
+
+## GH200 harness variants on the fast stack (q72, 10-25 17:58–21:06 CT)
+Pennyroyal SGLang serve-only (ARC-3's stack: 37.5 % non-uniform prune + int3, NEXTN-3, FR-Spec off, exact acceptance),
+18 lanes, ~1,310 gen tok/s; panel_v60, seed 20261031, 64k cap, xhigh, chain tests; four clients at once. Absolute
+scores are lower than the RTX stack (control 10 vs 17 of 60), so read the deltas only.
+| variant | a1 | capped | mean tokens | programs found / verified / right | union with control | conditional yield | variant-only / control-only |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| C0 control | 10 | 44 | 58.6k | — | — | — | — |
+| G3 transpose view | **14** | 42 | 57.0k | — | **18** | 8/70 = 0.11 | 8 / 4 |
+| G2 program + transpose | 10 | 47 | 60.0k | 12 / 12 / 9 | 14 | 4/70 = 0.06 | 4 / 4 |
+| G1 program + colour perm | 8 | 51 | 61.1k | 8 / 8 / 7 | 13 | 3/70 = 0.04 | 3 / 5 |
+- **Transpose view:** +4 as a first answer (inside the ±5 noise) and the best second-attempt yield (0.11, about the rerun
+  rate). Worth the full-172 confirmation on the entry stack together with round 1c's rot90 / colour-perm arms (RTX).
+- **Program arms:** asking for transform(grid) costs length (more cap-outs, 47–51 vs 44) and no net solves. But a program
+  that passes the training pairs is right **16 of 20** times (80 %; the 27B's was ~50 %). So a verified FN program is a
+  strong *selector*: it can rank or confirm candidates for slot 1 (e.g. against NVARC), not a solver by itself.
