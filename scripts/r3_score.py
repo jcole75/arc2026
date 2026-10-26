@@ -39,6 +39,15 @@ def score(d):
     correct = sum(1 for r in reruns if r.get('grid') is not None and r['grid'] == SOL[r['task']][r['test_index']])
     nogrid = sum(1 for r in reruns if r.get('grid') is None)
     notx = sum(1 for r in reruns if r.get('tail_notx'))
+    # tail tries of UNANSWERED outputs: resumes by branch (--resume-branches) vs fresh from-scratch reruns (round 4)
+    resumes = collections.defaultdict(list)
+    for r in recs:
+        if r.get('tail') and r.get('resumed'):
+            resumes[r.get('resume_branch', 1)].append(r)
+    fresh1 = [r for r in recs if r.get('tail') and r.get('attempt') == 1 and not r.get('resumed') and not r.get('branched')]
+    ok = lambda r: r.get('grid') is not None and r['grid'] == SOL[r['task']][r['test_index']]
+    rate = lambda rows: (sum(map(ok, rows)) / len(rows)) if rows else None
+    branches = {b: (len(v), rate(v)) for b, v in sorted(resumes.items())}
     sub = json.load(open(os.path.join(d, 'submission.json')))
     union = a1 = 0
     for k in first:
@@ -48,7 +57,8 @@ def score(d):
         union += s.get('attempt_1') == SOL[k[0]][k[1]] or s.get('attempt_2') == SOL[k[0]][k[1]]
     return {'outputs': len(first), 'first': dict(fc), 'reruns': n, 'notx_flagged': notx,
             'distinct': distinct / n if n else None, 'per_try_correct': correct / n if n else None,
-            'nogrid_share': nogrid / n if n else None, 'union': union, 'attempt_1_correct': a1}
+            'nogrid_share': nogrid / n if n else None, 'union': union, 'attempt_1_correct': a1,
+            'resume_branches': branches, 'fresh_second_tries': (len(fresh1), rate(fresh1))}
 
 
 def main():
@@ -64,6 +74,21 @@ def main():
               f"distinct {s['distinct'] if s['distinct'] is None else round(s['distinct'], 2)} per-try correct "
               f"{s['per_try_correct'] if s['per_try_correct'] is None else round(s['per_try_correct'], 3)} no-grid "
               f"{s['nogrid_share'] if s['nogrid_share'] is None else round(s['nogrid_share'], 2)} | union {s['union']} (attempt_1 {s['attempt_1_correct']})")
+        rb = ', '.join(f"branch{b} n {n} correct/try {None if r is None else round(r, 3)}" for b, (n, r) in s['resume_branches'].items())
+        fn, fr = s['fresh_second_tries']
+        print(f"    unanswered-output tries: resumes [{rb}] | fresh reruns n {fn} correct/try {None if fr is None else round(fr, 3)}")
+    d0 = next((s for n, s in res.items() if 'D0' in n), None)
+    d1 = next((s for n, s in res.items() if 'D1' in n), None)
+    if d0 and d1:
+        b2 = d1['resume_branches'].get(2, (0, None))
+        f0 = d0['fresh_second_tries']
+        if b2[1] is not None and f0[1] is not None:
+            g1 = b2[1] >= 0.06
+            g2 = b2[1] >= f0[1] + 0.03
+            g3 = d1['union'] >= d0['union']
+            print(f"GATE r4: branch-2 resumes n {b2[0]} correct/try {b2[1]:.3f} ({'pass' if g1 else 'fail'} >= 0.06); vs D0 fresh "
+                  f"second tries n {f0[0]} {f0[1]:.3f} ({'pass' if g2 else 'fail'} +0.03); union {d1['union']} vs {d0['union']} "
+                  f"({'pass' if g3 else 'fail'}) -> {'ADOPT' if g1 and g2 and g3 else 'NOT ADOPTED'}")
     c0 = next((s for n, s in res.items() if n.startswith('v_C0') or n.endswith('C0_control')), None)
     c1 = next((s for n, s in res.items() if 'C1' in n), None)
     if c0 and c1 and c0['distinct'] is not None and c1['distinct'] is not None:

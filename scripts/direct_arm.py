@@ -478,6 +478,10 @@ def main():
     ap.add_argument("--tail-tokens-per-second", type=float, default=20.0,
                     help="per-lane decode rate used to cap tail requests so they finish before the hard deadline")
     ap.add_argument("--tail-min-tokens", type=int, default=8192, help="skip tail launches that cannot get this many tokens")
+    ap.add_argument("--resume-branches", type=int, default=1,
+                    help="with --tail-resume: a capped output whose resume caps again gets up to N-1 more resumes, each "
+                         "from the ORIGINAL cap point with a new seed, instead of a fresh from-scratch rerun (round 3 arm B, "
+                         "research dive 10-26 12:50: a second branch keeps the prefix cache and the full room budget)")
     ap.add_argument("--tail-notx", action="store_true",
                     help="a fresh tail rerun for slot 2 sees the slot-1 answer and is asked not to repeat it unless forced")
     ap.add_argument("--tail-resume", action="store_true",
@@ -684,6 +688,8 @@ def main():
 
     capped = {}  # (t, j) -> the capped first request and its reasoning, for --tail-resume
     branchable = {}  # (t, j) -> an answered first request and its reasoning, for --tail-branch
+    capped_orig = {}  # (t, j) -> the first-pass capped state, untouched by resumes (--resume-branches)
+    resumes_done = collections.defaultdict(int)  # (t, j) -> resumes launched so far
 
     def keep_capped(t, j, rec, msgs, reasoning, grid):
         saved = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
@@ -691,6 +697,7 @@ def main():
         if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
             with lock:
                 capped[(t, j)] = saved
+                capped_orig[(t, j)] = dict(saved)  # --resume-branches: pristine copy for later branches
         elif args.tail_pass and args.tail_branch and grid is not None and rec.get("finish") == "stop" and reasoning:
             with lock:
                 branchable[(t, j)] = saved
@@ -1537,7 +1544,15 @@ def main():
                 return
         try:
             if saved is not None:
+                with lock:
+                    resumes_done[(t, j)] += 1
+                    rec["resume_branch"] = resumes_done[(t, j)]
                 grid = resume_capped(rec, saved, max_tokens)
+                if (grid is None and rec.get("finish") == "length" and args.resume_branches > 1
+                        and (t, j) in capped_orig):
+                    with lock:
+                        if resumes_done[(t, j)] < args.resume_branches and (t, j) not in capped:
+                            capped[(t, j)] = dict(capped_orig[(t, j)])  # next try: a new branch from the original cap point
             elif branch is not None:
                 grid = resume_capped(rec, branch, max_tokens, drop=args.tail_branch)
             else:

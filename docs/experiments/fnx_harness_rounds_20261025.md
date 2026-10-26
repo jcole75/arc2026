@@ -239,3 +239,12 @@ It repeats a right one 79 % of the time (478/607). The gate was < 15 % → close
 Calibration for the round-3 gate (scripts/r3_score.py on sph-resume, 10-25 full-172 tail pass, 167 outputs): attempt_2
 reruns 50, distinct from attempt_1 0.42, per-try correct 0.04, no-grid 0.58; union 70 (attempt_1 67). So C1 needs a
 distinct share of about 0.62 and per-try correct ≥ 0.07 to pass.
+
+## 10-26 17:20 CT — round 4 pre-registered (dive 12:50 P4; hv-r4, RTX keep256, panel_v60 seed 20261031, entry-style tail)
+`--resume-branches 2` (direct_arm; tests/test_direct_arm_resume_branches.py, 2 tests; suite 39 pass): a capped output whose
+first resume caps again gets its second try as another resume from the ORIGINAL cap point with a new seed, instead of a
+fresh from-scratch rerun on the tail budget. Same token cost, different mechanism. D0 control vs D1 on one server, same
+seed/panel/cap/tail flags as hv-r3 (TAIL=1, TAIL_RESUME=1, PRIORITY=finish, 64k cap, 98k context, 5 h window).
+Adopt D1 only if all hold (scripts/r3_score.py "GATE r4"): branch-2 resumes correct ≥ 0.06 per try; ≥ D0's fresh
+second tries + 0.03 per try; union ≥ D0. Calibration (sph-resume 10-25): fresh second tries of unanswered outputs are
+the 0.02–0.04/try tail. D0 also gives a third keep256 control at this seed (control-vs-control noise).
