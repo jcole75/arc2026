@@ -3,7 +3,8 @@
 import shutil
 from pathlib import Path
 HERE = Path(__file__).resolve().parent; REPO = HERE.parents[2]
-FILES = {"run.sh": HERE / "run.sh", "throughput.py": HERE / "throughput.py", "direct_arm.py": REPO / "scripts/direct_arm.py",
+FILES = {"run.sh": HERE / "run.sh", "sweep.sh": HERE / "sweep.sh",
+         "gguf_prune_experts.py": REPO / "flashnext_vllm/arc2vllm/gguf_prune_experts.py", "throughput.py": HERE / "throughput.py", "direct_arm.py": REPO / "scripts/direct_arm.py",
          "arcprize_system_prompt.txt": REPO / "scripts/arcprize_system_prompt.txt",
          "eval_challenges.json": REPO / "data/arc-agi-2_evaluation_challenges.json",
          "eval_solutions.json": REPO / "data/arc-agi-2_evaluation_solutions.json",
