@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dots3-sm120"
+version = "0.1.0"
+description = "vLLM 0.30 general plugin: dots3-note DSA layers on FlashInfer sparse MLA SM120 (RTX PRO 6000)"
+
+[project.entry-points."vllm.general_plugins"]
+dots3_sm120 = "dots3_sm120:register"
+
+[tool.setuptools]
+packages = ["dots3_sm120"]
