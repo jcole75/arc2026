@@ -59,6 +59,15 @@ S: 0 of 8), before any arm-I generation.
 - Confirmation signal: a train-passing program that reproduces the first answer marks it right 8 of 15 times (53 %);
   first answers without that confirmation are right 4 of 20 (20 %); panel base rate 12 of 35 (34 %).
 
+### Arm S final (3090, 00:20 CT 10-26; 35 outputs)
+| first answer | outputs | code on turn 2 | train-passing program | ... equals first answer | ... right on test | repair turns -> train-passing | any candidate right | generated / output |
+|---|---|---|---|---|---|---|---|---|
+| wrong | 23 | 15 | 0 | 0 | 0 | 15 -> 0 | 0 | 29.1k |
+| right | 12 | 7 | 3 | 3 | 3 | 7 -> 3 | 3 | 24.2k |
+- **P vs S, wrong first answers: 3 conversions vs 0, at 16.2k vs 29.1k generated tokens per output.** Without its
+  reasoning the model re-derives the task, often never writes code on the no-think turn, and its repair turns produce
+  no train-passing program on a wrong answer. Same direction as the ARC-3 harness ablations (dropping reasoning 0.58x).
+
 ## Flash-Next follow-up on an RTX box (queued 21:05 CT; user: "fine to try it if it looks promising")
 - Box job `fnxrep-001` (1x RTX PRO 6000, 3.5 h cap, ~$4 max): the sph-resume serving stack (FN keep256_reapsum_tau,
   INT8 dense, FP8 KV, TP1) with `--max-model-len 131072`, `FNX_ACC_REPAIR=1` in fnx_acc.py: arm P, then arm I, then
