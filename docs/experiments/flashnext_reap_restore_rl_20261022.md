@@ -237,3 +237,7 @@ precision property (12 of 14 committed answers correct) and the tooling (DeepSee
 converter / REAP capture + scoring / uniform + GGUF masks) for any GH200-only use.
 q80 final (60/60, 16:54 CT): 12 correct, 15 stop / 45 length-capped, 1 no-grid stop, 3.55M completion tokens (59.1k per
 output). Same 12 as at 57/60 → 12 of 14 committed answers correct. GH200 released 16:54 CT.
+**keep115 reapsum (Jack 10-26 17:45 "try reap 115 to get closer to the knee").** Uniform keep115 mask: kept routing mass 0.916
+mean / 0.767 min (tau variant 0.924 / 0.905). Built CPU-only by q82 (prune 1 min + convert_fp8_moe_to_wna16 --device cpu 426 s,
+expert rel err 0.102) → /home/ubuntu/models/dots3-keep115-reapsum-int4 (84 GB). KL rung pending: q79 RUNGS="reapsum:115" on the
+GH200 (not RTX: the traces exceed sm120's ~2k working length); compare with reapsum_96 d_nll +0.013 / top-1 0.961.
