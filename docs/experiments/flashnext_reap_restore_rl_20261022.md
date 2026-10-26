@@ -213,3 +213,19 @@ Knee between 96 and 64. keep96 int4 serving (GH200): 60.5 GiB weights, BF16 KV o
 backend), 412k-token pool (~48.6 KB/token incl. MLA rows padded to SWA width), decode 600–645 tok/s at 11–12 running ×
 40k context; util 0.92 OOMed on a 6.8 GB prefill activation (0.85 + 4096 batched tokens fine). Blocker for L4: the DSA
 layers' sparse MLA backend is Hopper-only (FA3); dense Triton fallback scoped at 0.5–1 day.
+
+### 10-26 dots3 REAP capture + REAP vs bias rungs (GH200)
+Capture (q78, fast route): keep192 int4 generated 22 ARC-2 training traces (278k completion tokens, 55 GB offload); the
+unpruned FP8 server (offload 215, --enforce-eager, capture plugin) prefilled them (343k tokens, 2.0k tok/s) → 40,118 rows /
+layer; reap_score reconstruction rel err 2.7–5.6 % (FP8 activation quantization). (The first attempt captured nothing: the
+c54a3c56 bundle sync had dropped ARC2_FNX_REAP_CAPTURE from register(); restored + guard test.) Masks (uniform, all 45 MoE
+layers) in /home/ubuntu/runs/dots3_reap/masks/ incl. GGUF {layer: ids} copies; routing mass kept keep96 reapsum 87.6 %
+(min 69.7), mass 88.9 %, REAP-mean 47.4 %.
+Rungs on the keep192 traces vs FP8 teacher (int4 experts), d_nll [95 % CI] / top-1:
+| K | REAP×freq | bias (lowest router bias) |
+|---|---|---|
+| 160 | −0.002 [−0.003, −0.001] / 0.980 | +0.009 [+0.003, +0.014] / 0.912 |
+| 128 | +0.002 [+0.0005, +0.003] / 0.974 | +0.147 [+0.129, +0.165] / 0.869 |
+| 96 | +0.013 [+0.009, +0.018] / 0.961 | +0.336 [+0.303, +0.372] / 0.823 |
+REAP keep96 is closer to the teacher than bias keep160; the earlier bias ladder (keep96-sampled text, nested masks)
+understated bias damage. Panel q80: dots3 keep96 REAP int4 on panel_v60 started 13:54.
