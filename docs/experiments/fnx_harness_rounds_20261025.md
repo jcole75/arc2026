@@ -98,3 +98,20 @@ scores are lower than the RTX stack (control 10 vs 17 of 60), so read the deltas
 - **Program arms:** asking for transform(grid) costs length (more cap-outs, 47–51 vs 44) and no net solves. But a program
   that passes the training pairs is right **16 of 20** times (80 %; the 27B's was ~50 %). So a verified FN program is a
   strong *selector*: it can rank or confirm candidates for slot 1 (e.g. against NVARC), not a solver by itself.
+
+## Round 1c (hv-r1c; 10-25 18:30–22:00 CT, RTX, same stack/seed as round 1a): the lost variants rerun
+| variant | a1 | a1∣a2 | capped | mean tokens | union with control | conditional yield |
+|---|---:|---:|---:|---:|---:|---:|
+| A0 control (2nd replicate) | 13 | 13 | 39 | 55.8k | — | — |
+| A2 rot90 view | 12 | 12 | 37 | 55.7k | 20 | 7/67 = 0.10 |
+| A3 colour permutation | 15 | 15 | 38 | 54.9k | 18 | 5/67 = 0.07 |
+| A4 two answers | 15 | 16 | 39 | 58.5k | 19 | 6/67 = 0.09 |
+- The same control at the same seed gave 17 (round 1a) and 13 (round 1c): replicate spread ±4 on 60, as expected.
+- **No view / permutation / two-answers arm beats noise as a first answer**, and as a second attempt each yields
+  0.07–0.11 per try, the same as a plain independent rerun (0.09–0.10). With the GH200 transpose arm (0.11), the
+  pattern is consistent: augmented views act as an independent resample, nothing more, and they lose to a first
+  continue-capped resume (0.16 / try). **Round 1 closed with no adoption**; the entry's continue-capped second pass stays.
+- Day summary of the >60 % goal's harness search: wording (closed earlier), grid format (digits −9), self-check, views,
+  colour perms, two answers, programs as solvers: none above noise. Only kept: continue-capped (+12 vs rerun) and
+  verified FN programs as a *selector* (right 16/20 when they pass the training pairs). The model-side levers (RL on
+  moderate eval tasks; pruning + RL for L4 throughput) carry the rest of the goal.
