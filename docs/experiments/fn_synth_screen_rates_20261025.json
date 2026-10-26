@@ -1,0 +1,152 @@
+{
+ "tier_rare_v2/snake_list": {
+  "n": 16,
+  "solved": 14,
+  "rate": 0.875,
+  "capped": 0,
+  "mean_tok": 12353.1875,
+  "mixed": 0,
+  "all_right": 7,
+  "all_wrong": 1
+ },
+ "tier_sometimes_v2/diagonal_spark": {
+  "n": 16,
+  "solved": 14,
+  "rate": 0.875,
+  "capped": 0,
+  "mean_tok": 26018.6875,
+  "mixed": 2,
+  "all_right": 6,
+  "all_wrong": 0
+ },
+ "hs_v6/ringed_holes": {
+  "n": 16,
+  "solved": 13,
+  "rate": 0.8125,
+  "capped": 0,
+  "mean_tok": 35671.6875,
+  "mixed": 1,
+  "all_right": 6,
+  "all_wrong": 1
+ },
+ "tier_sometimes_v2/mirror_trim": {
+  "n": 16,
+  "solved": 13,
+  "rate": 0.8125,
+  "capped": 1,
+  "mean_tok": 42704.625,
+  "mixed": 3,
+  "all_right": 5,
+  "all_wrong": 0
+ },
+ "hs_v2/marble_maze": {
+  "n": 26,
+  "solved": 19,
+  "rate": 0.7307692307692307,
+  "capped": 3,
+  "mean_tok": 31606.69230769231,
+  "mixed": 5,
+  "all_right": 3,
+  "all_wrong": 0
+ },
+ "hs_v7/fill_chain": {
+  "n": 18,
+  "solved": 13,
+  "rate": 0.7222222222222222,
+  "capped": 0,
+  "mean_tok": 36581.5,
+  "mixed": 5,
+  "all_right": 3,
+  "all_wrong": 0
+ },
+ "hs_v2/onion_rooms": {
+  "n": 22,
+  "solved": 15,
+  "rate": 0.6818181818181818,
+  "capped": 6,
+  "mean_tok": 35835.681818181816,
+  "mixed": 2,
+  "all_right": 4,
+  "all_wrong": 2
+ },
+ "hs_v3/jigsaw": {
+  "n": 16,
+  "solved": 8,
+  "rate": 0.5,
+  "capped": 6,
+  "mean_tok": 58568.625,
+  "mixed": 2,
+  "all_right": 3,
+  "all_wrong": 3
+ },
+ "hs_v5/trail": {
+  "n": 16,
+  "solved": 5,
+  "rate": 0.3125,
+  "capped": 3,
+  "mean_tok": 50787.9375,
+  "mixed": 1,
+  "all_right": 2,
+  "all_wrong": 5
+ },
+ "hs_v3/repair_lines": {
+  "n": 16,
+  "solved": 5,
+  "rate": 0.3125,
+  "capped": 4,
+  "mean_tok": 48033.75,
+  "mixed": 3,
+  "all_right": 1,
+  "all_wrong": 4
+ },
+ "hs_v4/spill": {
+  "n": 16,
+  "solved": 4,
+  "rate": 0.25,
+  "capped": 6,
+  "mean_tok": 59283.375,
+  "mixed": 2,
+  "all_right": 1,
+  "all_wrong": 5
+ },
+ "tier_rare_v2/hole_count": {
+  "n": 16,
+  "solved": 4,
+  "rate": 0.25,
+  "capped": 6,
+  "mean_tok": 55044.8125,
+  "mixed": 2,
+  "all_right": 1,
+  "all_wrong": 5
+ },
+ "hs_v4/corridors": {
+  "n": 16,
+  "solved": 1,
+  "rate": 0.0625,
+  "capped": 10,
+  "mean_tok": 61361.875,
+  "mixed": 1,
+  "all_right": 0,
+  "all_wrong": 7
+ },
+ "hs_v2/torn_picture": {
+  "n": 22,
+  "solved": 0,
+  "rate": 0.0,
+  "capped": 22,
+  "mean_tok": 65536.0,
+  "mixed": 0,
+  "all_right": 0,
+  "all_wrong": 8
+ },
+ "hs_v2/spiral": {
+  "n": 16,
+  "solved": 0,
+  "rate": 0.0,
+  "capped": 16,
+  "mean_tok": 65536.0,
+  "mixed": 0,
+  "all_right": 0,
+  "all_wrong": 8
+ }
+}
