@@ -258,3 +258,20 @@ vs 2.86. Correct first passes end at median 35k, p75 51k, p90 62k, max 65k token
 truncates correct answers. Conclusion: a feature-based difficulty predictor would need to beat the behavioural signals
 (capped; confirmed) that resume ordering and --confirm-skip already use; worth one desk study (research loop) on richer
 features (noise density, component counts, output size), not a bet.
+
+## 10-26 17:45 CT — DRM × FN ensemble estimate from existing records (Jack: "the DRM model I trained might do better")
+DRM answers exist only on holdout30 (50 outputs; DRM's held-out test set; 2 attempts per output). FN from the six
+full-172 tail-pass runs (dl_sph2), restricted to those 50:
+
+| set | correct /50 |
+|---|---:|
+| DRM best (drm569 local reproduction 09-04; w1280 g3 s1750 airv128 replay gives the same 10) | 10 |
+| FN best single run (sph-resume131c) | 18 |
+| FN any of 6 runs | 26 |
+| DRM ∪ FN best run | 24 (DRM adds 6) |
+| DRM ∪ FN any run | 29 (DRM adds 3: 4c416de3:0, b6f77b65:0, b6f77b65:2) |
+
+DRM solves a different slice than FN and is cheap compute (it ran free beside the September entries). Needed before an
+entry decision: DRM answers on all 172 outputs (run on the 3090) and a slot rule: DRM's grid in attempt_2 when it differs
+from FN's attempt_1 (FN's own attempt_2 adds ~3/172 in sph-resume, so displacement is cheap), or attempt_1 when FN has
+none; score the union against sph-resume131c (72/172). Caveat: 50 outputs; holdout30 is 29 % of the set.
