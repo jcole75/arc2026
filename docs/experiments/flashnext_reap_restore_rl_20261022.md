@@ -229,3 +229,9 @@ Rungs on the keep192 traces vs FP8 teacher (int4 experts), d_nll [95 % CI] / top
 | 96 | +0.013 [+0.009, +0.018] / 0.961 | +0.336 [+0.303, +0.372] / 0.823 |
 REAP keep96 is closer to the teacher than bias keep160; the earlier bias ladder (keep96-sampled text, nested masks)
 understated bias damage. Panel q80: dots3 keep96 REAP int4 on panel_v60 started 13:54.
+**dots3 CLOSED for the Kaggle entry (coordinator, 10-26 ~15:30 CT).** q80 panel_v60 at 57/60, scored vs the three FN
+keep256 controls on the same outputs (64k cap): dots3 REAP96 int4 12 correct / 2 incorrect / 1 no-grid / 42 capped,
+58.8k tokens per output; FN 13–16 correct → dots3 = 0.77× FN correct per token (gate 2.5×). 4×L4 llama.cpp IQ2 (patched)
+decodes 49 tok/s aggregate at 24 slots; the RTX sm120 path is numerically broken beyond ~2k tokens (0/58). Kept: the
+precision property (12 of 14 committed answers correct) and the tooling (DeepSeek-style prune / FP8→int4 compressed-tensors
+converter / REAP capture + scoring / uniform + GGUF masks) for any GH200-only use.
