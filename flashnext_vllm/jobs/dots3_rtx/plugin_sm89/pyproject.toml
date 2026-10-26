@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dots3-sm89"
+version = "0.1.0"
+description = "vLLM 0.30 general plugin: dots3-note DSA layers + indexer on sm8x (L4 PP4, RTX 30xx/40xx) via Triton"
+
+[project.entry-points."vllm.general_plugins"]
+dots3_sm89 = "dots3_sm89:register"
+
+[tool.setuptools]
+packages = ["dots3_sm89"]

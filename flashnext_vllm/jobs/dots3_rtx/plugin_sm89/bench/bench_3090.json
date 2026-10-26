@@ -1,0 +1,271 @@
+{
+ "gpu": "NVIDIA GeForce RTX 3090",
+ "rows": [
+  {
+   "kernel": "indexer_decode",
+   "B": 1,
+   "ctx": 16384,
+   "pages": 1,
+   "ms": 0.13998080492019654
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 1,
+   "ctx": 16384,
+   "pages": 2,
+   "ms": 0.019046400487422944
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 1,
+   "ctx": 16384,
+   "pages": 4,
+   "ms": 0.0769536018371582
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 1,
+   "ctx": 65536,
+   "pages": 1,
+   "ms": 0.0609279990196228
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 1,
+   "ctx": 65536,
+   "pages": 2,
+   "ms": 0.16757760047912598
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 1,
+   "ctx": 65536,
+   "pages": 4,
+   "ms": 0.47969279289245603
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 8,
+   "ctx": 16384,
+   "pages": 1,
+   "ms": 0.24924159049987793
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 8,
+   "ctx": 16384,
+   "pages": 2,
+   "ms": 0.08852480053901672
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 8,
+   "ctx": 16384,
+   "pages": 4,
+   "ms": 0.952575969696045
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 8,
+   "ctx": 65536,
+   "pages": 1,
+   "ms": 0.7583231925964355
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 8,
+   "ctx": 65536,
+   "pages": 2,
+   "ms": 0.5272575855255127
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 8,
+   "ctx": 65536,
+   "pages": 4,
+   "ms": 3.5467777252197266
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 24,
+   "ctx": 16384,
+   "pages": 1,
+   "ms": 0.5595136165618897
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 24,
+   "ctx": 16384,
+   "pages": 2,
+   "ms": 0.38410239219665526
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 24,
+   "ctx": 16384,
+   "pages": 4,
+   "ms": 2.7063840866088866
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 24,
+   "ctx": 65536,
+   "pages": 1,
+   "ms": 2.531737518310547
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 24,
+   "ctx": 65536,
+   "pages": 2,
+   "ms": 1.6636415481567384
+  },
+  {
+   "kernel": "indexer_decode",
+   "B": 24,
+   "ctx": 65536,
+   "pages": 4,
+   "ms": 9.873817443847656
+  },
+  {
+   "kernel": "indexer_prefill",
+   "M": 2048,
+   "N": 16384,
+   "bm": 4,
+   "bn": 128,
+   "ms": 20.45665283203125
+  },
+  {
+   "kernel": "indexer_prefill",
+   "M": 2048,
+   "N": 16384,
+   "bm": 8,
+   "bn": 128,
+   "ms": 30.869696044921874
+  },
+  {
+   "kernel": "indexer_prefill",
+   "M": 2048,
+   "N": 16384,
+   "bm": 4,
+   "bn": 64,
+   "ms": 23.062937927246093
+  },
+  {
+   "kernel": "indexer_prefill",
+   "M": 2048,
+   "N": 16384,
+   "bm": 2,
+   "bn": 128,
+   "ms": 23.06361541748047
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 1,
+   "block_h": 16,
+   "block_n": 32,
+   "warps": 4,
+   "splits": 8,
+   "ms": 0.04408319890499115
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 1,
+   "block_h": 16,
+   "block_n": 64,
+   "warps": 4,
+   "splits": 8,
+   "ms": 0.04193280041217804
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 1,
+   "block_h": 32,
+   "block_n": 32,
+   "warps": 4,
+   "splits": 8,
+   "ms": 0.0671231985092163
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 1,
+   "block_h": 32,
+   "block_n": 32,
+   "warps": 8,
+   "splits": 8,
+   "ms": 0.061388802528381345
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 8,
+   "block_h": 16,
+   "block_n": 32,
+   "warps": 4,
+   "splits": 8,
+   "ms": 0.3265023946762085
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 8,
+   "block_h": 16,
+   "block_n": 64,
+   "warps": 4,
+   "splits": 8,
+   "ms": 0.5166079998016357
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 8,
+   "block_h": 32,
+   "block_n": 32,
+   "warps": 4,
+   "splits": 8,
+   "ms": 0.5535744190216064
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 8,
+   "block_h": 32,
+   "block_n": 32,
+   "warps": 8,
+   "splits": 8,
+   "ms": 0.5136384010314942
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 24,
+   "block_h": 16,
+   "block_n": 32,
+   "warps": 4,
+   "splits": 8,
+   "ms": 1.6738815307617188
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 24,
+   "block_h": 16,
+   "block_n": 64,
+   "warps": 4,
+   "splits": 8,
+   "ms": 1.6196096420288086
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 24,
+   "block_h": 32,
+   "block_n": 32,
+   "warps": 4,
+   "splits": 8,
+   "ms": 1.657548713684082
+  },
+  {
+   "kernel": "sparse_decode",
+   "T": 24,
+   "block_h": 32,
+   "block_n": 32,
+   "warps": 8,
+   "splits": 8,
+   "ms": 0.9987071990966797
+  }
+ ]
+}
