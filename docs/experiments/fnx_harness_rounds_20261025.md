@@ -235,3 +235,7 @@ It repeats a right one 79 % of the time (478/607). The gate was < 15 % → close
   - union (slot 1 ∪ slot 2) solved ≥ C0 + 4/60.
 - Also report the no-grid share of C1's reruns (anchoring risk).
 - Arm B (`--resume-branches 2`) is not built yet.
+
+Calibration for the round-3 gate (scripts/r3_score.py on sph-resume, 10-25 full-172 tail pass, 167 outputs): attempt_2
+reruns 50, distinct from attempt_1 0.42, per-try correct 0.04, no-grid 0.58; union 70 (attempt_1 67). So C1 needs a
+distinct share of about 0.62 and per-try correct ≥ 0.07 to pass.
