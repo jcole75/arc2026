@@ -240,7 +240,7 @@ Calibration for the round-3 gate (scripts/r3_score.py on sph-resume, 10-25 full-
 reruns 50, distinct from attempt_1 0.42, per-try correct 0.04, no-grid 0.58; union 70 (attempt_1 67). So C1 needs a
 distinct share of about 0.62 and per-try correct ≥ 0.07 to pass.
 
-## 10-26 17:20 CT — round 4 pre-registered (dive 12:50 P4; hv-r4, RTX keep256, panel_v60 seed 20261031, entry-style tail)
+## 10-26 16:50 CT — round 4 pre-registered (dive 12:50 P4; hv-r4, RTX keep256, panel_v60 seed 20261031, entry-style tail)
 `--resume-branches 2` (direct_arm; tests/test_direct_arm_resume_branches.py, 2 tests; suite 39 pass): a capped output whose
 first resume caps again gets its second try as another resume from the ORIGINAL cap point with a new seed, instead of a
 fresh from-scratch rerun on the tail budget. Same token cost, different mechanism. D0 control vs D1 on one server, same
@@ -249,7 +249,7 @@ Adopt D1 only if all hold (scripts/r3_score.py "GATE r4"): branch-2 resumes corr
 second tries + 0.03 per try; union ≥ D0. Calibration (sph-resume 10-25): fresh second tries of unanswered outputs are
 the 0.02–0.04/try tail. D0 also gives a third keep256 control at this seed (control-vs-control noise).
 
-## 10-26 17:55 CT — task-based budgets: desk check (quidbuckingham / Jack / HermesAstra in #arc-2)
+## 10-26 17:20 CT — task-based budgets: desk check (quidbuckingham / Jack / HermesAstra in #arc-2)
 8 FN keep256 first-pass runs on panel_v60: 31 of 60 outputs never correct in any run (22 capped in every run); they took
 59 % of all first-pass tokens. In the full-172 tail-pass runs (sph-resume family, 184 resumes), resumes converted
 never-correct panel outputs 3/52 (6 %), always-capped 3/43 (7 %), other panel outputs 3/17 (18 %). Cheap features do not
