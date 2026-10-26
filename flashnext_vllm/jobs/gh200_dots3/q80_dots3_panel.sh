@@ -4,7 +4,7 @@
 # offload, 10 lanes.  Waits for the q78/q79 chain (tmux arc2-dots3-reap) to end, then takes the flock; stops by STOP_CT (19:35).
 set -u
 SCHED=/home/ubuntu/GH200_SCHEDULE.md; R=/home/ubuntu/arc2026-staged/dots3_reap; HV=/home/ubuntu/arc2026-staged/hv_20261025
-WS=/home/ubuntu/runs/dots3_reap; W=/home/ubuntu/runs/dots3_panel; mkdir -p $W; PORT=18093; C=arc2-dots3-panel; IMG=vllm/vllm-openai:v0.30.0
+WS=/home/ubuntu/runs/dots3_reap; W=${PANEL_DIR:-/home/ubuntu/runs/dots3_panel}; mkdir -p $W; PORT=18093; C=arc2-dots3-panel; IMG=vllm/vllm-openai:v0.30.0
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 step() { echo "$(ct) $*" | tee -a $W/steps.txt; }
 claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
@@ -23,8 +23,9 @@ PY
 )
 M=/home/ubuntu/models/dots3-keep96-int4; [ "$MASK" = reapsum ] && M=/home/ubuntu/models/dots3-keep96-reapsum-int4
 [ -f $M/CONVERT_RECEIPT.json ] || { M=/home/ubuntu/models/dots3-keep96-int4; MASK=bias; }
-NAME=dots3_panel_keep96_${MASK}_$(TZ=America/Chicago date +%Y%m%d_%H%M)
-echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (dots3 keep96 $MASK int4 on panel_v60, 10 lanes; container $C port $PORT; stops by ${STOP_CT:-19:35})" >> $SCHED
+[ -n "${M_OVERRIDE:-}" ] && { M=$M_OVERRIDE; MASK=${MASK_TAG:-custom}; }   # q83: keep115 (PANEL_DIR keeps --resume off q80's run)
+NAME=dots3_panel_$(basename $M | sed 's/^dots3-//; s/-int4$//')_$(TZ=America/Chicago date +%Y%m%d_%H%M)
+echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: START $NAME (dots3 $(basename $M) on panel_v60, 10 lanes; container $C port $PORT; stops by ${STOP_CT:-19:35})" >> $SCHED
 trap 'sudo -n docker rm -f $C >/dev/null 2>&1; echo "- $(TZ=America/Chicago date "+%F %H:%M") ARC-2: RELEASE $NAME (GPU free)" >> $SCHED' EXIT
 step "model $M (mask $MASK)"
 sudo -n docker rm -f $C >/dev/null 2>&1
