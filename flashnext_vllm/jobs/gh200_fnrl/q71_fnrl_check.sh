@@ -66,6 +66,8 @@ $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHON
   --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
   --out ${RLOUT:-$OUT/rl} --steps ${STEPS:-1} --save-every ${SAVE:-5} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
   --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} --train-groups ${TRAINGROUPS:-any} --allwrong-weight ${AWW:-1.0} \
+  --early-stop-step ${ESTOP:-8} --paired-stop-step ${PAIREDSTOP:-0} --sampler ${SAMPLER:-uniform} --zero-var-cooldown ${COOLDOWN:-0} \
+  ${BASERATES:+--base-rates $BASERATES} \
   --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1 &
 TP=$!
 while kill -0 $TP 2>/dev/null; do   # an ARC-3 claim stops training (adapter + optimizer are saved every step; rerun with RLOUT to resume)

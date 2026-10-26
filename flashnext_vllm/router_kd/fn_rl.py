@@ -183,6 +183,16 @@ def main(argv=None) -> int:
     p.add_argument("--allwrong-weight", type=float, default=1.0,
                    help="advantage multiplier for trained groups with no correct sample (they vary only in length: 'stop sooner' without a "
                         "correctness signal; first fix if holdout solves drop while length falls: 0.5)")
+    p.add_argument("--base-rates", type=Path, default=None,
+                   help='per-output base screen: {"task:test": {"n", "p", "cap", "mean_len"}} (4-seed screen of the base model on the served '
+                        "stack); enables the weighted sampler and the paired readout")
+    p.add_argument("--sampler", default="uniform", choices=("uniform", "weighted"),
+                   help="weighted: draw outputs in proportion to base p(1-p) x max(cap, --cap-floor), without replacement")
+    p.add_argument("--cap-floor", type=float, default=0.05)
+    p.add_argument("--zero-var-cooldown", type=int, default=0, help="skip an output for N steps after it gave a zero-variance group")
+    p.add_argument("--paired-stop-step", type=int, default=0,
+                   help="at this step, pool the paired per-output deltas of steps (N-3)..N: stop if mean d_cap >= 0 and mean - 1 SE > -0.05 "
+                        "(coordinator 10-26: replaces the unpaired --early-stop-step rule)")
     p.add_argument("--early-stop-step", type=int, default=8,
                    help="from this step on, stop if the mean length has not fallen >= 10 %% vs step 1 or accuracy is flat")
     p.add_argument("--lr", type=float, default=1e-5)
@@ -235,6 +245,31 @@ def main(argv=None) -> int:
         return o_
 
     outs = read_pool()
+    base = json.loads(a.base_rates.read_text()) if a.base_rates and a.base_rates.exists() else {}
+    if (a.sampler == "weighted" or a.paired_stop_step) and not base:
+        raise SystemExit("--sampler weighted / --paired-stop-step need --base-rates")
+    cooldown: dict = {}   # "task:test" -> first step it may be drawn again
+
+    def weight(o):
+        b = base.get(f"{o[0]}:{o[1]}")
+        if not b:
+            return 0.0
+        return b["p"] * (1 - b["p"]) * max(b["cap"], a.cap_floor)
+
+    def draw(step, k):
+        """--sampler weighted: k outputs without replacement, prob. proportional to weight, outputs in cooldown skipped."""
+        avail = [o for o in outs if cooldown.get(f"{o[0]}:{o[1]}", 0) <= step and weight(o) > 0]
+        picked = []
+        r = random.Random(a.seed * 7919 + step)
+        while avail and len(picked) < k:
+            tot = sum(weight(o) for o in avail)
+            x, acc = r.random() * tot, 0.0
+            for j, o in enumerate(avail):
+                acc += weight(o)
+                if acc >= x:
+                    picked.append(avail.pop(j))
+                    break
+        return picked
     template = a.template.read_text()
 
     def post(path, body=None, timeout=3600):
@@ -316,16 +351,32 @@ def main(argv=None) -> int:
     off.offload()
     flog = open(a.out / "rl_log.jsonl", "a")
     hist = [json.loads(x) for x in (a.out / "rl_log.jsonl").read_text().splitlines()] if (a.out / "rl_log.jsonl").exists() else []
+    for h in hist:   # steps logged before the paired readout existed: rebuild it from adapter_step{k}/groups.jsonl
+        gf = a.out / f"adapter_step{h['step']}" / "groups.jsonl"
+        if base and "paired" not in h and gf.exists():
+            per = []
+            for line in gf.read_text().splitlines():
+                g = json.loads(line)
+                b = base.get(g[0]["output"])
+                if b:
+                    per.append({"output": g[0]["output"], "d_cap": sum(x["finish"] == "length" for x in g) / len(g) - b["cap"],
+                                "d_loglen": math.log(max(1.0, sum(x["len"] for x in g) / len(g)) / max(1.0, b["mean_len"])),
+                                "d_acc": sum(x["reward"] for x in g) / len(g) - b["p"]})
+            h["paired"] = per
+            h["paired_rebuilt"] = True
     for step in range(start, a.steps):
         t_step = time.time()
         new = read_pool()
         if sorted(new) != sorted(outs):   # pool changed: draw from the new pool from now on
             log(json.dumps({"pool_changed": {"before": len(outs), "after": len(new)}}))
             outs, order = new, []
-        if len(order) < a.tasks_per_step:
-            order = outs[:]
-            rng.shuffle(order)
-        batch, order = order[: a.tasks_per_step], order[a.tasks_per_step:]
+        if a.sampler == "weighted":
+            batch = draw(step, a.tasks_per_step)
+        else:
+            if len(order) < a.tasks_per_step:
+                order = outs[:]
+                rng.shuffle(order)
+            batch, order = order[: a.tasks_per_step], order[a.tasks_per_step:]
         rec = {"step": step + 1, "pool": len(outs)}
         if step == start == 0 and a.rollouts:
             groups = pre_sampled()
@@ -382,6 +433,33 @@ def main(argv=None) -> int:
         rec["train_groups_acc"] = sum(s["reward"] for s in tr_s) / max(1, len(tr_s))
         rec["train_groups_mean_len"] = sum(len(s["ids"]) for s in tr_s) / max(1, len(tr_s))
         rec["train_groups_cap_rate"] = sum(s["finish"] == "length" for s in tr_s) / max(1, len(tr_s))
+        if a.zero_var_cooldown:
+            for g in groups:
+                if len({round(s["r"], 9) for s in g}) == 1:
+                    cooldown[g[0]["output"]] = step + 1 + a.zero_var_cooldown
+            rec["cooldown"] = sorted(o for o, until in cooldown.items() if until > step + 1)
+        if base:   # paired readout: each sampled output against its own base screen (coordinator 10-26)
+            per = []
+            for g in groups:
+                b = base.get(g[0]["output"])
+                if not b:
+                    continue
+                cap = sum(s["finish"] == "length" for s in g) / len(g)
+                ln = sum(len(s["ids"]) for s in g) / len(g)
+                acc = sum(s["reward"] for s in g) / len(g)
+                per.append({"output": g[0]["output"], "d_cap": cap - b["cap"], "d_loglen": math.log(max(1.0, ln) / max(1.0, b["mean_len"])),
+                            "d_acc": acc - b["p"]})
+            rec["paired"] = per
+            if per:
+                rec["paired_mean"] = {k: sum(x[k] for x in per) / len(per) for k in ("d_cap", "d_loglen", "d_acc")}
+            hist_rows = [x for h in hist[-2:] for x in h.get("paired", [])] + per   # 3-step window (this + 2 previous)
+            if len(hist_rows) >= 2:
+                rec["paired_3step"] = {}
+                for k in ("d_cap", "d_loglen", "d_acc"):
+                    v = [x[k] for x in hist_rows]
+                    m = sum(v) / len(v)
+                    se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v))
+                    rec["paired_3step"][k] = {"mean": m, "se": se, "n": len(v)}
         sel_rng = random.Random(a.seed * 1000 + step)
         for s, _ in train:
             s["tok_idx"] = select_tokens(len(s["ids"]), a.pg_tokens, a.pg_max_tokens, sel_rng)
@@ -425,7 +503,16 @@ def main(argv=None) -> int:
                                  {"format": "arc2-dense-overlay-v1", "rl_step": str(step + 1)})
         rec["t_step"] = round(time.time() - t_step)
         hist.append(rec)
-        if a.early_stop_step and step + 1 >= a.early_stop_step and len(hist) >= 3:
+        if a.paired_stop_step and step + 1 == a.paired_stop_step:
+            rows = [x for h in hist[-4:] for x in h.get("paired", [])]   # steps (N-3)..N
+            if len(rows) >= 2:
+                v = [x["d_cap"] for x in rows]
+                m = sum(v) / len(v)
+                se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v))
+                rec["paired_stop_check"] = {"d_cap_mean": m, "se": se, "n": len(v)}
+                if m >= 0 and m - se > -0.05:
+                    rec["early_stop"] = f"paired d_cap over steps {step - 2}-{step + 1}: {m:+.3f} (SE {se:.3f}) >= 0, band excludes -0.05"
+        if not rec.get("early_stop") and a.early_stop_step and step + 1 >= a.early_stop_step and len(hist) >= 3:
             len0, len_now = hist[0]["mean_len"], sum(h["mean_len"] for h in hist[-3:]) / 3
             acc0 = sum(h["reward"] for h in hist[:3]) / 3
             acc_now = sum(h["reward"] for h in hist[-3:]) / 3

@@ -158,6 +158,17 @@ def main() -> int:
     n_before = len(Fake.calls)
     fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold.json"), "--out", str(out), "--steps", "2"])
     assert [c for c in Fake.calls[n_before:] if c == "/v1/chat/completions"] == [], "resume re-ran a finished step"
+    # weighted sampler + cooldown + paired readout, resuming the 2-step run (paired rows of steps 1-2 rebuilt from groups.jsonl)
+    (tmp / "base.json").write_text(json.dumps({f"t{i}:0": {"n": 4, "p": 0.5, "cap": [0.0, 0.25, 0.5, 0.75][i], "mean_len": 20}
+                                               for i in range(4)}))
+    rc = fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold.json"), "--out", str(out), "--steps", "4",
+                              "--base-rates", str(tmp / "base.json"), "--sampler", "weighted", "--zero-var-cooldown", "3",
+                              "--paired-stop-step", "4", "--early-stop-step", "0"])
+    recs = [json.loads(x) for x in (out / "rl_log.jsonl").read_text().splitlines()]
+    print(json.dumps({"weighted": [{k: r.get(k) for k in ("step", "paired_mean", "paired_3step", "paired_stop_check", "early_stop")}
+                                   for r in recs[2:]]})[:1500])
+    assert rc == 0 and [r["step"] for r in recs] == [1, 2, 3, 4]
+    assert all(len(r["paired"]) == 2 for r in recs[2:]) and "paired_stop_check" in recs[3]
     (tmp / "hold2.json").write_text(json.dumps({"task_ids": ["t1"]}))
     try:
         fn_rl.main(common + ["--outputs", str(tmp / "pool.json"), "--holdout", str(tmp / "hold2.json"), "--out", str(tmp / "rl2")])

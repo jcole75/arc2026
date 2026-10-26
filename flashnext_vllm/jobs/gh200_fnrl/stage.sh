@@ -14,6 +14,7 @@ cp $REPO/data/arc-agi-2_evaluation_challenges.json $REPO/data/arc-agi-2_evaluati
 cp $REPO/data/arc2_holdout30_task_ids.json $T/holdout.json
 cp $ROOT/masks/reap_arc2/keep256_reapsum_tau.json $T/masks/
 cp "${1:?pool json}" $T/pool.json
+[ -n "${2:-}" ] && cp "$2" $T/base_rates.json   # per-output base screen table for the weighted sampler + paired readout
 cp $(dirname "$0")/q71_fnrl_check.sh $T/
 python3 - "$T/pool.json" "$T/holdout.json" <<'PY'
 import json, sys
