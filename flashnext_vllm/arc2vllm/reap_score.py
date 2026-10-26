@@ -29,9 +29,11 @@ log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)
 
 idx = json.load(open(os.path.join(a.model, "model.safetensors.index.json")))["weight_map"]
 cfg = json.load(open(os.path.join(a.model, "config.json"))); tc = cfg.get("text_config", cfg)
-E, L_N, K = tc["num_experts"], tc["num_hidden_layers"], tc["num_experts_per_tok"]
+E = tc.get("num_experts") or tc["n_routed_experts"]   # Qwen4Exp / DeepSeek-style (dots3-note-prev)
+L_N, K = tc["num_hidden_layers"], tc["num_experts_per_tok"]
 qc = cfg.get("quantization_config") or tc.get("quantization_config") or {}
 GROUP = int(qc.get("group_size", 128))
+BLOCK = qc.get("weight_block_size") or [128, 128]   # FP8 block quant (dots3-note-prev): W = fp8 * scale_inv per block
 prefix = next(re.match(r"(.*\.layers\.)\d+\.mlp\.experts\.", k).group(1) for k in idx if ".mlp.experts." in k)
 SHIFTS = torch.arange(0, 32, 4, dtype=torch.int32)
 ZERO_FIX = {}
@@ -47,6 +49,26 @@ def tensors(names):
             for n in ns:
                 out[n] = fh.get_tensor(n)
     return out
+
+
+def dequant_fp8(w, scale_inv):
+    """FP8 block weight [out, in] + scale_inv [ceil(out/b0), ceil(in/b1)] -> bf16 [out, in] on dev."""
+    w, si = w.to(dev).float(), scale_inv.to(dev).float()
+    si = si.repeat_interleave(BLOCK[0], 0)[: w.shape[0]].repeat_interleave(BLOCK[1], 1)[:, : w.shape[1]]
+    return (w * si).to(torch.bfloat16)
+
+
+def expert_weight(W, base, e, proj):
+    if f"{base}experts.{e}.{proj}.qweight" in W:   # auto_gptq W4 (Albucino)
+        return dequant(*(W[f"{base}experts.{e}.{proj}.{s}"] for s in ("qweight", "qzeros", "scales")))
+    return dequant_fp8(W[f"{base}experts.{e}.{proj}.weight"], W[f"{base}experts.{e}.{proj}.weight_scale_inv"])
+
+
+def dense_weight(W, name):
+    w = W[name]
+    if w.dtype == torch.float8_e4m3fn:
+        return dequant_fp8(w, W[name + "_scale_inv"])
+    return w.to(dev).to(torch.bfloat16)
 
 
 def dequant(qw, qz, sc):
@@ -77,10 +99,13 @@ for L in layers:
     ids = torch.cat([c["ids"] for c in chunks]).to(dev).long(); w = torch.cat([c["w"] for c in chunks]).to(dev).float()
     T = x.shape[0]
     base = f"{prefix}{L}.mlp."
-    names = [f"{base}experts.{e}.{p}.{t}" for e in range(E) for p in ("gate_proj", "up_proj", "down_proj")
-             for t in ("qweight", "qzeros", "scales")]
-    sh_names = [n for n in (f"{base}shared_expert.gate_proj.weight", f"{base}shared_expert.up_proj.weight",
-                            f"{base}shared_expert.down_proj.weight", f"{base}shared_expert_gate.weight") if n in idx]
+    names = [n for e in range(E) for p in ("gate_proj", "up_proj", "down_proj")
+             for t in ("qweight", "qzeros", "scales", "weight", "weight_scale_inv")
+             if (n := f"{base}experts.{e}.{p}.{t}") in idx]
+    # shared expert: Qwen4Exp "shared_expert" + sigmoid "shared_expert_gate"; DeepSeek-style "shared_experts", ungated (dots3)
+    sh = "shared_expert" if f"{base}shared_expert.gate_proj.weight" in idx else "shared_experts"
+    sh_proj = [f"{base}{sh}.{p}.weight" for p in ("gate_proj", "up_proj", "down_proj")]
+    sh_names = [n for n in sh_proj + [x + "_scale_inv" for x in sh_proj] + [f"{base}shared_expert_gate.weight"] if n in idx]
     W = tensors(names + sh_names)
     count = torch.zeros(E, dtype=torch.float64, device=dev); mass = torch.zeros_like(count)
     reap = torch.zeros_like(count); ean = torch.zeros_like(count); maxabs = torch.zeros_like(count)
@@ -90,22 +115,22 @@ for L in layers:
         if tk.numel() == 0:
             continue
         t, k = tk[:, 0], tk[:, 1]
-        g = dequant(*(W[f"{base}experts.{e}.gate_proj.{s}"] for s in ("qweight", "qzeros", "scales")))
-        u = dequant(*(W[f"{base}experts.{e}.up_proj.{s}"] for s in ("qweight", "qzeros", "scales")))
-        d = dequant(*(W[f"{base}experts.{e}.down_proj.{s}"] for s in ("qweight", "qzeros", "scales")))
+        g, u, d = (expert_weight(W, base, e, p) for p in ("gate_proj", "up_proj", "down_proj"))
         xe = x[t]
         o = F.linear(F.silu(F.linear(xe, g)) * F.linear(xe, u), d).float()                # [n, hidden]
         nrm = o.norm(dim=-1).double(); we = w[t, k].double()
         count[e] = t.numel(); mass[e] = we.sum(); reap[e] = (we * nrm).sum(); ean[e] = nrm.sum()
         maxabs[e] = o.abs().max().double()
         y_hat.index_add_(0, t, o * w[t, k, None])
-    if len(sh_names) == 4:
-        sg, su, sd, sgate = (W[n].to(dev).to(torch.bfloat16) for n in sh_names)
+    shared = all(n in W for n in sh_proj)
+    if shared:
+        sg, su, sd = (dense_weight(W, n) for n in sh_proj)
         s_out = F.linear(F.silu(F.linear(x, sg)) * F.linear(x, su), sd).float()
-        y_hat += torch.sigmoid(F.linear(x, sgate).float()) * s_out
+        gname = f"{base}shared_expert_gate.weight"
+        y_hat += (torch.sigmoid(F.linear(x, W[gname].to(dev).to(torch.bfloat16)).float()) * s_out) if gname in W else s_out
     rel = ((y_hat - y.float()).norm(dim=-1) / y.float().norm(dim=-1).clamp_min(1e-6))
     res["validation"][str(L)] = {"rows": T, "rel_err_median": rel.median().item(), "rel_err_mean": rel.mean().item(),
-                                 "shared_included": len(sh_names) == 4}
+                                 "shared_included": shared}
     res["layers"][str(L)] = {"tokens": T, "count": count.tolist(), "mass": mass.tolist(), "reap": reap.tolist(),
                              "ean": ean.tolist(), "maxabs": maxabs.tolist()}
     log(f"layer {L}: {T} rows, rel err median {rel.median().item():.4f}, experts hit {(count > 0).sum().item()}, "

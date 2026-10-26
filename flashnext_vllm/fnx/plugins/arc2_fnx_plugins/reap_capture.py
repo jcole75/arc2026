@@ -1,4 +1,4 @@
-"""REAP calibration capture for Qwen4Exp MoE layers on stock vLLM 0.30 (ARC2_FNX_REAP_CAPTURE=<dir>), 2026-10-22.
+"""REAP calibration capture for MoE layers on stock vLLM 0.30 (Qwen4Exp / Flash-Next; dots3-note-prev from 10-26) (ARC2_FNX_REAP_CAPTURE=<dir>), 2026-10-22.
 
 REAP ranks routed experts by S_e = mean over tokens routed to e of gate_e(x) * ||E_e(x)||, which needs each routed
 expert's own output; the fused MoE never materialises those. So this records, for a fixed token subsample, everything
@@ -36,9 +36,24 @@ def install(path: str) -> None:
     global _INSTALLED
     if _INSTALLED:
         return
+    import importlib
+
     import torch
     from vllm.model_executor.layers.fused_moe.router.base_router import BaseRouter
-    from vllm.models.qwen4_exp.nvidia import model as m
+
+    # (decoder layer class, MoE block class) per supported model; the router hook (BaseRouter._select_experts, a template method that
+    # every router subclass inherits) is model-agnostic.  dots3-note-prev (10-26): Dots3NoteMoE = DeepseekV2MoE routed experts + an
+    # ungated shared expert; its forward returns routed + shared, which is what reap_score.py reconstructs.
+    targets = []
+    for mod_name, layer_cls, moe_cls in (("vllm.models.qwen4_exp.nvidia.model", "Qwen4ExpDecoderLayer", "Qwen4ExpSparseMoeBlock"),
+                                         ("vllm.models.dots3_note.nvidia.model", "Dots3NoteDecoderLayer", "Dots3NoteMoE")):
+        try:
+            mm = importlib.import_module(mod_name)
+            targets.append((mm, getattr(mm, layer_cls), getattr(mm, moe_cls)))
+        except (ImportError, AttributeError):
+            continue
+    if not targets:
+        raise ImportError("reap_capture: no supported MoE model class found")
 
     Path(path).mkdir(parents=True, exist_ok=True)
     _S.update(dir=path, stride=int(os.environ.get("ARC2_FNX_REAP_STRIDE", "16")),
@@ -98,19 +113,24 @@ def install(path: str) -> None:
         return topk_weights, topk_ids
 
     BaseRouter._select_experts = _select_experts
-    orig_init = m.Qwen4ExpDecoderLayer.__init__
 
-    def __init__(self, *args, **kwargs):
-        orig_init(self, *args, **kwargs)
-        from vllm.distributed import get_tensor_model_parallel_rank
+    def patch(layer_cls, moe_cls):
+        orig_init = layer_cls.__init__
 
-        if get_tensor_model_parallel_rank() != 0 or not isinstance(getattr(self, "mlp", None), m.Qwen4ExpSparseMoeBlock):
-            return
-        self.mlp._arc2_reap_layer = self.layer_idx
-        self.mlp.register_forward_pre_hook(pre_hook)
-        self.mlp.register_forward_hook(fwd_hook)
+        def __init__(self, *args, **kwargs):
+            orig_init(self, *args, **kwargs)
+            from vllm.distributed import get_tensor_model_parallel_rank
 
-    m.Qwen4ExpDecoderLayer.__init__ = __init__
+            if get_tensor_model_parallel_rank() != 0 or not isinstance(getattr(self, "mlp", None), moe_cls):
+                return
+            self.mlp._arc2_reap_layer = self.layer_idx
+            self.mlp.register_forward_pre_hook(pre_hook)
+            self.mlp.register_forward_hook(fwd_hook)
+
+        layer_cls.__init__ = __init__
+
+    for _, layer_cls, moe_cls in targets:
+        patch(layer_cls, moe_cls)
     import atexit
 
     atexit.register(lambda: [flush(L, force=True) for L in list(_S["buf"])])
