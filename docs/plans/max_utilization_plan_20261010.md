@@ -1931,3 +1931,4 @@ replaced by a train-example self-check turn on the GH200 (same prompts, same bud
   "Harness check" diffs; arm P keeps earlier reasoning rendered (preserve_thinking=true), arm S strips it. Panel = 23
   wrong + 12 right first answers with history <= 64k. Client scripts/arc3style_repair.py; run dir
   /home/jcole75/arc2026-runs-active/arc3style_repair_3090_20261025 (README, panel, SCORE.txt when done).
+- 10-25 21:10 CT — Box spend at the $100 daily cap (100.39). Jack: let the running + queued jobs finish (deep-k128-panel, fnxrep-001; ~$120 today), queue nothing new until the cap resets.
