@@ -93,12 +93,20 @@ def tolerant(a, post, tasks, msgs, res, save, log) -> int:
     res["t_restored"] = cmp(base, lps())
     nm = max(x["mean_abs"] for x in res["t_null"])
     nmed = max(x["median_abs"] for x in res["t_null"])
+    nlls = [x["nll"] for x in res["t_null"]]
+    nll0, spread = sum(nlls) / len(nlls), max(nlls) - min(nlls)
     tol = max(1e-3, 1.5 * nm)
-    res["noise"] = {"null_mean_abs_max": nm, "null_median_abs_max": nmed, "tolerance_mean_abs": tol}
+    res["noise"] = {"null_mean_abs_max": nm, "null_median_abs_max": nmed, "null_nll_mean": nll0, "null_nll_spread": spread,
+                    "tolerance_mean_abs": tol}
     big = res["t_o_proj_x0.5_all_attn"]
-    res["pass"] = {"sleep_wake": res["t_sleep_wake"]["mean_abs"] <= tol, "identity_sync": res["t_identity_sync"]["mean_abs"] <= tol,
-                   "large_control_moves": big["mean_abs"] > 5 * nm and big["median_abs"] > 10 * max(nmed, 1e-4),
-                   "restored": res["t_restored"]["mean_abs"] <= tol}
+    # the server's run-to-run noise is heavy-tailed (fnxrlcheck-004: median |d| 6e-4 but 6 % of tokens > 0.5 between identical batch-1
+    # requests), so the large control is judged on the sequence NLL, which the noise barely moves (spread 0.005), and the mean |d|;
+    # sleep/wake, identity and restore must also keep the NLL within 3 x the null spread
+    near = lambda x: abs(x["nll"] - nll0) <= max(3 * spread, 0.01)  # noqa: E731
+    res["pass"] = {"sleep_wake": res["t_sleep_wake"]["mean_abs"] <= tol and near(res["t_sleep_wake"]),
+                   "identity_sync": res["t_identity_sync"]["mean_abs"] <= tol and near(res["t_identity_sync"]),
+                   "large_control_moves": abs(big["nll"] - nll0) > 10 * max(spread, 0.005) and big["mean_abs"] > 2 * nm,
+                   "restored": res["t_restored"]["mean_abs"] <= tol and near(res["t_restored"])}
     res["seconds"] = round(time.time() - res.pop("t0"))
     save()
     log("PASS" if all(res["pass"].values()) else "FAIL", json.dumps(res["pass"]), json.dumps(res["noise"]),
