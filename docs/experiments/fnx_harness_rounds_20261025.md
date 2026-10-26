@@ -152,3 +152,15 @@ Re-queued as sph-resume131c with FNX_ACC_MAX_LEN=131072 too (the fork's server-c
   net on 63) sent to the fork session that owns fnxrep. P3 (program-reproduces-a1 as a --confirm-skip state) waits on a
   working code turn. **P4 adopted**: closed for Oct 30: no-think FN code turns, program requests inside the first pass,
   code turns that share one cap with their reasoning.
+
+## 10-26 01:45 CT — FN repair closed for Oct 30 (fnxrep-001/002, fork session, $2.65)
+- fnxrep-001 (27B-style turns on FN keep256): arm P 1 train-passing program on 63 wrong answers, 0 conversions; arm I's
+  35 isolated repair turns all deliberated to the 36,864 cap without code.
+- fnxrep-002 mode check (10 isolated code requests each): budget (medium + 6,144 + stop sentence) 0/10 parsable; tool
+  (run_python) 0/10, its "code" was English; prefill 2/10 ("def transform(grid) = grid", "return grid"). Read by hand,
+  not a parser artifact. Gate (≥ 8/10) failed → repair closed.
+- Scope: keep256 (50 % REAP) FN asked to transcribe its answer into code in a *separate turn*. The GH200 G1/G2 arms (ARC-3's
+  37.5 % prune, program requested inside the first turn at full thinking) found 20 programs, 16/20 right when
+  train-passing, so FN can write programs inside its main reasoning; the selector idea (P3 of the 00:50 dive) survives
+  only in that form. Whether the 50 % mask dropped code experts or the turn structure is to blame is not separated.
+- Side effect: keep256 INT8 model now in the GCS cache (90.4 GB).
