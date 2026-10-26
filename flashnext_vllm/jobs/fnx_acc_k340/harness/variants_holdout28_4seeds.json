@@ -1,0 +1,34 @@
+[
+ {
+  "name": "H1",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261121"
+  ]
+ },
+ {
+  "name": "H2",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261122"
+  ]
+ },
+ {
+  "name": "H3",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261123"
+  ]
+ },
+ {
+  "name": "H4",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261124"
+  ]
+ }
+]
