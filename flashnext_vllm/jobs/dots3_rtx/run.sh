@@ -30,6 +30,9 @@ export CUDA_HOME=$SITE/nvidia/cu13 PATH=$SITE/nvidia/cu13/bin:$PATH
 # nvcc.profile searches $(TOP)/targets/x86_64-linux/include; the wheels install headers at $(TOP)/include (checked locally:
 # an sm_120a cubin with cuda_fp8.h + cuda/std compiles with this layout)
 mkdir -p $CUDA_HOME/targets/x86_64-linux && ln -sfn ../../include $CUDA_HOME/targets/x86_64-linux/include
+# FlashInfer JIT-links its sm120 sparse MLA op with -L$CUDA_HOME/lib64 -lcudart; the runtime wheel ships only
+# lib/libcudart.so.13 (no lib64/, no unversioned name)
+mkdir -p $CUDA_HOME/lib64 && ln -sfn ../lib/libcudart.so.13 $CUDA_HOME/lib64/libcudart.so
 log nvcc "\"version\": \"$($CUDA_HOME/bin/nvcc --version 2>&1 | grep -o 'release [0-9.]*' | head -1)\", \"cicc\": $(ls $CUDA_HOME/nvvm/bin/cicc >/dev/null 2>&1 && echo true || echo false)"
 $V/bin/python - > $W/env/checks.json 2>&1 <<'PY'
 import json, importlib.metadata as md
