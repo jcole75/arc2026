@@ -118,6 +118,10 @@ def fmt(grid):
 
 
 EXTRA_INSTRUCTION = ""  # set from --extra-instruction
+# --tail-notx (round 3 arm A, research dive 10-26 12:50): a fresh second-slot rerun is shown the slot-1 answer. FN repeats
+# a wrong slot-1 grid in 30 % of independent reruns (100/335, 10-26), and a repeat cannot score in slot 2.
+NOTX_INSTRUCTION = ("A previous attempt answered the test with the grid below. It was not accepted. Find the correct "
+                    "transformation; do not repeat this answer unless every training pair forces it.\n\n{grid}")
 
 
 def build_prompt(template, task, test_index):
@@ -474,6 +478,8 @@ def main():
     ap.add_argument("--tail-tokens-per-second", type=float, default=20.0,
                     help="per-lane decode rate used to cap tail requests so they finish before the hard deadline")
     ap.add_argument("--tail-min-tokens", type=int, default=8192, help="skip tail launches that cannot get this many tokens")
+    ap.add_argument("--tail-notx", action="store_true",
+                    help="a fresh tail rerun for slot 2 sees the slot-1 answer and is asked not to repeat it unless forced")
     ap.add_argument("--tail-resume", action="store_true",
                     help="the first tail try of a capped output without an answer continues its own reasoning "
                          "(/tokenize + /v1/completions, vLLM) instead of starting over; later tries start fresh")
@@ -1535,6 +1541,15 @@ def main():
             elif branch is not None:
                 grid = resume_capped(rec, branch, max_tokens, drop=args.tail_branch)
             else:
+                if args.tail_notx and which == 2:
+                    with lock:
+                        prev = sub[t][j]["attempt_1"]
+                    if prev not in (None, [[0]]):
+                        p0 = body["messages"][0]["content"]
+                        ins = NOTX_INSTRUCTION.format(grid=fmt(frame.forward(prev)))
+                        body["messages"][0]["content"] = (p0.replace("Your response:", ins + "\n\nYour response:", 1)
+                                                          if "Your response:" in p0 else p0 + "\n\n" + ins)
+                        rec["tail_notx"] = True
                 if args.program_second:
                     p0 = body["messages"][0]["content"]
                     ins = args.program_second_instruction.strip()

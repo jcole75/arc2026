@@ -220,3 +220,18 @@ than twice in any trace (median max 1). The top repeats are ordinary restatement
 connected components of the …"). Under the pre-registered rule (< 10 % → close), the loop-rollback / temperature-bump tail (P3) is
 closed. FN cap-outs are slow, non-repeating search, not degenerate loops, which is consistent with continue-capped
 resume paying 0.16/try. Semantic loops (re-deriving with new wording) are not excluded by this detector.
+
+## 10-26 13:45 CT — round 3 pre-registered (dive 12:50 P3; hv-r3, RTX keep256, panel_v60 seed 20261031)
+Desk gate first (0df): over 942 pairs of independent FN keep256 first passes that both answered the same output (8 runs of
+r1a/r1b/r1c/r2b, augmentations mapped back), the second run repeats a **wrong** first answer 30 % of the time (100/335).
+It repeats a right one 79 % of the time (478/607). The gate was < 15 % → close, so arm A proceeds.
+- Arm `--tail-notx` (direct_arm, tests/test_direct_arm_tail_notx.py): a fresh second-slot tail rerun of an answered output
+  gets the slot-1 grid with "It was not accepted … do not repeat this answer unless every training pair forces it".
+- Both variants run the entry-style tail on one server: FNX_ACC_TAIL=1, TAIL_RESUME=1, TAIL_PRIORITY=finish, 64k cap, 98k
+  context, a 5 h window. They differ only in the flag.
+- Adopt C1 only if all hold:
+  - distinct-from-slot-1 share of its slot-2 reruns ≥ C0 + 20 pts;
+  - per-try solve of slot-2 reruns ≥ 0.07;
+  - union (slot 1 ∪ slot 2) solved ≥ C0 + 4/60.
+- Also report the no-grid share of C1's reruns (anchoring risk).
+- Arm B (`--resume-branches 2`) is not built yet.
