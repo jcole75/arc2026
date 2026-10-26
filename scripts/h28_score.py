@@ -2,7 +2,9 @@
 wrong-committed / no-grid stop / capped), mean tokens, the entry value EV2 = solved + 0.16*capped + 0.09*wrong (a capped
 first pass is worth its first resume, 0.16 solves/try; a committed wrong answer a rerun, 0.09; research dive 10-26 04:50)
 and EV2 per M tokens, plus pairwise FN-FN agreement precision across seeds (--confirm-skip relies on it).
-Usage: h28_score.py DIR [DIR ...]   (each DIR holds v_H*/records.jsonl, any depth)"""
+Usage: h28_score.py DIR [DIR ...]   (each DIR holds v_H*/records.jsonl, any depth)
+With two or more DIRs, also prints paired per-output solve-rate differences of each DIR against the first (rate over its
+seeds), so a broad regression can be told from a few unstable outputs."""
 import glob
 import itertools
 import json
@@ -20,6 +22,7 @@ def outcome(r, right):
     return 'solved' if r.get('grid') == right else 'wrong'
 
 
+rates = {}
 for root in sys.argv[1:]:
     seeds = {}
     for f in sorted(glob.glob(f'{root}/**/v_H*/records.jsonl', recursive=True)):
@@ -58,3 +61,18 @@ for root in sys.argv[1:]:
                 right += ga == sol[k[0]][k[1]]
     if agree:
         print(f'  agreement precision across seed pairs: {right}/{agree} = {right / agree:.3f}')
+    keys = set().union(*seeds.values()) if seeds else set()
+    rates[root] = {k: statistics.mean(rows[k].get('grid') == sol[k[0]][k[1]] for rows in seeds.values() if k in rows)
+                   for k in keys}
+
+if len(rates) > 1:
+    base_root, base = next(iter(rates.items()))
+    for root, cand in list(rates.items())[1:]:
+        common = sorted(set(base) & set(cand))
+        diff = {k: cand[k] - base[k] for k in common}
+        moved = [k for k in common if diff[k] != 0]
+        print(f'== paired per-output solve rate, {root} minus {base_root} ({len(common)} outputs)')
+        print(f"  mean diff {statistics.mean(diff.values()):+.3f} | up {sum(d > 0 for d in diff.values())} "
+              f"down {sum(d < 0 for d in diff.values())} same {sum(d == 0 for d in diff.values())}")
+        for k in sorted(moved, key=lambda k: diff[k]):
+            print(f'  {k[0]}:{k[1]}  {base[k]:.2f} -> {cand[k]:.2f}  ({diff[k]:+.2f})')
