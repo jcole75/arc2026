@@ -59,6 +59,8 @@ def main(argv=None):
                  for c in crits}
     routing = {l: (mass[l], st["layers"][str(l)]["count"]) for l in layers}
     ref = json.loads(a.ref.read_text()) if a.ref and a.ref.exists() else None
+    if ref and (ref.get("experts") != E or set(map(int, ref["keep"])) != set(layers)):   # another model (e.g. dots3 vs Flash-Next)
+        ref = None
     a.out.mkdir(parents=True, exist_ok=True)
     report = []
     for K in (int(x) for x in a.keep.split(",")):

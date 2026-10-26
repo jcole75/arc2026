@@ -32,17 +32,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from safetensors_raw import Writer, read_header, tensor_names  # noqa: E402
 
-EXPERT = re.compile(r"^(?P<pre>model\.language_model\.layers\.(?P<layer>\d+)\.mlp\.experts\.)(?P<eid>\d+)\.(?P<rest>.+)$")
-ROUTER = re.compile(r"^model\.language_model\.layers\.(?P<layer>\d+)\.mlp\.gate\.weight$")
+# Qwen4Exp: model.language_model.layers.L...; DeepSeek-style (dots3-note-prev, 10-26): model.layers.L... with a router bias
+# (gate.e_score_correction_bias, one entry per expert, sliced with the router rows)
+EXPERT = re.compile(r"^(?P<pre>model\.(?:language_model\.)?layers\.(?P<layer>\d+)\.mlp\.experts\.)(?P<eid>\d+)\.(?P<rest>.+)$")
+ROUTER = re.compile(r"^model\.(?:language_model\.)?layers\.(?P<layer>\d+)\.mlp\.gate\.(?:weight|e_score_correction_bias)$")
 
 
-def load_mask(path: Path, n_layers: int, n_experts: int, allow_uneven: bool = False) -> dict[int, list[int]]:
+def load_mask(path: Path, n_layers, n_experts: int, allow_uneven: bool = False) -> dict[int, list[int]]:
+    """n_layers: the layer count (every layer is MoE, Qwen4Exp) or the list of MoE layer ids (DeepSeek-style: dense layer 0)."""
+    layers = set(range(n_layers)) if isinstance(n_layers, int) else set(n_layers)
     mask = json.loads(path.read_text())
     if mask.get("format") != "arc2-keep-v1" or mask.get("experts") != n_experts:
         raise ValueError(f"expected an arc2-keep-v1 mask over {n_experts} experts")
     keep = {int(k): sorted(v) for k, v in mask["keep"].items()}
-    if set(keep) != set(range(n_layers)):
-        raise ValueError(f"mask must cover layers 0..{n_layers - 1}")
+    if set(keep) != layers:
+        raise ValueError(f"mask must cover the MoE layers {min(layers)}..{max(layers)} ({len(layers)} layers), got {len(keep)}")
     for layer, ids in keep.items():
         if len(set(ids)) != len(ids) or any(not 0 <= i < n_experts for i in ids):
             raise ValueError(f"bad expert ids in layer {layer}")
@@ -82,14 +86,19 @@ def main(argv=None) -> int:
     t0 = time.time()
     cfg = json.loads((a.src / "config.json").read_text())
     tc = text_config(cfg)
-    n_layers, n_experts = int(tc["num_hidden_layers"]), int(tc["num_experts"])
+    ekey = "num_experts" if "num_experts" in tc else "n_routed_experts"
+    n_layers, n_experts = int(tc["num_hidden_layers"]), int(tc[ekey])
     check_quant_extra_config(a.src, cfg)
-    keep = load_mask(a.mask, n_layers, n_experts, a.allow_uneven)
-    per_layer = [len(keep[layer]) for layer in range(n_layers)]
+    index = json.loads((a.src / "model.safetensors.index.json").read_text())
+    # MoE layers: decoder layers with routed experts (a dense first layer and MTP layers >= num_hidden_layers are left untouched)
+    moe_layers = sorted({int(m["layer"]) for n in index["weight_map"] if (m := EXPERT.match(n)) and int(m["layer"]) < n_layers})
+    keep = load_mask(a.mask, moe_layers if len(moe_layers) != n_layers else n_layers, n_experts, a.allow_uneven)
+    per_layer = [len(keep[layer]) for layer in moe_layers]
+    if len(set(per_layer)) > 1 and ekey != "num_experts":
+        raise ValueError("uneven per-layer counts need the Qwen4Exp per-layer-experts plugin; use a uniform mask for this model")
     k = max(per_layer)
     remap = {layer: {old: new for new, old in enumerate(ids)} for layer, ids in keep.items()}
 
-    index = json.loads((a.src / "model.safetensors.index.json").read_text())
     by_file = defaultdict(list)
     for name, fname in index["weight_map"].items():
         by_file[fname].append(name)
@@ -100,8 +109,9 @@ def main(argv=None) -> int:
     rewritten, linked, dropped = [], [], []
     for fname, names in sorted(by_file.items()):
         src = a.src / fname
-        has_expert = any(EXPERT.match(n) for n in names)
-        has_router = any(ROUTER.match(n) for n in names)
+        targeted = lambda m: m is not None and int(m["layer"]) in remap  # noqa: E731
+        has_expert = any(targeted(EXPERT.match(n)) for n in names)
+        has_router = any(targeted(ROUTER.match(n)) for n in names)
         if not has_expert and not has_router:
             dst = a.out / fname
             if not dst.exists():
@@ -120,6 +130,8 @@ def main(argv=None) -> int:
         others = Writer()
         for n in tensor_names(header):
             m, r = EXPERT.match(n), ROUTER.match(n)
+            m = m if m and int(m["layer"]) in remap else None
+            r = r if r and int(r["layer"]) in remap else None
             if m:
                 layer, eid = int(m["layer"]), int(m["eid"])
                 if eid in remap[layer]:
@@ -143,7 +155,7 @@ def main(argv=None) -> int:
             dropped.append(fname)
 
     suffixes = None
-    for layer in range(n_layers):
+    for layer in moe_layers:
         got = seen_expert[layer]
         eids = {e for e, _ in got}
         if eids != set(keep[layer]):
@@ -159,8 +171,9 @@ def main(argv=None) -> int:
         experts_out[layer].write(a.out / out_name)
         for name, *_ in experts_out[layer].items:
             new_map[name] = out_name
-    if len(routers_out.items) != n_layers:
-        raise ValueError(f"found {len(routers_out.items)} routers, expected {n_layers}")
+    router_layers = {int(ROUTER.match(name)["layer"]) for name, *_ in routers_out.items if name.endswith(".gate.weight")}
+    if router_layers != set(moe_layers):
+        raise ValueError(f"found routers for {len(router_layers)} layers, expected {len(moe_layers)}")
     routers_out.write(a.out / "pruned-routers.safetensors")
     for name, *_ in routers_out.items:
         new_map[name] = "pruned-routers.safetensors"
@@ -170,7 +183,7 @@ def main(argv=None) -> int:
             dst = a.out / f.name
             if not dst.exists():
                 shutil.copy2(f, dst)
-    tc["num_experts"] = k
+    tc[ekey] = k
     if len(set(per_layer)) > 1:
         tc["num_experts_per_layer"] = per_layer
         tc.setdefault("mtp_num_experts", n_experts)  # MTP experts are untouched
@@ -182,7 +195,7 @@ def main(argv=None) -> int:
         {"metadata": {"total_size": total}, "weight_map": dict(sorted(new_map.items()))}, indent=1) + "\n")
     receipt = {"src": str(a.src), "mask": str(a.mask), "mask_sha256": hashlib.sha256(a.mask.read_bytes()).hexdigest(),
                "num_experts": [n_experts, k], "per_layer": per_layer if len(set(per_layer)) > 1 else None,
-               "not_divisible_by_ep4": [l for l, n in enumerate(per_layer) if n % 4],
+               "not_divisible_by_ep4": [l for l, n in zip(moe_layers, per_layer) if n % 4], "moe_layers": [moe_layers[0], moe_layers[-1]],
                "tensors_per_expert": sorted(suffixes or []),
                "linked_files": len(linked), "rewritten_files": rewritten, "dropped_files": len(dropped),
                "weights_bytes": total, "seconds": round(time.time() - t0, 1)}

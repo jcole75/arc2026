@@ -170,12 +170,62 @@ def run_uneven():
         assert receipt["per_layer"] == counts and receipt["not_divisible_by_ep4"] == [2]
 
 
+def run_dsv3():
+    """DeepSeek-style checkpoint (dots3-note-prev, 10-26): model.layers.L, dense layer 0 (no experts), FP8 block experts
+    (weight + weight_scale_inv), router weight + e_score_correction_bias, an MTP layer (index = num_hidden_layers) with its own
+    experts and router that must stay untouched, config n_routed_experts; uniform mask over the MoE layers 1..2."""
+    E, K, NL = 8, 4, 3
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "src", Path(tmp) / "out"
+        src.mkdir()
+        t = {"model.layers.0.mlp.gate_proj.weight": ("F8_E4M3", [2, 2], bytes(range(4))),
+             "model.embed_tokens.weight": ("F32", [2, 2], bytes(16))}
+        for li in (1, 2, 3):          # 3 = MTP layer (== num_hidden_layers)
+            for e in range(E):
+                t[f"model.layers.{li}.mlp.experts.{e}.gate_proj.weight"] = ("F8_E4M3", [2, 2], bytes([li, e, 0, 1]))
+                t[f"model.layers.{li}.mlp.experts.{e}.gate_proj.weight_scale_inv"] = ("F32", [1, 1], struct.pack("<f", li * 10 + e))
+            t[f"model.layers.{li}.mlp.gate.weight"] = ("F32", [E, 1], b"".join(struct.pack("<f", li * 100 + e) for e in range(E)))
+            t[f"model.layers.{li}.mlp.gate.e_score_correction_bias"] = ("F32", [E], b"".join(struct.pack("<f", -e) for e in range(E)))
+            t[f"model.layers.{li}.mlp.shared_experts.up_proj.weight"] = ("F8_E4M3", [2, 2], bytes([9, 9, 9, li]))
+        write_st(src / "model-00001.safetensors", t)
+        (src / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {n: "model-00001.safetensors" for n in t}}))
+        (src / "config.json").write_text(json.dumps({"num_hidden_layers": NL, "n_routed_experts": E, "first_k_dense_replace": 1,
+                                                     "quantization_config": {"quant_method": "fp8", "weight_block_size": [128, 128]}}))
+        keep = {"1": [0, 2, 5, 7], "2": [1, 2, 3, 6]}
+        (Path(tmp) / "mask.json").write_text(json.dumps({"format": "arc2-keep-v1", "experts": E, "keep": keep}))
+        assert prune_experts.main([str(src), str(Path(tmp) / "mask.json"), str(out), "--copy-small"]) == 0
+        cfg = json.loads((out / "config.json").read_text())
+        assert cfg["n_routed_experts"] == K and "num_experts" not in cfg, cfg
+        wm = json.loads((out / "model.safetensors.index.json").read_text())["weight_map"]
+        get = lambda n: tensor_bytes(out / wm[n], n)  # noqa: E731
+        for li, ids in ((1, keep["1"]), (2, keep["2"])):
+            for new, old in enumerate(ids):
+                assert get(f"model.layers.{li}.mlp.experts.{new}.gate_proj.weight") == bytes([li, old, 0, 1])
+                assert get(f"model.layers.{li}.mlp.experts.{new}.gate_proj.weight_scale_inv") == struct.pack("<f", li * 10 + old)
+            assert f"model.layers.{li}.mlp.experts.{K}.gate_proj.weight" not in wm
+            assert get(f"model.layers.{li}.mlp.gate.weight") == b"".join(struct.pack("<f", li * 100 + e) for e in ids)
+            assert get(f"model.layers.{li}.mlp.gate.e_score_correction_bias") == b"".join(struct.pack("<f", -e) for e in ids)
+        for e in range(E):   # MTP layer untouched
+            assert get(f"model.layers.3.mlp.experts.{e}.gate_proj.weight") == bytes([3, e, 0, 1])
+        assert get("model.layers.3.mlp.gate.e_score_correction_bias") == b"".join(struct.pack("<f", -e) for e in range(E))
+        assert get("model.layers.0.mlp.gate_proj.weight") == bytes(range(4))
+        # uneven counts are refused for this model family (no per-layer plugin)
+        (Path(tmp) / "uneven.json").write_text(json.dumps({"format": "arc2-keep-v1", "experts": E, "keep": {"1": [0, 1], "2": [1, 2, 3, 6]}}))
+        try:
+            prune_experts.main([str(src), str(Path(tmp) / "uneven.json"), str(Path(tmp) / "out2"), "--copy-small", "--allow-uneven"])
+            raise AssertionError("uneven mask accepted for a DeepSeek-style checkpoint")
+        except ValueError:
+            pass
+
+
 def main():
     for fmt in FORMATS:
         run_case(fmt)
         print(f"test_prune_experts[{fmt}]: OK")
     run_uneven()
     print("test_prune_experts[uneven]: OK")
+    run_dsv3()
+    print("test_prune_experts[dsv3]: OK")
 
 
 if __name__ == "__main__":
