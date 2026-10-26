@@ -1,0 +1,1100 @@
+{
+"0934a4d8:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 1,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"135a2760:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 17,
+"prior_s": 4,
+"rate": 0.38095238095238093,
+"screen_rate": 1.0,
+"mean_tok": 46854.5
+},
+"136b0064:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 35125.0
+},
+"13e47133:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 13,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"13e47133:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 13,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"142ca369:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 3,
+"prior_s": 1,
+"rate": 0.2857142857142857,
+"screen_rate": 0.25,
+"mean_tok": 64761.0
+},
+"142ca369:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 55466.75
+},
+"1818057f:0": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.5,
+"screen_rate": 0.5,
+"mean_tok": 37350.0
+},
+"195c6913:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 1,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"195c6913:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 1,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"1ae2feb7:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 15,
+"prior_s": 12,
+"rate": 0.8421052631578947,
+"screen_rate": 1.0,
+"mean_tok": 22563.25
+},
+"1ae2feb7:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 15,
+"prior_s": 13,
+"rate": 0.8947368421052632,
+"screen_rate": 1.0,
+"mean_tok": 2630.25
+},
+"1ae2feb7:2": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 7414.25
+},
+"20270e3b:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 16,
+"prior_s": 12,
+"rate": 0.75,
+"screen_rate": 0.75,
+"mean_tok": 53613.75
+},
+"20270e3b:1": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 21908.25
+},
+"20a9e565:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 1,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"20a9e565:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 11,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"21897d95:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"21897d95:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"269e22fb:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 3,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"269e22fb:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"271d71e2:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.125,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"28a6681f:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 5,
+"prior_s": 1,
+"rate": 0.2222222222222222,
+"screen_rate": 0.25,
+"mean_tok": 62776.5
+},
+"291dc1e1:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 15,
+"prior_s": 10,
+"rate": 0.6842105263157895,
+"screen_rate": 0.75,
+"mean_tok": 50773.5
+},
+"2b83f449:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 14,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 61414.5
+},
+"2ba387bc:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 15,
+"prior_s": 13,
+"rate": 0.8947368421052632,
+"screen_rate": 1.0,
+"mean_tok": 6745.25
+},
+"2c181942:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 6,
+"rate": 0.3157894736842105,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"31f7f899:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 32900.75
+},
+"35ab12c3:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.25,
+"screen_rate": 0.25,
+"mean_tok": 64245.25
+},
+"38007db0:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 0,
+"rate": 0.5,
+"screen_rate": 1.0,
+"mean_tok": 18875.25
+},
+"38007db0:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 5450.5
+},
+"3a25b0d8:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"3a25b0d8:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 16,
+"prior_s": 2,
+"rate": 0.1,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"3e6067c3:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 38016.0
+},
+"3e6067c3:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 12287.0
+},
+"45a5af55:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 17,
+"prior_s": 14,
+"rate": 0.8095238095238095,
+"screen_rate": 0.75,
+"mean_tok": 40869.25
+},
+"4c3d4a41:0": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 4,
+"prior_s": 0,
+"rate": 0.25,
+"screen_rate": 0.5,
+"mean_tok": 47245.75
+},
+"4c3d4a41:1": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 15,
+"prior_s": 4,
+"rate": 0.3157894736842105,
+"screen_rate": 0.5,
+"mean_tok": 10416.25
+},
+"4c7dc4dd:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 13,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"4c7dc4dd:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"4e34c42c:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 17,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"4e34c42c:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 5,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"5545f144:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 5,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"58490d8a:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 20,
+"prior_s": 14,
+"rate": 0.7083333333333334,
+"screen_rate": 0.75,
+"mean_tok": 26761.5
+},
+"58f5dbd5:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 15,
+"prior_s": 10,
+"rate": 0.7368421052631579,
+"screen_rate": 1.0,
+"mean_tok": 28366.25
+},
+"5961cc34:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 15,
+"prior_s": 8,
+"rate": 0.5789473684210527,
+"screen_rate": 0.75,
+"mean_tok": 43357.5
+},
+"5dbc8537:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 5,
+"prior_s": 1,
+"rate": 0.2222222222222222,
+"screen_rate": 0.25,
+"mean_tok": 60934.25
+},
+"5dbc8537:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 48151.25
+},
+"64efde09:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 3,
+"prior_s": 0,
+"rate": 0.14285714285714285,
+"screen_rate": 0.25,
+"mean_tok": 64964.75
+},
+"65b59efc:0": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.375,
+"screen_rate": 0.5,
+"mean_tok": 55195.0
+},
+"65b59efc:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 30850.75
+},
+"67e490f4:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 17,
+"prior_s": 8,
+"rate": 0.38095238095238093,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"6e453dd6:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 15,
+"prior_s": 9,
+"rate": 0.631578947368421,
+"screen_rate": 0.75,
+"mean_tok": 48632.75
+},
+"6e4f6532:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"6e4f6532:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"6ffbe589:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 6,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"71e489b6:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.125,
+"screen_rate": 0.0,
+"mean_tok": 64147.0
+},
+"71e489b6:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 17,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 56580.0
+},
+"7491f3cf:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 43130.5
+},
+"7b5033c1:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 33974.5
+},
+"7b80bb43:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 1,
+"rate": 0.05263157894736842,
+"screen_rate": 0.0,
+"mean_tok": 64638.0
+},
+"7c66cb00:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 16,
+"prior_s": 11,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 55823.75
+},
+"7ed72f31:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 23755.25
+},
+"7ed72f31:1": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 14,
+"prior_s": 6,
+"rate": 0.4444444444444444,
+"screen_rate": 0.5,
+"mean_tok": 47600.0
+},
+"800d221b:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 6,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 49827.75
+},
+"80a900e0:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 7,
+"rate": 0.3684210526315789,
+"screen_rate": 0.0,
+"mean_tok": 65320.0
+},
+"8698868d:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 5,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 64008.5
+},
+"88e364bc:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 51136.75
+},
+"88e364bc:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.625,
+"screen_rate": 1.0,
+"mean_tok": 21761.25
+},
+"89565ca0:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 15,
+"prior_s": 4,
+"rate": 0.2631578947368421,
+"screen_rate": 0.25,
+"mean_tok": 61757.0
+},
+"898e7135:0": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.5,
+"screen_rate": 0.5,
+"mean_tok": 59172.25
+},
+"8b7bacbf:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 13,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"8b7bacbf:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 12,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"8b9c3697:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 15,
+"prior_s": 8,
+"rate": 0.5789473684210527,
+"screen_rate": 0.75,
+"mean_tok": 58205.75
+},
+"8e5c0c38:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 3,
+"prior_s": 1,
+"rate": 0.2857142857142857,
+"screen_rate": 0.25,
+"mean_tok": 62793.25
+},
+"8e5c0c38:1": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.5,
+"screen_rate": 0.75,
+"mean_tok": 39085.5
+},
+"8f3a5a89:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 26,
+"prior_s": 18,
+"rate": 0.7,
+"screen_rate": 0.75,
+"mean_tok": 53591.25
+},
+"97d7923e:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"981571dc:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 0,
+"prior_s": 0,
+"rate": 0.75,
+"screen_rate": 0.75,
+"mean_tok": 51970.5
+},
+"9aaea919:0": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 4,
+"prior_s": 4,
+"rate": 0.75,
+"screen_rate": 0.5,
+"mean_tok": 43817.75
+},
+"a251c730:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 19,
+"prior_s": 12,
+"rate": 0.6956521739130435,
+"screen_rate": 1.0,
+"mean_tok": 40773.0
+},
+"a25697e4:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.125,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"a25697e4:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 11,
+"prior_s": 2,
+"rate": 0.13333333333333333,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"a32d8b75:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 10,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"a32d8b75:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 10,
+"prior_s": 1,
+"rate": 0.07142857142857142,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"a395ee82:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 20,
+"prior_s": 13,
+"rate": 0.6666666666666666,
+"screen_rate": 0.75,
+"mean_tok": 40896.5
+},
+"a47bf94d:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 2,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"a6f40cea:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 9,
+"rate": 0.47368421052631576,
+"screen_rate": 0.0,
+"mean_tok": 61055.0
+},
+"aa4ec2a5:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 13,
+"prior_s": 0,
+"rate": 0.058823529411764705,
+"screen_rate": 0.25,
+"mean_tok": 58776.75
+},
+"b0039139:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.5,
+"screen_rate": 0.75,
+"mean_tok": 25329.25
+},
+"b0039139:1": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 15,
+"prior_s": 7,
+"rate": 0.5263157894736842,
+"screen_rate": 0.75,
+"mean_tok": 5547.75
+},
+"b10624e5:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 3,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"b5ca7ac4:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.625,
+"screen_rate": 1.0,
+"mean_tok": 49570.75
+},
+"b99e7126:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 4,
+"rate": 0.875,
+"screen_rate": 0.75,
+"mean_tok": 39979.5
+},
+"b9e38dc0:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 16,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"bf45cf4b:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 15,
+"prior_s": 13,
+"rate": 0.8947368421052632,
+"screen_rate": 1.0,
+"mean_tok": 19624.0
+},
+"c4d067a0:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 20,
+"prior_s": 16,
+"rate": 0.7916666666666666,
+"screen_rate": 0.75,
+"mean_tok": 35960.25
+},
+"cb2d8a2c:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 3,
+"prior_s": 1,
+"rate": 0.2857142857142857,
+"screen_rate": 0.25,
+"mean_tok": 54578.0
+},
+"cb2d8a2c:1": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.25,
+"screen_rate": 0.25,
+"mean_tok": 32345.75
+},
+"cbebaa4b:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 3,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"cbebaa4b:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 3,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 64943.25
+},
+"d59b0160:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 16,
+"prior_s": 9,
+"rate": 0.6,
+"screen_rate": 0.75,
+"mean_tok": 55889.75
+},
+"d8e07eb2:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 1,
+"prior_s": 0,
+"rate": 0.8,
+"screen_rate": 1.0,
+"mean_tok": 50905.0
+},
+"d8e07eb2:1": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 0,
+"prior_s": 0,
+"rate": 1.0,
+"screen_rate": 1.0,
+"mean_tok": 33556.25
+},
+"da515329:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"db0c5428:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 16,
+"prior_s": 12,
+"rate": 0.75,
+"screen_rate": 0.75,
+"mean_tok": 45159.0
+},
+"db695cfb:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 47199.25
+},
+"dbff022c:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.375,
+"screen_rate": 0.25,
+"mean_tok": 35477.25
+},
+"de809cff:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 14,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"dfadab01:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 53069.25
+},
+"e3721c99:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 1,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"e3721c99:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 0,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"e376de54:0": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 30996.0
+},
+"e8686506:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.75,
+"screen_rate": 1.0,
+"mean_tok": 31859.25
+},
+"e87109e9:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 3,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"edb79dae:0": {
+"screen_n": 4,
+"screen_s": 2,
+"prior_n": 14,
+"prior_s": 7,
+"rate": 0.5,
+"screen_rate": 0.5,
+"mean_tok": 60060.25
+},
+"eee78d87:0": {
+"screen_n": 4,
+"screen_s": 1,
+"prior_n": 5,
+"prior_s": 1,
+"rate": 0.2222222222222222,
+"screen_rate": 0.25,
+"mean_tok": 63583.75
+},
+"f931b4a8:0": {
+"screen_n": 4,
+"screen_s": 4,
+"prior_n": 19,
+"prior_s": 11,
+"rate": 0.6521739130434783,
+"screen_rate": 1.0,
+"mean_tok": 35600.0
+},
+"f931b4a8:1": {
+"screen_n": 4,
+"screen_s": 3,
+"prior_n": 4,
+"prior_s": 2,
+"rate": 0.625,
+"screen_rate": 0.75,
+"mean_tok": 7642.0
+},
+"faa9f03d:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"faa9f03d:1": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 15,
+"prior_s": 0,
+"rate": 0.0,
+"screen_rate": 0.0,
+"mean_tok": 65536.0
+},
+"fc7cae8d:0": {
+"screen_n": 4,
+"screen_s": 0,
+"prior_n": 4,
+"prior_s": 1,
+"rate": 0.125,
+"screen_rate": 0.0,
+"mean_tok": 64206.75
+}
+}
