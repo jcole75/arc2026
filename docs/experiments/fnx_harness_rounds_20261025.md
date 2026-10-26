@@ -259,7 +259,7 @@ truncates correct answers. Conclusion: a feature-based difficulty predictor woul
 (capped; confirmed) that resume ordering and --confirm-skip already use; worth one desk study (research loop) on richer
 features (noise density, component counts, output size), not a bet.
 
-## 10-26 17:45 CT — DRM × FN ensemble estimate from existing records (Jack: "the DRM model I trained might do better")
+## 10-26 17:20 CT — DRM × FN ensemble estimate from existing records (Jack: "the DRM model I trained might do better")
 DRM answers exist only on holdout30 (50 outputs; DRM's held-out test set; 2 attempts per output). FN from the six
 full-172 tail-pass runs (dl_sph2), restricted to those 50:
 
@@ -276,7 +276,7 @@ entry decision: DRM answers on all 172 outputs (run on the 3090) and a slot rule
 from FN's attempt_1 (FN's own attempt_2 adds ~3/172 in sph-resume, so displacement is cheap), or attempt_1 when FN has
 none; score the union against sph-resume131c (72/172). Caveat: 50 outputs; holdout30 is 29 % of the set.
 
-## 10-26 18:10 CT — DRM in attempt_2: slot-policy estimate on holdout30 (no selection needed)
+## 10-26 17:30 CT — DRM in attempt_2: slot-policy estimate on holdout30 (no selection needed)
 FN = sph-resume131c; NVARC = nvarc93k_t16_r256a32_holdout30 (the best of 11 saved 93k holdout30 runs, top-1 7/50);
 DRM = drm569 local reproduction (g3, 10/50). Scratchpad script 18:05.
 
