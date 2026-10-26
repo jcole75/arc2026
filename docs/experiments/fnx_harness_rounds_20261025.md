@@ -303,3 +303,11 @@ Gate: distinct −10 pts (fail), per-try 0.044 (fail), union 19 vs 21 (fail). Sh
 "it was not accepted" anchors it: fewer distinct answers and far more no-grid stops. The not-X idea is closed. Side
 finding: C0's attempt_2 reruns were correct 12/98 (0.122) here, above the 0.04 sph calibration (different box, 40 lanes,
 panel_v60), so rerun value varies by run; the resume/rerun yields for unanswered outputs stayed ~0.08.
+
+## 10-26 18:10 CT — round 5 pre-registered (hv-r5): short "overlooked mechanisms" checklist (quidbuckingham / Bubba)
+E0 control vs E1 `--extra-instruction` with Bubba's generic checklist (counting enclosed regions, objects through
+occlusion, empty space as an object, colours as instructions, repeated transformation, grid as a simulation; "these are
+possibilities, not requirements; reject any rule that fails a training example"), inserted before "Your response:" in the
+first-pass prompt and reruns. Same RTX keep256 setup as rounds 3–4 (panel_v60, seed 20261031, 64k cap, entry-style tail,
+5 h). The checklist is generic (not drawn from eval puzzles). Adopt E1 only if correct (union) ≥ E0 + 4/60 and the
+no-grid share of first passes and reruns is not higher; report blanks (attempt_1 / attempt_2 empty) for both.

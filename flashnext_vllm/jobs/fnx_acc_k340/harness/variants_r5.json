@@ -1,0 +1,15 @@
+[
+ {
+  "name": "E0_control",
+  "template": "v00_base.txt",
+  "args": []
+ },
+ {
+  "name": "E1_checklist",
+  "template": "v00_base.txt",
+  "args": [
+   "--extra-instruction",
+   "Before committing, check whether the task involves counting enclosed regions, following objects through occlusion, using empty space as an object, interpreting colors as instructions, repeating a transformation, or treating the grid as a small simulation. These are possibilities, not requirements. Reject any rule that fails a training example. Then produce your best test grid."
+  ]
+ }
+]
