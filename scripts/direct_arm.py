@@ -484,6 +484,10 @@ def main():
                     help="generated tokens per resumed output, first pass included")
     ap.add_argument("--tail-priority", choices=["basic", "tiered", "short", "finish"], default="basic",
                     help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up; short: answered outputs by ascending first-pass tokens (most solves per rerun token), no-answer outputs last, same voting; finish (Son, 23-Oct): no-answer outputs first (a capped one continues its own reasoning with --tail-resume), and only then reruns of answered outputs, fewest reruns first and then shortest first-pass answer first (every answered output gets a second try before any gets a third), same voting")
+    ap.add_argument("--confirm-skip", action="store_true",
+                    help="with --tail-priority finish: no further tries on an answered output once NVARC's top answer or "
+                         "one of our own reruns equals slot 1 (two independent FN answers that agree are right 605/645, "
+                         "10-25 desk; research dive 22:47 P2)")
     ap.add_argument("--adaptive-cap", type=int, default=0,
                     help="first-pass requests stream with room to the context limit, and the server forces the answer "
                          "--adaptive-answer-tokens before it (thinking_token_budget; needs vLLM --reasoning-config). "
@@ -1432,6 +1436,9 @@ def main():
                 top = gate_top.get(k)
                 if blank(slot["attempt_1"]) or (top is not None and top != slot["attempt_1"]):
                     return False
+                if args.confirm_skip and ((top is not None and top == slot["attempt_1"])
+                                          or any(a == slot["attempt_1"] for a, _ in tail_hist.get(k, ()))):
+                    return False  # confirmed: an independent answer agrees with slot 1 (right 94 % on FN, 10-25)
                 return not tail_hist.get(k) or blank(slot["attempt_2"])
 
             answered = [k for k in ok if useful(k)]

@@ -115,3 +115,25 @@ scores are lower than the RTX stack (control 10 vs 17 of 60), so read the deltas
   colour perms, two answers, programs as solvers: none above noise. Only kept: continue-capped (+12 vs rerun) and
   verified FN programs as a *selector* (right 16/20 when they pass the training pairs). The model-side levers (RL on
   moderate eval tasks; pruning + RL for L4 throughput) carry the rest of the goal.
+
+## 10-25 23:10 CT — research dive 22:47 (agreement-selection-slots), read in full; P1 done, P2 built
+- Dive: with ≤ 4 candidates per output, selection is worth +0–3/172; agreement is mainly an *allocation* signal (Land:
+  early-agreeing outputs right 36/37). P4 adopted (closed: judge councils, judge synthesis, augmented-pair program checks).
+- **P1 desk — FN–FN agreement precision** (all paired independent FN first passes on disk: 4 screen seeds × 122,
+  r1a/r1c controls, sph-resume/noresume; 932 pairs where both answered):
+  | | value |
+  |---|---:|
+  | agree rate | 0.69 |
+  | precision when two answers agree | **0.938** (605/645) |
+  | single-answer precision when they disagree | 0.40 |
+  | P(either right ∣ disagree) | 0.80 |
+  4-seed vote on the screen: top answer with 4/4 votes right 20/20, 3/4 26/28, 2/4 8/10, 1/4 1/8. Clears the dive's
+  85 % bar, so "confirmed" is a real state.
+- **Finding in the client:** `finish_candidate()` (the entry's tail) skipped outputs whose NVARC top *differs* from slot
+  1 but still gave second attempts to outputs where NVARC *agrees*, and it orders second attempts fewest-thinking-tokens
+  first, i.e. the confident, likely-right outputs first. A rerun that agrees with slot 1 leaves slot 2 blank and so
+  earns a further try.
+- **P2 built:** `--confirm-skip` (direct_arm; tests/test_direct_arm_confirm_skip.py): with `--tail-priority finish`, no
+  further tail tries on an output once NVARC's top or one of our reruns equals slot 1. Off by default; adoption needs an
+  entry-shaped timed run with NVARC present (the RTX panels have no NVARC), expected +1–3/172 by moving tries to
+  unconfirmed outputs.
