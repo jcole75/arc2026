@@ -164,3 +164,11 @@ Re-queued as sph-resume131c with FNX_ACC_MAX_LEN=131072 too (the fork's server-c
   train-passing, so FN can write programs inside its main reasoning; the selector idea (P3 of the 00:50 dive) survives
   only in that form. Whether the 50 % mask dropped code experts or the turn structure is to blame is not separated.
 - Side effect: keep256 INT8 model now in the GCS cache (90.4 GB).
+
+## 10-26 01:50 CT — 3090 repair pilot verdict (27B, fork session): same-context wins; isolated closed
+Pre-registered I ≥ S > P; observed **P > I = S**. On the same 20 repair turns: P 10 train-passing / 6 right / 7 cap-outs
+(531k tokens) vs I 2 / 1 / 17 cap-outs (724k). On the 23 wrong first answers: conversions P 3, S 0, I 0. Without its
+reasoning the 27B re-derives the task inside the repair turn and runs out of budget; Hourglass's isolation result does not
+transfer (its stages pass a compact rule; the 27B's rule lives in its trace). The 20:50 dive's P1/P2 are closed for the FN
+entry; what survives: same-context 27B repair (+3/−1 on 35, ~16–17k tokens/output) for a 27B entry, and first-turn FN
+programs as a selector (q72 arms). Details: docs/experiments/arc3style_repair_3090_20261025.md.
