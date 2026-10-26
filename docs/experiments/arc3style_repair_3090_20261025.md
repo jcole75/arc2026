@@ -50,5 +50,18 @@ S: 0 of 8), before any arm-I generation.
   path. ~13k generated tokens per output.
 - S wrote code on turn 2 for 4 of 8; 0 train-passing programs; 0 conversions; ~24k generated tokens per output.
 
+## Flash-Next follow-up on an RTX box (queued 21:05 CT; user: "fine to try it if it looks promising")
+- Box job `fnxrep-001` (1x RTX PRO 6000, 3.5 h cap, ~$4 max): the sph-resume serving stack (FN keep256_reapsum_tau,
+  INT8 dense, FP8 KV, TP1) with `--max-model-len 131072`, `FNX_ACC_REPAIR=1` in fnx_acc.py: arm P, then arm I, then
+  the host-side scorer (`acc/int8dense_fp8kv/repair/SCORE.txt`). Seeds the GCS cache with the keep-256 model.
+- Panel (`scripts/arc3style_repair_panel_fnx.py`, data in /home/jcole75/arc2026-runs-active/fnx_repair_data_20261025):
+  all 63 answered-but-wrong attempt_1 of sph-resume (70/172 run) plus 20 of its 67 answered-right (seeded).
+  44 of the 83 histories come from continue-capped resumes whose own text was not saved: their history is the capped
+  64k first-pass reasoning plus the final grid as the reply (no stated rule), so arm I sees only the grid there.
+- Same turns as the 3090 pilot (no-think code turn 8k; one xhigh repair turn 36,864, clamped to the context via
+  /tokenize); code runs in scripts/program_sandbox.py (seccomp allowlist) on the box, bwrap on the workstation.
+- Reading: conversions on the 63 wrong answers (P vs I paired on P's repair turns), breaks and confirmations on the
+  20 right ones, generated tokens per conversion against the tail's per-try yields (first resume 0.16, second 0.04).
+
 ## Results
 Pending: final P (35), S (35), I (P's repair outputs), written by the run's finish watcher to `SCORE.txt`.
