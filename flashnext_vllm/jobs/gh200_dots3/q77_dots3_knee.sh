@@ -21,7 +21,7 @@ serve() {   # serve MODEL_DIR OFFLOAD_GB
   sudo -n docker run -d --name $C --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
     -v $1:/models/m:ro --entrypoint python3 $IMG -m vllm.entrypoints.openai.api_server --model /models/m --served-model-name dots3 \
     --host 127.0.0.1 --port $PORT --tensor-parallel-size 1 --cpu-offload-gb $2 --max-model-len 65536 --max-num-seqs 16 \
-    --gpu-memory-utilization 0.92 --reasoning-parser qwen3 --limit-mm-per-prompt '{"image":0,"video":0,"audio":0}' > $W/docker_run.out 2>&1
+    --gpu-memory-utilization ${UTIL:-0.85} --max-num-batched-tokens ${MBT:-4096} --reasoning-parser qwen3 --limit-mm-per-prompt '{"image":0,"video":0,"audio":0}' > $W/docker_run.out 2>&1
   T0=$(date +%s); until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 10
     if [ $(( $(date +%s) - T0 )) -gt 2400 ] || ! sudo -n docker ps -q -f name=$C | grep -q .; then sudo -n docker logs $C > $W/serve_fail_$(basename $1).log 2>&1; return 1; fi; done
   step "served $(basename $1) offload $2 in $(( $(date +%s) - T0 )) s"
