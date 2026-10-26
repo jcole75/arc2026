@@ -55,3 +55,12 @@ def test_mask_file_and_uniformity(tmp_path):
     gpe.main([str(src), str(out), "--mask", str(tmp_path / "mask.json")])
     t = {x.name: x for x in gguf.GGUFReader(out).tensors}
     assert np.array_equal(np.asarray(t["blk.1.ffn_gate_exps.weight"].data), q[[0, 2, 4, 6]])
+
+
+def test_mask_missing_layer_falls_back_to_bias(tmp_path):
+    src, out = tmp_path / "m.gguf", tmp_path / "p.gguf"
+    make(src)
+    (tmp_path / "mask.json").write_text('{"9": [0, 1, 2]}')  # covers no layer of this model: layer 1 is bias-ranked at K=3
+    gpe.main([str(src), str(out), "--mask", str(tmp_path / "mask.json")])
+    t = {x.name: x for x in gguf.GGUFReader(out).tensors}
+    assert t["blk.1.exp_probs_b.bias"].data.tolist() == [2.0, 1.0, 0.0]

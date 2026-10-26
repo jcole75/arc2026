@@ -62,13 +62,19 @@ def build_masks(tensors: dict, K: int | None, mask_file: str | None) -> dict[int
         raw = json.loads(Path(mask_file).read_text())
         raw = raw.get("kept", raw)
         masks = {int(k): np.array(sorted(v), dtype=np.int64) for k, v in raw.items()}
-        missing = [L for L in layers if L not in masks]
-        if missing:
-            raise SystemExit(f"mask has no entry for MoE layers {missing[:5]}")
-        sizes = {len(v) for L, v in masks.items() if L in layers}
+        sizes = {len(v) for v in masks.values()}
         if len(sizes) != 1:
             raise SystemExit(f"llama.cpp needs a uniform expert count; mask sizes {sorted(sizes)}")
-        return {L: masks[L] for L in layers}
+        K = sizes.pop()
+        # layers the mask does not cover (e.g. the MTP/nextn layer, never captured) are cut to the same K by bias
+        missing = [L for L in layers if L not in masks]
+        masks = {L: masks[L] for L in layers if L in masks}
+        masks.update(build_masks({n: t for n, t in tensors.items()
+                                  if any(r.match(n) and int(r.match(n).group(1)) in missing for r in (EXPS, BIAS))}, K, None)
+                     if missing else {})
+        if missing:
+            print(json.dumps({"bias_ranked_layers": missing}))
+        return masks
     masks = {}
     for L in layers:
         b = next((tensors[n] for n in tensors if BIAS.match(n) and int(BIAS.match(n).group(1)) == L), None)
