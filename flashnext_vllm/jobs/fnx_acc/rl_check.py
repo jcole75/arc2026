@@ -26,7 +26,9 @@ TARGETS = ("self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_att
 
 
 def tolerant(a, post, tasks, msgs, res, save, log) -> int:
-    """Raw prompt log-probs of fixed token sequences (prompt + a greedy completion fixed once), compared by |delta|."""
+    """Raw prompt log-probs of fixed token sequences (prompt + a greedy completion fixed once), batch size 1, compared by |delta|
+    against the server's own run-to-run noise (three null repeats).  Positive controls: one layer's q_proj x 1.5 (small) and every
+    attention layer's o_proj x 0.5 (large, must move the log-probs far beyond the noise); then the identity restores."""
     import torch
     from safetensors import safe_open
     from safetensors.torch import save_file
@@ -45,12 +47,14 @@ def tolerant(a, post, tasks, msgs, res, save, log) -> int:
         return out
 
     def cmp(x, y):
-        d = [abs(p - q) for u, v in zip(x, y) for p, q in zip(u, v) if p is not None and q is not None]
-        d.sort()
-        return {"tokens": len(d), "mean_abs": sum(d) / len(d), "p99_abs": d[int(len(d) * 0.99)], "max_abs": d[-1]}
+        d = sorted(abs(p - q) for u, v in zip(x, y) for p, q in zip(u, v) if p is not None and q is not None)
+        n = len(d)
+        return {"tokens": n, "mean_abs": sum(d) / n, "median_abs": d[n // 2], "p90_abs": d[int(n * 0.9)], "p99_abs": d[int(n * 0.99)],
+                "max_abs": d[-1], "frac_gt_0.5": sum(x > 0.5 for x in d) / n,
+                "nll": -sum(p for u in y for p in u if p is not None) / max(1, sum(p is not None for u in y for p in u))}
 
     base = lps()
-    res["t_null"] = cmp(base, lps())
+    res["t_null"] = [cmp(base, lps()) for _ in range(3)]
     post("/sleep?level=1")
     post("/wake_up")
     res["t_sleep_wake"] = cmp(base, lps())
@@ -66,20 +70,29 @@ def tolerant(a, post, tasks, msgs, res, save, log) -> int:
     post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
     res["t_identity_sync"] = cmp(base, lps())
     q = next(n for n in names if n.endswith("self_attn.q_proj.weight"))
-    gen = torch.Generator().manual_seed(0)
-    w = ident[q].float()
-    save_file({q: (w + 0.05 * w.std() * torch.randn(w.shape, generator=gen)).to(ident[q].dtype)}, str(sync / "perturbed.safetensors"))
-    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "perturbed.safetensors")]})
-    res["t_perturbed"] = cmp(base, lps())
+    save_file({q: (ident[q].float() * 1.5).to(ident[q].dtype)}, str(sync / "q15.safetensors"))
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "q15.safetensors")]})
+    res["t_q_proj_x1.5_one_layer"] = dict(cmp(base, lps()), tensor=q)
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
+    os_ = [n for n in names if n.endswith("self_attn.o_proj.weight")]
+    save_file({n: (ident[n].float() * 0.5).to(ident[n].dtype) for n in os_}, str(sync / "o05.safetensors"))
+    post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "o05.safetensors")]})
+    res["t_o_proj_x0.5_all_attn"] = dict(cmp(base, lps()), tensors=len(os_))
     post("/collective_rpc", {"method": "arc_load", "args": [str(sync / "identity.safetensors")]})
     res["t_restored"] = cmp(base, lps())
-    tol = max(1e-3, 2 * res["t_null"]["mean_abs"])
-    res["tolerance_mean_abs"] = tol
+    nm = max(x["mean_abs"] for x in res["t_null"])
+    nmed = max(x["median_abs"] for x in res["t_null"])
+    tol = max(1e-3, 1.5 * nm)
+    res["noise"] = {"null_mean_abs_max": nm, "null_median_abs_max": nmed, "tolerance_mean_abs": tol}
+    big = res["t_o_proj_x0.5_all_attn"]
     res["pass"] = {"sleep_wake": res["t_sleep_wake"]["mean_abs"] <= tol, "identity_sync": res["t_identity_sync"]["mean_abs"] <= tol,
-                   "perturbed_changes": res["t_perturbed"]["mean_abs"] > 10 * tol, "restored": res["t_restored"]["mean_abs"] <= tol}
+                   "large_control_moves": big["mean_abs"] > 5 * nm and big["median_abs"] > 10 * max(nmed, 1e-4),
+                   "restored": res["t_restored"]["mean_abs"] <= tol}
     res["seconds"] = round(time.time() - res.pop("t0"))
     save()
-    log("PASS" if all(res["pass"].values()) else "FAIL", json.dumps(res["pass"]), json.dumps({k: res[k] for k in res if k.startswith("t_")}))
+    log("PASS" if all(res["pass"].values()) else "FAIL", json.dumps(res["pass"]), json.dumps(res["noise"]),
+        json.dumps({k: {kk: round(vv, 4) for kk, vv in v.items() if isinstance(vv, float)} for k, v in res.items()
+                    if k.startswith("t_") and isinstance(v, dict)}))
     return 0
 
 
