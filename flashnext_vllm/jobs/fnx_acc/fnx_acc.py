@@ -258,8 +258,10 @@ def run_arm(arm):
             vc[vc.index("--template") + 1] = str(fb.JOB / ("h_" + v["template"]))
             vc[vc.index("--concurrency") + 1] = str(len(json.loads(TARGETS.read_text())))
             va = [str(x) for x in v.get("args", [])]
-            if NO_RESUME & set(va):  # direct_arm refuses --resume with these (hv-r1b lost 2 of 3 variants to it, 10-25)
-                vc.remove("--resume")
+            if NO_RESUME & set(va) or ("--attempts" in va and va[va.index("--attempts") + 1] != "1"):
+                vc.remove("--resume")  # direct_arm refuses --resume with these (hv-r1b lost 2 of 3 variants to it, 10-25)
+            if {"--joint-tests", "--rule-transfer"} & set(va) and "--chain-tests" in vc:
+                vc.remove("--chain-tests")  # chain mode takes precedence in direct_arm and would silently override them
             cmds.append(vc + va)
         runner = ("import json, subprocess, sys\ncmds = json.loads(sys.argv[1])\n"
                   "ps = [subprocess.Popen(c) for c in cmds]\nsys.exit(max(p.wait() for p in ps))\n")

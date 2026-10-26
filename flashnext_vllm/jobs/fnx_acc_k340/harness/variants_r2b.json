@@ -1,0 +1,32 @@
+[
+ {
+  "name": "B0_control",
+  "template": "v00_base.txt",
+  "args": []
+ },
+ {
+  "name": "B1_temp06",
+  "template": "v00_base.txt",
+  "args": [
+   "--temperature",
+   "0.6"
+  ]
+ },
+ {
+  "name": "B2_split2x32k",
+  "template": "v00_base.txt",
+  "args": [
+   "--max-tokens",
+   "32768",
+   "--attempts",
+   "2"
+  ]
+ },
+ {
+  "name": "B3_joint_tests",
+  "template": "v00_base.txt",
+  "args": [
+   "--joint-tests"
+  ]
+ }
+]
