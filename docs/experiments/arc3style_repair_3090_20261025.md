@@ -107,5 +107,22 @@ S: 0 of 8), before any arm-I generation.
 - Local format checks on the 3090 27B: budget 2/2 parsable (6.9k, 9.2k tokens); prefill opens correctly
   (logit_bias refused by speculative decoding there, so the client retries without it; the FN box has no spec decode).
 
+### fnxrep-002 result (01:24 CT 10-26, $0.32): no code-turn mode works on keep-256 FN -> FN repair closed for Oct 30
+| mode (10 isolated code requests each) | parsable programs | median generated tokens | train-passing |
+|---|---|---|---|
+| budget (medium, 6,144 thinking budget + stop sentence) | 0 | 6,183 | 0 |
+| tool (xhigh, run_python, 12,288 budget; 8 tool calls) | 0 | 12,043 | 0 |
+| prefill (no-think, function prefix, <tool_call> banned) | 2 | 1,292 | 0 |
+- Not a parsing artifact (rows read by hand): budget replies give prose plus broken stubs ("def transform:",
+  "```python\ndef = ```"); tool calls carry English instead of code ("returns the expected grid via lookup table");
+  prefill loops "def transform(grid) = grid" or writes a placeholder `return grid`. The job stopped at the gate
+  (`repair_closed`); P/I were not re-run. Per the research loop's rule (< 50 % parsable in every mode), FN repair is
+  closed for the Oct 30 entry.
+- Scope: this is the keep-256 (50 %) REAP-pruned FN asked for a program in a *separate turn after its answer*. The GH200
+  program arms (q72, ARC-3's 37.5 % prune, program requested *inside the first turn* with full thinking) found 20
+  programs, 16 right when train-passing: FN can write programs as part of its main reasoning, which keeps the
+  selector use alive; it cannot transcribe one in a short follow-up turn.
+- Side effect: the keep-256 INT8 model is now in the GCS cache (90.4 GB, pushed in 91 s).
+
 ## Results
 Pending: final P (35), S (35), I (P's repair outputs), written by the run's finish watcher to `SCORE.txt`.
