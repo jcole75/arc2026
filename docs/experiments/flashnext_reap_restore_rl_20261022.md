@@ -178,3 +178,20 @@ layer (≈ 11.5 % KV pool on L4) come free; held-KL rankings between criteria di
 ARC-3 follow-up: gate-mass + KD override (held KL −7.1 %) played 194 levels vs 209 / 191 without (levels per action
 0.99 / 1.06 of the controls) — neutral; ARC-3 parked router KD. Our keep-320 KD routers (−4 % held KL) stay unpanelled;
 router KD is not pursued further here either.
+
+## 10-25 20:20 CT — deep-prune held-KL ladder (Jack's ask; fnxladder-003, rtx6000x1, forward only, $0.28)
+REAP-sum masks from the fnxreap-001 capture (equal-tau, EP4, 38 super experts protected, per-layer floor 32;
+flashnext_vllm/masks/reap_arc2_deep/), same 14 held sequences and teacher cache as fnxladder-002 (sanity −4e−8):
+
+| mask | routing mass kept (mean / min layer) | held KL | × jack-384 | × keep256 | top-1 |
+|---|---|---|---|---|---|
+| keep384_jack | — | 0.00331 | 1.00 | 0.39 | 0.977 |
+| keep320_reapsum_tau (fnxladder-002) | 97.3 % / 96.4 % | 0.00450 | 1.36 | 0.53 | 0.975 |
+| keep256_reapsum_tau (served) | 93.8 % / 92.4 % | 0.00844 | 2.55 | 1.00 | 0.967 |
+| keep192_reapsum_tau | 87.7 % / 85.2 % | 0.0343 | 10.4 | 4.1 | 0.934 |
+| keep128_reapsum_tau | 77.4 % / 69.4 % | 0.0781 | 23.6 | 9.3 | 0.900 |
+| keep96_reapsum_tau | 69.7 % / 57.0 % | 0.127 | 38.2 | 15.0 | 0.871 |
+| keep64_reapsum_tau | 59.2 % / 41.9 % | 0.276 | 83.4 | 32.7 | 0.814 |
+
+Knee between 256 and 192 (4× the KL for a 25 % cut); nothing below 256 is within 2–3× of keep256. keep64 is the floor
+panel per the coordinator. (Held KL on training replies is a coarse filter; panels decide.)
