@@ -142,3 +142,13 @@ scores are lower than the RTX stack (control 10 vs 17 of 60), so read the deltas
 sph-resume131b set only FNX_ACC_CONTEXT=131072 (the client's limit); the server stayed at max-model-len 98,304, so 49
 requests failed (41 "Bad Request" from tail resumes sized for 131k, 8 "no room") and the run scored 60/172. Not a result.
 Re-queued as sph-resume131c with FNX_ACC_MAX_LEN=131072 too (the fork's server-context env).
+
+## 10-26 01:10 CT — research dive 00:50 (fn-code-turn-bounded-thinking), read in full; acted on
+- fnxrep-001 interim (FN repair, 27B-style no-think 8k code turn): code on 28/63, ~20-token stubs ("def", "<tool_call>"),
+  1 train-passing, 0 conversions. Dive: FN's no-think is an untrained mode (effort-tier models collapse in no-think,
+  HRBench); use Qwen's budget cut (thinking on, cut, stop sentence + </think>, answer in a separate completion) or a
+  run_python tool (FN's `<tool_call>` stubs), as Hourglass compiles code with reasoning on.
+- P1 (3-mode hand check on 10 outputs) and P2 (fnxrep re-run with the adopted mode; bar ≥ 0.05 conversions/try and ≥ 4
+  net on 63) sent to the fork session that owns fnxrep. P3 (program-reproduces-a1 as a --confirm-skip state) waits on a
+  working code turn. **P4 adopted**: closed for Oct 30: no-think FN code turns, program requests inside the first pass,
+  code turns that share one cap with their reasoning.
