@@ -15,8 +15,9 @@ log start "\"model\": \"$MODEL_NAME\", \"lanes\": $LANES"
 if [ ! -x $V/bin/python ] || [ ! -f $V/.ok ]; then
   python3 -m pip install -q uv 2>/dev/null || python3 -m pip install -q --break-system-packages uv
   python3 -m uv venv -q --seed --python /usr/bin/python3 $V || { log env_failed; exit 11; }
-  python3 -m uv pip install -q --python $V/bin/python vllm==0.30.0 > $W/env/pip.log 2>&1 || { log env_failed; tail -5 $W/env/pip.log; exit 12; }
-  python3 -m uv pip install -q --python $V/bin/python $J/plugin >> $W/env/pip.log 2>&1 || { log plugin_failed; exit 12; }
+  python3 -m uv pip install -q --python $V/bin/python vllm==0.30.0 wrapt > $W/env/pip.log 2>&1 || { log env_failed; tail -5 $W/env/pip.log; exit 12; }
+  rm -rf /tmp/d3/plugin && cp -r $J/plugin /tmp/d3/plugin   # /kaggle/input is read-only; setuptools writes egg-info beside it
+  python3 -m uv pip install -q --python $V/bin/python /tmp/d3/plugin >> $W/env/pip.log 2>&1 || { log plugin_failed; tail -5 $W/env/pip.log; exit 12; }
   touch $V/.ok
 fi
 $V/bin/python - > $W/env/checks.json 2>&1 <<'PY'
