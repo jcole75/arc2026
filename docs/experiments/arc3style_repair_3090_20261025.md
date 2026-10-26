@@ -50,6 +50,15 @@ S: 0 of 8), before any arm-I generation.
   path. ~13k generated tokens per output.
 - S wrote code on turn 2 for 4 of 8; 0 train-passing programs; 0 conversions; ~24k generated tokens per output.
 
+### Arm P final (3090, 22:45 CT; 35 outputs)
+| first answer | outputs | code on turn 2 | train-passing program | ... equals first answer | ... right on test | repair turns -> train-passing | any candidate right | generated / output |
+|---|---|---|---|---|---|---|---|---|
+| wrong | 23 | 23 | 16 | 7 | 3 | 13 -> 6 | 4 | 16.2k |
+| right | 12 | 12 | 9 | 8 | 8 | 7 -> 4 | 9 | 17.7k |
+- Swapping in a train-passing program that differs from the first answer: +3 conversions, -1 break (net +2 of 35).
+- Confirmation signal: a train-passing program that reproduces the first answer marks it right 8 of 15 times (53 %);
+  first answers without that confirmation are right 4 of 20 (20 %); panel base rate 12 of 35 (34 %).
+
 ## Flash-Next follow-up on an RTX box (queued 21:05 CT; user: "fine to try it if it looks promising")
 - Box job `fnxrep-001` (1x RTX PRO 6000, 3.5 h cap, ~$4 max): the sph-resume serving stack (FN keep256_reapsum_tau,
   INT8 dense, FP8 KV, TP1) with `--max-model-len 131072`, `FNX_ACC_REPAIR=1` in fnx_acc.py: arm P, then arm I, then
