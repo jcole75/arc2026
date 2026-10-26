@@ -68,6 +68,9 @@ TARGETS = fb.JOB / os.environ.get("FNX_ACC_TARGETS", "targets30.json")  # harnes
 VARIANTS = os.environ.get("FNX_ACC_VARIANTS")  # harness search (Jack 10-24): h_variants_rN.json, one client per variant
 CAP = int(os.environ.get("FNX_ACC_CAP", "65536"))
 CONTEXT = int(os.environ.get("FNX_ACC_CONTEXT", "81920"))
+# FNX_ACC_MAX_LEN: server --max-model-len (fnx_server_argv default 98,304); the repair pilot carries resumed 64k first
+# passes plus a 36k repair turn and needs 131,072
+MAX_LEN = int(os.environ.get("FNX_ACC_MAX_LEN", "98304"))
 SEED = os.environ.get("FNX_ACC_SEED", "20261021")
 # difficulty screen (Jack 10-25: SFT/RL pool of moderate puzzles by solve rate): any challenges/solutions pair in the job
 CHALLENGES = fb.JOB / os.environ.get("FNX_ACC_CHALLENGES", "eval120_challenges.json")
@@ -148,7 +151,7 @@ def run_arm(arm):
     # count, so FNX_ACC_BATCH lets an arm trade prefill chunk size for fit (1024 / 2048 on L4).
     batch = int(os.environ.get("FNX_ACC_BATCH", batch))
     argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, batch, d.LANES_UTIL, sizes, kv,
-                              extra_args=extra + arm_extra, dp=dp)
+                              extra_args=extra + arm_extra, dp=dp, max_len=MAX_LEN)
     argv = [str(x) for x in argv]
     if "--moe-backend" in arm_extra:  # the arm's backend replaces fnx_server_argv's hardcoded marlin
         i = argv.index("--moe-backend")
@@ -214,6 +217,10 @@ def run_arm(arm):
         res = json.loads((out / "rl_check.json").read_text()) if (out / "rl_check.json").exists() else {}
         fb.event("rl_check", rc=rc, passed=res.get("pass"), seconds=res.get("seconds"))
         (out / "score.json").write_text(json.dumps({"rl_check_rc": rc}) + "\n")
+        fb.stop_server()
+        return
+    if os.environ.get("FNX_ACC_REPAIR") == "1":
+        run_repair(out)
         fb.stop_server()
         return
     direct = out / "direct"
@@ -289,6 +296,40 @@ def run_arm(arm):
     (out / "score.json").write_text(json.dumps(s, indent=1) + "\n")
     fb.event("score", **s)
     fb.stop_server()
+
+
+def run_repair(out: Path) -> None:
+    """FN conversation repair pilot (10-25, scripts/arc3style_repair.py; doc docs/experiments/arc3style_repair_3090_20261025.md).
+    First turns come from a timed FN eval run (repair_traces.json.gz, repair_panel.json from arc3style_repair_panel_fnx.py).
+    Arm P continues the same conversation with the reasoning kept: a no-think transform(grid) turn, executed on the
+    training inputs; on a failing pair one xhigh repair turn with the executed diffs. Arm I then replays each P repair
+    request with every reasoning block removed (isolated repair, the 20:50 research dive). Score last, host side."""
+    import gzip
+    rep = out / "repair"
+    src = fb.TMP / "repair_src"
+    (src / "traces").mkdir(parents=True, exist_ok=True)
+    rep.mkdir(parents=True, exist_ok=True)
+    for k, tr in json.load(gzip.open(fb.JOB / "repair_traces.json.gz", "rt")).items():
+        with gzip.open(src / "traces" / f"{k}_a1.json.gz", "wt") as fh:
+            json.dump(tr, fh)
+    env = dict(fb.ENV_BASE, ARC3STYLE_SANDBOX=os.environ.get("ARC3STYLE_SANDBOX", "seccomp"), ARC3STYLE_CONTEXT=str(MAX_LEN))
+    common = ["--panel", fb.JOB / "repair_panel.json", "--challenges", CHALLENGES, "--base-url", d.BASE, "--model", "fnx",
+              "--concurrency", os.environ.get("FNX_ACC_REPAIR_CONC", "8")]
+    tool = [sys.executable, "-u", fb.JOB / "arc3style_repair.py"]
+    for arm, args in (("P", ["run", "--source", src, "--arm", "P", "--out", rep / "arm_P"]),
+                      ("I", ["isolated", "--from-arm", rep / "arm_P", "--out", rep / "arm_I"])):
+        left = int(fb.left() - 420)
+        if left < 600:
+            fb.event("repair_skip", arm=arm, left=left)
+            continue
+        t = time.time()
+        rc = fb.run(tool + args + common, log=rep / f"arm_{arm}.log", check=False, env=env, timeout=left)
+        n = sum(1 for _ in open(rep / f"arm_{arm}" / "records.jsonl")) if (rep / f"arm_{arm}" / "records.jsonl").exists() else 0
+        fb.event("repair_arm", arm=arm, rc=rc, records=n, seconds=round(time.time() - t))
+    fb.run(tool + ["score", "--out", rep / "arm_P", rep / "arm_I", "--paired-p", rep / "arm_P", "--paired-i", rep / "arm_I",
+                   "--solutions", SOLUTIONS], log=rep / "SCORE.txt", check=False, env=env, timeout=600)
+    fb.event("repair_score", text=(rep / "SCORE.txt").read_text()[-1500:] if (rep / "SCORE.txt").exists() else "")
+    (out / "score.json").write_text(json.dumps({"repair": True}) + "\n")
 
 
 def main():

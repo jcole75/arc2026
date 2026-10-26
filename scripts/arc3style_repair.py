@@ -29,6 +29,7 @@ import re
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -37,7 +38,34 @@ _spec = importlib.util.spec_from_file_location("direct_arm", HERE / "direct_arm.
 direct_arm = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(direct_arm)
 sys.path.insert(0, str(HERE.parent / "standalone"))
-from arc2_workbench.sandbox import run_program  # noqa: E402  (bwrap: training/test inputs only, no repo, no network)
+try:  # bwrap: training/test inputs only, no repo, no network (workstation)
+    from arc2_workbench.sandbox import run_program as _bwrap_run  # noqa: E402
+except ImportError:  # the arc2-jobs box bundle ships program_sandbox.py (seccomp allowlist) instead
+    _bwrap_run = None
+import os  # noqa: E402
+import subprocess  # noqa: E402
+SANDBOX = os.environ.get("ARC3STYLE_SANDBOX", "bwrap" if _bwrap_run else "seccomp")
+
+
+def _seccomp_run(source, inputs, timeout=20):
+    """scripts/program_sandbox.py, one fresh interpreter per input (stdlib allowlist, seccomp, rlimits)."""
+    out = []
+    for grid in inputs:
+        try:
+            p = subprocess.run([sys.executable, "-I", str(HERE / "program_sandbox.py")], capture_output=True, text=True,
+                               input=json.dumps({"program": source, "input": grid, "timeout": 10, "memory_mb": 768}),
+                               timeout=timeout)
+            res = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
+        except subprocess.TimeoutExpired:
+            out.append({"ok": False, "error": "TimeoutError: the function did not finish in time"}); continue
+        if res.get("error_kind") == "sandbox_unavailable" or not res:
+            raise ValueError("sandbox failed: " + (res.get("exception") or p.stderr[-300:] or "no output"))
+        out.append({"ok": True, "output": res["grid"]} if "grid" in res else {"ok": False, "error": res.get("exception", "error")[:400]})
+    return out
+
+
+def run_program(source, inputs, timeout=20):
+    return _bwrap_run(source, inputs, timeout=timeout) if SANDBOX == "bwrap" else _seccomp_run(source, inputs, timeout)
 
 PROGRAM_REQUEST = (
     "Now write a Python function `transform(grid)` that implements the transformation rule you used. It takes one input "
@@ -52,11 +80,40 @@ FEEDBACK_TAIL = (
 CODE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
 
 
-def post(base, body, timeout=7200):
+def _post(base, body, timeout):
     req = urllib.request.Request(base.rstrip("/") + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
+
+
+CONTEXT = int(os.environ.get("ARC3STYLE_CONTEXT", "131072"))
+
+
+def prompt_tokens(base, body):
+    """Exact prompt length from the server's /tokenize (same messages and template settings as the request)."""
+    req = urllib.request.Request(base.rstrip("/") + "/tokenize", headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"model": body["model"], "messages": body["messages"], "add_generation_prompt": True,
+                                                  "chat_template_kwargs": body.get("chat_template_kwargs", {})}).encode())
+    with urllib.request.urlopen(req, timeout=300) as r:
+        j = json.loads(r.read())
+    return int(j["count"]), int(j.get("max_model_len") or CONTEXT)
+
+
+def post(base, body, timeout=7200):
+    """Shrink max_tokens to the room left when prompt + max_tokens would exceed the context (long carried histories:
+    a resumed 64k first pass plus the program turn plus the feedback). The server's own 400 message states only a
+    character bound, so the exact count comes from /tokenize."""
+    try:
+        n, limit = prompt_tokens(base, body)
+        room = limit - n - 16
+        if room < 1024:
+            raise RuntimeError(f"no room left for a reply ({n} prompt tokens of {limit})")
+        if body["max_tokens"] > room:
+            body = dict(body, max_tokens=room)
+    except urllib.error.URLError:  # a server without /tokenize: send as is
+        pass
+    return _post(base, body, timeout)
 
 
 def last_code(text):
@@ -247,11 +304,12 @@ def run_isolated(a):
     if (out / "records.jsonl").exists():
         done = {(r["task"], r["test_index"]) for r in (json.loads(l) for l in open(out / "records.jsonl") if l.strip())}
     p_dir = Path(a.from_arm)
-    for line in open(p_dir / "records.jsonl"):
-        r = json.loads(line)
+    lock = threading.Lock()
+    todo = [json.loads(l) for l in open(p_dir / "records.jsonl") if l.strip()]
+    todo = [r for r in todo if len(r["turns"]) >= 2 and (r["task"], r["test_index"]) not in done]
+
+    def one(r):
         t, j = r["task"], r["test_index"]
-        if len(r["turns"]) < 2 or (t, j) in done:
-            continue
         conv = json.load(gzip.open(p_dir / "conversations" / f"{t}_{j}.json.gz", "rt"))
         k = max(i for i, m in enumerate(conv) if m["role"] == "user" and m["content"].startswith("Harness check"))
         msgs = [{kk: vv for kk, vv in m.items() if kk != "reasoning_content"} for m in conv[:k + 1]]
@@ -270,10 +328,19 @@ def run_isolated(a):
                "generated_tokens": turn["usage"].get("completion_tokens") or 0, "prompt_tokens": turn["usage"].get("prompt_tokens") or 0}
         with gzip.open(out / "conversations" / f"{t}_{j}.json.gz", "wt") as fh:
             json.dump(msgs + [{"role": "assistant", "content": content, "reasoning_content": m.get("reasoning") or m.get("reasoning_content") or ""}], fh)
-        with open(out / "records.jsonl", "a") as fh:
-            fh.write(json.dumps(rec) + "\n")
+        with lock:
+            with open(out / "records.jsonl", "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
         print(json.dumps({"task": t, "j": j, "arm": "I", "train": (turn.get("train_passed"), turn.get("train_total")),
                           "gen": rec["generated_tokens"], "verified": rec["verified_program_output"] is not None}), flush=True)
+
+    with cf.ThreadPoolExecutor(a.concurrency) as ex:
+        futs = {ex.submit(one, r): (r["task"], r["test_index"]) for r in todo}
+        for f in cf.as_completed(futs):
+            try:
+                f.result()
+            except Exception as e:  # noqa: BLE001
+                print(json.dumps({"task": futs[f][0], "j": futs[f][1], "arm": "I", "error": repr(e)[:300]}), flush=True)
     print("ARM_DONE I", flush=True)
 
 
@@ -321,6 +388,7 @@ def main():
     i.add_argument("--challenges", default=str(HERE.parent / "data/arc-agi-2_evaluation_challenges.json"))
     i.add_argument("--base-url", default="http://127.0.0.1:18090"); i.add_argument("--model", default="q27")
     i.add_argument("--repair-cap", type=int, default=36864)
+    i.add_argument("--concurrency", type=int, default=1)
     i.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     s = sub.add_parser("score")
     s.add_argument("--out", nargs="+", required=True); s.add_argument("--source")
