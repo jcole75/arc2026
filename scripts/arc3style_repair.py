@@ -230,6 +230,72 @@ def score(a):
         conv = sum(1 for r in wrong if r["verified_program_output"] == S[r["task"]][r["test_index"]])
         brk = sum(1 for r in right if r["verified_program_output"] is not None and r["verified_program_output"] != r["g1"])
         print(f"  net if a verified program that differs replaced the first answer: +{conv} conversions, -{brk} breaks")
+    paired_repair(a, S)
+
+
+def run_isolated(a):
+    """Arm I (2026-10-25 20:50 research dive; Hourglass Code-Only refiner): for every arm-P output that reached a repair
+    turn, replay P's exact repair request (ARC Prize prompt, the turn-1 post-</think> answer and stated rule, the program
+    request, P's turn-2 program, the identical Harness-check diffs) with every reasoning block removed, same seed, cap
+    and effort. Paired with P's own repair turn; the only difference is the turn-1 reasoning trace."""
+    run_program("def transform(grid):\n    return grid\n", [[[1]]], timeout=20)  # raises if the sandbox is broken
+    out = Path(a.out); (out / "conversations").mkdir(parents=True, exist_ok=True)
+    ch = json.load(open(a.challenges))
+    panel = [tuple(x) for x in json.load(open(a.panel))]
+    idx = {k: i for i, k in enumerate(panel)}
+    done = set()
+    if (out / "records.jsonl").exists():
+        done = {(r["task"], r["test_index"]) for r in (json.loads(l) for l in open(out / "records.jsonl") if l.strip())}
+    p_dir = Path(a.from_arm)
+    for line in open(p_dir / "records.jsonl"):
+        r = json.loads(line)
+        t, j = r["task"], r["test_index"]
+        if len(r["turns"]) < 2 or (t, j) in done:
+            continue
+        conv = json.load(gzip.open(p_dir / "conversations" / f"{t}_{j}.json.gz", "rt"))
+        k = max(i for i, m in enumerate(conv) if m["role"] == "user" and m["content"].startswith("Harness check"))
+        msgs = [{kk: vv for kk, vv in m.items() if kk != "reasoning_content"} for m in conv[:k + 1]]
+        seed = 20261025 + idx[(t, j)] * 10 + 1
+        body = {"model": a.model, "messages": msgs, "max_tokens": a.repair_cap, "seed": seed,
+                "temperature": 1.0, "top_p": 0.95, "top_k": 20,
+                "chat_template_kwargs": {"reasoning_effort": a.repair_effort, "preserve_thinking": False}}
+        t0 = time.time(); resp = post(a.base_url, body); c = resp["choices"][0]; m = c["message"]
+        content = m.get("content") or ""
+        code3 = last_code(content); ex3 = execute(code3, ch[t], j) if code3 else None
+        turn = {"turn": 3, "finish": c.get("finish_reason"), "usage": resp.get("usage") or {}, "seconds": round(time.time() - t0, 1),
+                "has_code": bool(code3), "g3": grid_of(content),
+                **({kk: ex3[kk] for kk in ("train_passed", "train_total", "test_output", "test_error")} if ex3 else {})}
+        rec = {"task": t, "test_index": j, "arm": "I", "g1": r["g1"], "turns": [turn],
+               "verified_program_output": ex3["test_output"] if ex3 and ex3["train_passed"] == ex3["train_total"] else None,
+               "generated_tokens": turn["usage"].get("completion_tokens") or 0, "prompt_tokens": turn["usage"].get("prompt_tokens") or 0}
+        with gzip.open(out / "conversations" / f"{t}_{j}.json.gz", "wt") as fh:
+            json.dump(msgs + [{"role": "assistant", "content": content, "reasoning_content": m.get("reasoning") or m.get("reasoning_content") or ""}], fh)
+        with open(out / "records.jsonl", "a") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        print(json.dumps({"task": t, "j": j, "arm": "I", "train": (turn.get("train_passed"), turn.get("train_total")),
+                          "gen": rec["generated_tokens"], "verified": rec["verified_program_output"] is not None}), flush=True)
+    print("ARM_DONE I", flush=True)
+
+
+def paired_repair(a, S):
+    """P's repair turn vs arm I on the same outputs (both start from P's failing turn-2 program and identical diffs)."""
+    if not (a.paired_p and a.paired_i):
+        return
+    P = {(r["task"], r["test_index"]): r for r in (json.loads(l) for l in open(Path(a.paired_p) / "records.jsonl") if l.strip())}
+    I = {(r["task"], r["test_index"]): r for r in (json.loads(l) for l in open(Path(a.paired_i) / "records.jsonl") if l.strip())}
+    common = [k for k in I if k in P and len(P[k]["turns"]) > 1]
+    rows = {"P": [0, 0, 0, 0], "I": [0, 0, 0, 0]}  # verified, correct verified, any-candidate correct, generated
+    for k in common:
+        truth = S[k[0]][k[1]]
+        for name, rr, turn in (("P", P[k], P[k]["turns"][1]), ("I", I[k], I[k]["turns"][0])):
+            v = rr["verified_program_output"] if name == "I" else (turn.get("test_output") if turn.get("train_passed") == turn.get("train_total") and turn.get("train_total") else None)
+            rows[name][0] += v is not None; rows[name][1] += v == truth
+            rows[name][2] += any(c == truth for c in (v, turn.get("g3"), turn.get("test_output")) if c is not None)
+            rows[name][3] += turn["usage"].get("completion_tokens") or 0
+    first_wrong = sum(1 for k in common if P[k]["g1"] != S[k[0]][k[1]])
+    print(f"== paired repair turns (P same-context vs I isolated), {len(common)} outputs ({first_wrong} with a wrong first answer)")
+    for name, (v, vc, anyc, gen) in rows.items():
+        print(f"  {name}: verified after repair {v} (correct {vc}) | any repair candidate correct {anyc} | generated {gen:,}")
 
 
 def main():
@@ -250,12 +316,21 @@ def main():
     r.add_argument("--program-effort", default="off", choices=["off", "xhigh", "medium", "low"])
     r.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     r.add_argument("--max-repairs", type=int, default=1); r.add_argument("--concurrency", type=int, default=1)
+    i = sub.add_parser("isolated")
+    i.add_argument("--from-arm", required=True); i.add_argument("--panel", required=True); i.add_argument("--out", required=True)
+    i.add_argument("--challenges", default=str(HERE.parent / "data/arc-agi-2_evaluation_challenges.json"))
+    i.add_argument("--base-url", default="http://127.0.0.1:18090"); i.add_argument("--model", default="q27")
+    i.add_argument("--repair-cap", type=int, default=36864)
+    i.add_argument("--repair-effort", default="xhigh", choices=["xhigh", "medium", "low"])
     s = sub.add_parser("score")
     s.add_argument("--out", nargs="+", required=True); s.add_argument("--source")
     s.add_argument("--solutions", required=True)
+    s.add_argument("--paired-p"); s.add_argument("--paired-i")
     a = ap.parse_args()
     if a.cmd == "run":
         Runner(a).run()
+    elif a.cmd == "isolated":
+        run_isolated(a)
     else:
         score(a)
 

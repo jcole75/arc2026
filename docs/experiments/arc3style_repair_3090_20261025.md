@@ -1,0 +1,54 @@
+# ARC-3-style conversation repair on the 3090 (2026-10-25, pilot in progress)
+
+**Question (user, after the history-handling comparison with the ARC-3 harness):** if the 27B's ARC-2 answer is followed
+by a program turn and executed training feedback, does keeping the earlier reasoning in the prompt (ARC-3 harness
+style) beat stripping it (fresh-turn style)? Added at 20:55 CT at the research loop's request: does an isolated repair
+(Hourglass "Code-Only refiner") beat same-context repair?
+
+## Setup
+- First turns are reused, not regenerated: GH200 run `direct_xhigh_a1_chain_eval120_kaggle_n24fp8_seed2_gh200_20261013`
+  (27B FP8, Kaggle serving config, cap 102,400, saved traces). Public ARC-AGI-2 evaluation set.
+- Panel, fixed before any 3090 generation: the 23 outputs that run answered wrong with prompt + completion <= 64k tokens
+  (fits the 3090), then 12 of its 36 right answers in that range (random.Random(20261025)). Biased toward smaller tasks.
+- 3090: vLLM 0.30, Qwen3.8-27B W4A16-AutoRound + int8 lm_head, fp8 KV, MTP-2 (`serve_best.sh lossless`), 159k-token KV pool.
+- Turn 2: "write `transform(grid)`; the harness will execute it" with thinking off (8,192 cap). The host runs it in a
+  bwrap sandbox on the training inputs and the test input.
+- Turn 3, only if a training pair fails: a "Harness check" user message listing each example's result and up to 12
+  wrong cells, plus whether the test output matches the first answer; corrected grid + corrected program, xhigh, 36,864
+  cap; executed again. One repair round.
+- Arms (same seeds, caps, sampling T 1.0 / top-p 0.95 / top-k 20):
+  - **P** preserved: all earlier reasoning rendered (`preserve_thinking=true`).
+  - **S** stripped: earlier reasoning not rendered from turn 2 on (`preserve_thinking=false`); S writes its own program.
+  - **I** isolated repair: P's exact repair request (prompt, turn-1 post-`</think>` answer and stated rule, P's turn-2
+    program, identical diffs) with all reasoning removed, same seed and cap. Runs after P finishes; paired with P's
+    repair turn output by output.
+- Client `scripts/arc3style_repair.py` (`run`, `isolated`, `score`). Solutions are read only by `score`.
+  Run dir `/home/jcole75/arc2026-runs-active/arc3style_repair_3090_20261025` (README with every restart and why).
+
+## Setup failures before the valid run (all archived in the run dir)
+| version | problem | fix |
+|---|---|---|
+| v1 | code turn at xhigh, 12k: both arms spent the budget deliberating, no code | medium effort, 16k |
+| v2 | still no code: S re-derived the rule, P hand-checked every training pair | tell the model the harness executes the code; low effort |
+| v3 | the 27B ignores the "keep thinking brief" line (62k chars, no code) | thinking off for the code turn, 8k |
+| v4 | clients ran as systemd user services, where bwrap cannot create namespaces; every program "failed" with a sandbox error and that error was fed back | launch from a shell; startup sandbox self-test; never feed sandbox errors back |
+| v5 | repair turn at 20k capped mid-answer | repair cap 36,864 |
+
+## Pre-registration for arm I (20:55 CT)
+Written after interim P/S numbers on the first 16 wrong answers were known (P: 13 train-passing programs, 2 converted;
+S: 0 of 8), before any arm-I generation.
+- Prediction (research dive 2026-10-25-2050): on the wrong first answers, I >= S > P in repair solves; on the right
+  ones, P keeps the most.
+- Decision: adopt the isolated form for answered outputs if I or S beats P by >= 3 of 23; if P wins, close the isolated
+  form for this model. Pool a second seed before acting on a margin of 1-2.
+- Primary paired metric for I: repair turns that end in a train-passing program that is right on the test, P vs I on
+  the same outputs.
+
+## Interim (20:30 CT, 16 wrong first answers for P, 8 for S; not final)
+- P wrote code on turn 2 for 16 of 16; 13 programs passed all training pairs; 6 of those reproduce the wrong first
+  answer exactly (the rule fits training and still misses the test); 2 wrong answers converted, both via the repair
+  path. ~13k generated tokens per output.
+- S wrote code on turn 2 for 4 of 8; 0 train-passing programs; 0 conversions; ~24k generated tokens per output.
+
+## Results
+Pending: final P (35), S (35), I (P's repair outputs), written by the run's finish watcher to `SCORE.txt`.
