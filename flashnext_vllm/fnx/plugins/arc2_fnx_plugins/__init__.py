@@ -41,6 +41,7 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_HC_UPMIX=bn,w,s        HC silu + INT8 up projection + gate mix in one Triton kernel (hc_upmix_bench.py)
   ARC2_FNX_COMPACT_SAMPLE=1        sample on the top-K gather's candidates, not a full-vocab row (with _LOGITS_TOPK)
   ARC2_FNX_FAULT_PROBE=1           diagnosis: sync after every eager module call and collective to name a CUDA fault
+  ARC2_FNX_REAP_CAPTURE=<dir>      MoE input/output + top-k of a token subsample for offline REAP scores (--enforce-eager)
   ARC2_FNX_HADA_PAD=<rows>         pad the INT4 KV write's hadacore rows to a multiple (bitwise; no row-tile overrun)
 """
 import logging
@@ -50,6 +51,11 @@ log = logging.getLogger("arc2_fnx_plugins")
 
 
 def register() -> None:
+    # REAP capture (fnx 438be056; dropped by the c54a3c56 bundle sync, restored 10-26): Flash-Next and dots3-note-prev MoE blocks
+    if os.environ.get("ARC2_FNX_REAP_CAPTURE"):
+        from .reap_capture import install as install_reap
+
+        install_reap(os.environ["ARC2_FNX_REAP_CAPTURE"])
     if os.environ.get("ARC2_FNX_QSA_FP8KV") == "1":
         from .qsa_fp8kv import install
 
