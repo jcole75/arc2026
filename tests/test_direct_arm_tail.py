@@ -15,12 +15,15 @@ def reply(grid, finish="stop"):
           "finish_reason": finish}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}).encode())
 
 
-def run(tmp_path, monkeypatch, extra, answer):
+def run(tmp_path, monkeypatch, extra, answer, concurrency=2):
+    """concurrency=1 where a test asserts the ORDER of tail picks: a lane whose main job finishes takes tail work at
+    once (leftover clock is never idle), choosing only among outputs already in main_done, so with two lanes the
+    first pick happens before the other task's first answer exists and the order depends on thread timing."""
     ch = tmp_path / "challenges.json"
     ch.write_text(json.dumps({"a": {"train": [{"input": [[1]], "output": [[2]]}], "test": [{"input": [[3]]}]},
                               "b": {"train": [{"input": [[1]], "output": [[2]]}], "test": [{"input": [[4]]}]}}))
     argv = ["direct", "--challenges", str(ch), "--out", str(tmp_path / "out"), "--model", "m", "--effort", "xhigh",
-            "--max-tokens", "65536", "--concurrency", "2", "--seed-base", "7", *extra]
+            "--max-tokens", "65536", "--concurrency", str(concurrency), "--seed-base", "7", *extra]
     seen = []
     def urlopen(request, **kwargs):
         body = json.loads(request.data)
@@ -75,7 +78,8 @@ def test_tiered_reruns_long_answer_and_votes(tmp_path, monkeypatch):
         if body["seed"] == 7:          # first answers: a long (likely wrong) on task a, mid-length on task b
             return reply_tok([[1]], 70000) if a else reply_tok([[9]], 30000)
         return reply_tok([[5]], 20000)  # every tail rerun answers [[5]]
-    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "tiered", "--tail-max-tries", "2"], answer)
+    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "tiered", "--tail-max-tries", "2"],
+                          answer, concurrency=1)
     tail = [r for r in recs if r.get("tail")]
     assert tail[0]["task"] == "a", "the long first answer is re-run before the empty second slot of task b"
     assert sub["a"][0]["attempt_1"] == [[5]], "two reruns agreeing beat the single long first answer"
@@ -114,8 +118,10 @@ def test_short_priority_reruns_shortest_answer_first(tmp_path, monkeypatch):
         if body["seed"] == 7:          # task a answered after 50k tokens, task b after 5k
             return reply_tok([[1]], 50000) if a else reply_tok([[9]], 5000)
         return reply_tok([[5]], 1000)
-    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "short", "--tail-max-tries", "1"], answer)
+    seen, sub, recs = run(tmp_path, monkeypatch, ["--tail-pass", "--tail-priority", "short", "--tail-max-tries", "1"],
+                          answer, concurrency=1)
     tail = [r for r in recs if r.get("tail")]
+    assert [b["seed"] for b in seen[:2]] == [7, 7] and len(seen) == 4, "both first answers precede the tail picks"
     assert [r["task"] for r in tail] == ["b", "a"], "the shortest first answer is re-run first"
     assert sub["b"][0]["attempt_1"] == [[9]] and sub["b"][0]["attempt_2"] == [[5]], "a tie keeps the first answer in slot 1"
 
