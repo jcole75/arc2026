@@ -492,6 +492,11 @@ def main():
                          "tokens (Jack 10-23: drop the last 8k of thinking and the answer); later tries start fresh")
     ap.add_argument("--tail-resume-total", type=int, default=100000,
                     help="generated tokens per resumed output, first pass included")
+    ap.add_argument("--no-resume-exact-ids", dest="resume_exact_ids", action="store_false",
+                    help="resume from re-tokenised reasoning text (the pre-10-27 behaviour). By default first-pass requests "
+                         "ask vLLM for return_token_ids and a resume continues from the exact generated ids, so the "
+                         "prefix cache can hit (BPE round trips differ at merge seams, and one mismatched block drops "
+                         "every block after it); each resume records the server's cached_tokens")
     ap.add_argument("--tail-priority", choices=["basic", "tiered", "short", "finish"], default="basic",
                     help="tiered: re-run no-answer outputs, then answers after >=60k tokens, then <15k-token answers, then first/follow-up disagreements, then empty second slots; reruns of answered outputs vote with the first answer and follow-up; short: answered outputs by ascending first-pass tokens (most solves per rerun token), no-answer outputs last, same voting; finish (Son, 23-Oct): no-answer outputs first (a capped one continues its own reasoning with --tail-resume), and only then reruns of answered outputs, fewest reruns first and then shortest first-pass answer first (every answered output gets a second try before any gets a third), same voting")
     ap.add_argument("--confirm-skip", action="store_true",
@@ -691,9 +696,19 @@ def main():
     capped_orig = {}  # (t, j) -> the first-pass capped state, untouched by resumes (--resume-branches)
     resumes_done = collections.defaultdict(int)  # (t, j) -> resumes launched so far
 
-    def keep_capped(t, j, rec, msgs, reasoning, grid):
-        saved = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
-                 "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
+    def generated_ids(resp):
+        """The exact generated token ids of a chat response (vLLM return_token_ids: on the choice for a plain reply,
+        collected per chunk by the streamed paths), or None."""
+        c = resp["choices"][0]
+        ids = c.get("token_ids") or c["message"].get("token_ids")
+        return list(ids) if ids else None
+
+    def keep_capped(t, j, rec, msgs, reasoning, grid, token_ids=None):
+        n_gen = (rec.get("usage") or {}).get("completion_tokens") or 0
+        saved = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"), "tokens": n_gen}
+        # exact ids only when they account for the whole generation (a streamed cut can lag the usage by a chunk)
+        if token_ids and args.resume_exact_ids and abs(len(token_ids) - n_gen) <= 64:
+            saved["token_ids"] = token_ids
         if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
             with lock:
                 capped[(t, j)] = saved
@@ -716,10 +731,15 @@ def main():
         kw = {"model": args.model}
         prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
                                          "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
-        text = saved["reasoning"]
-        if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
-            text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
-        reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
+        if saved.get("token_ids"):
+            # the exact ids the model generated: the only form that can hit the prefix cache (10-27 0dy dive)
+            reasoning = list(saved["token_ids"])
+            rec["resume_exact_ids"] = True
+        else:
+            text = saved["reasoning"]
+            if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
+                text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
+            reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
         force = args.tail_force_tokens
         if drop:
             if len(reasoning) - drop < 4096:  # too little left to branch from
@@ -740,6 +760,9 @@ def main():
         c = post_path("/v1/completions", body)
         out_text = c["choices"][0].get("text") or ""
         usage = c.get("usage") or {}
+        # prefix-cache hit on the resumed prompt (vLLM reports it when caching is on); the 0dy measurement
+        rec["cached_tokens"] = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+        rec["resume_prompt_tokens"] = len(prompt) + len(reasoning)
         if force and "</think>" not in out_text and c["choices"][0].get("finish_reason") == "length":
             more = post_path("/tokenize", {**kw, "prompt": out_text + FORCE_ANSWER, "add_special_tokens": False},
                              120)["tokens"]
@@ -768,10 +791,11 @@ def main():
         request whose recent reasoning hedges more than THR is closed (the server aborts it) and, with
         --hedge-force-tokens, answers from its own reasoning after FORCE_ANSWER. Returns post()'s response shape plus
         a "hedge" block."""
-        b = dict(body, stream=True, stream_options={"include_usage": True, "continuous_usage_stats": True})
+        b = dict(body, stream=True, stream_options={"include_usage": True, "continuous_usage_stats": True},
+                 **({"return_token_ids": True} if args.resume_exact_ids else {}))
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
                                      headers={"Content-Type": "application/json"})
-        content, reasoning, finish, usage, n, stop, todo = [], [], None, {}, 0, None, list(hedge_points)
+        content, reasoning, finish, usage, n, stop, todo, ids = [], [], None, {}, 0, None, list(hedge_points), []
         with urllib.request.urlopen(req, timeout=86400) as r:
             for raw in r:
                 line = raw.decode("utf-8", "replace").strip()
@@ -791,6 +815,7 @@ def main():
                     rd = d.get("reasoning") or d.get("reasoning_content")
                     if rd:
                         reasoning.append(rd)
+                    ids.extend(c.get("token_ids") or d.get("token_ids") or [])
                     if c.get("finish_reason"):
                         finish = c["finish_reason"]
                 while todo and finish is None and not content and n >= todo[0][0]:
@@ -804,7 +829,8 @@ def main():
         text = "".join(reasoning)
         if not usage:
             usage = {"prompt_tokens": 0, "completion_tokens": n, "total_tokens": n}
-        out = {"choices": [{"message": {"content": "".join(content), "reasoning": text},
+        out = {"choices": [{"message": {"content": "".join(content), "reasoning": text,
+                                        **({"token_ids": ids} if ids else {})},
                             "finish_reason": "hedge_stop" if stop else finish}], "usage": usage, "hedge": stop}
         if stop and args.hedge_force_tokens:
             kw = {"model": args.model}
@@ -861,7 +887,8 @@ def main():
             room = max(1, room)
             b = dict(body, max_tokens=room, stream=True,
                      stream_options={"include_usage": True, "continuous_usage_stats": True},
-                     thinking_token_budget=max(256, room - args.adaptive_answer_tokens))
+                     thinking_token_budget=max(256, room - args.adaptive_answer_tokens),
+                     **({"return_token_ids": True} if args.resume_exact_ids else {}))
             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
                                          headers={"Content-Type": "application/json"})
             return b, room, urllib.request.urlopen(req, timeout=86400)
@@ -887,7 +914,7 @@ def main():
                     break
         if resp is None:
             raise RuntimeError(f"chat request refused (400): {last}")
-        content, reasoning, finish, usage, n, cut, long_held = [], [], None, {}, 0, False, False
+        content, reasoning, finish, usage, n, cut, long_held, ids = [], [], None, {}, 0, False, False, []
         try:
             with resp as r:
                 for raw in r:
@@ -908,6 +935,7 @@ def main():
                         rd = d.get("reasoning") or d.get("reasoning_content")
                         if rd:
                             reasoning.append(rd)
+                        ids.extend(c.get("token_ids") or d.get("token_ids") or [])
                         if c.get("finish_reason"):
                             finish = c["finish_reason"]
                     if soft and finish is None and not long_held and n >= args.adaptive_cap:
@@ -920,7 +948,8 @@ def main():
                 long_exit()
         if not usage:
             usage = {"prompt_tokens": n_prompt, "completion_tokens": n, "total_tokens": n_prompt + n}
-        return {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning)},
+        return {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning),
+                                         **({"token_ids": ids} if ids else {})},
                              "finish_reason": finish}], "usage": usage,
                 "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
                              "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
@@ -936,6 +965,8 @@ def main():
         no answer at an 81,920 cap in a 98,304 context, in every run). The response then carries clamped_max_tokens."""
         n_in, last = 0, ""
         body = with_bias(body)
+        if args.resume_exact_ids:
+            body = dict(body, return_token_ids=True)
         for _ in range(4):
             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"})
@@ -1113,7 +1144,7 @@ def main():
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
-                keep_capped(t, j, rec, msgs, reasoning, grid)
+                keep_capped(t, j, rec, msgs, reasoning, grid, generated_ids(resp))
                 u = rec.get("repair_usage") or resp.get("usage") or {}
                 hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
                 # keep the turn as history only when it ended normally with an answer
@@ -1221,7 +1252,7 @@ def main():
                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
             if not isinstance(j, tuple):
                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
-                keep_capped(t, j, rec, body["messages"], reasoning_text, grid)
+                keep_capped(t, j, rec, body["messages"], reasoning_text, grid, generated_ids(resp))
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
