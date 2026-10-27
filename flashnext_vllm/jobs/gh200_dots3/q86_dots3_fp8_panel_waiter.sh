@@ -5,7 +5,7 @@
 # day finishes the rest.  NOT started by default: launch only on Jack's decision (it takes the whole ARC-2 GPU day and displaces
 # the keep115 remainder and the keep64/48 rungs).
 set -u
-R=/home/ubuntu/arc2026-staged/dots3_reap; SCHED=/home/ubuntu/GH200_SCHEDULE.md; LOG=/home/ubuntu/runs/dots3_reap/q85_steps.txt
+R=/home/ubuntu/arc2026-staged/dots3_reap; SCHED=/home/ubuntu/GH200_SCHEDULE.md; LOG=/home/ubuntu/runs/dots3_reap/q86_steps.txt
 step() { echo "$(TZ=America/Chicago date '+%F %H:%M:%S') $*" | tee -a $LOG; }
 claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 NOT_BEFORE=$(TZ=America/Chicago date -d "${START_AT:-2026-10-27 08:00}" +%s); GIVE_UP=$(TZ=America/Chicago date -d "${GIVE_UP_AT:-2026-10-27 12:00}" +%s)
