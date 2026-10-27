@@ -311,3 +311,10 @@ possibilities, not requirements; reject any rule that fails a training example")
 first-pass prompt and reruns. Same RTX keep256 setup as rounds 3–4 (panel_v60, seed 20261031, 64k cap, entry-style tail,
 5 h). The checklist is generic (not drawn from eval puzzles). Adopt E1 only if correct (union) ≥ E0 + 4/60 and the
 no-grid share of first passes and reruns is not higher; report blanks (attempt_1 / attempt_2 empty) for both.
+
+## 10-26 21:25 CT — DRM full-172 run (3090) resumed after the dots3 work
+Held 17:xx–21:09 per Jack ("DRM should wait until we are done with dots"); resumed 21:09 with the card to itself:
+0.25 optimizer steps/s (450 → 600 in 10 min). Plan: 4 cohorts × 30 tasks × 3,500 TTT steps + AIRV-32 views → ≈ 3.2 h left on
+cohort 0 + 3 × ~4 h ≈ 15–16 h; expected complete mid-afternoon 10-27 if nothing else needs the 3090. Purpose unchanged: the
+full-172 DRM answers for the three-way cross-tab (21:10 dive P1) and the `drm_agree` replay; no entry change depends on it
+(P4 of that dive adopted: no source-ordered DRM slot before Nov 2).
