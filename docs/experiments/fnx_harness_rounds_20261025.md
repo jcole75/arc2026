@@ -319,7 +319,7 @@ cohort 0 + 3 × ~4 h ≈ 15–16 h; expected complete mid-afternoon 10-27 if not
 full-172 DRM answers for the three-way cross-tab (21:10 dive P1) and the `drm_agree` replay; no entry change depends on it
 (P4 of that dive adopted: no source-ordered DRM slot before Nov 2).
 
-## 10-26 21:36 CT — round 4 result (hv-r4, RTX PRO 6000, 4.6 h, $5.44): `--resume-branches 2` NOT ADOPTED
+## 10-26 21:34 CT — round 4 result (hv-r4, RTX PRO 6000, 4.6 h, $5.44): `--resume-branches 2` NOT ADOPTED
 Paired arms on panel_v60 (int8dense_fp8kv, one server, same seeds), r3_score GATE r4:
 
 | arm | first pass (correct / incorrect / no grid / capped) | first-resume yield | second-branch resumes | attempt_2 reruns per-try | union |
