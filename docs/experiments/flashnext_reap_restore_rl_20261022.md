@@ -253,3 +253,7 @@ keep115 KL rung (GH200 18:11–18:21 CT, same 21 keep192-sampled traces, 262k to
 Knee is between 115 and 96: the cost per removed expert doubles below 115 (+0.00022/expert 128→115 vs +0.00043/expert
 115→96), and 115's CI clears 96's. 115 passes the coordinator's ≤ +0.008 gate → q83 runs panel_v60 on keep115 after ARC-3's
 08:00 release 10-27 (runs/dots3_panel_keep115).
+REAP50-class builds (coordinator 10-26 19:2x, CPU, q82 K=64/48): keep64 uniform reapsum kept mass 0.777 mean / 0.562 min,
+int4 58 GB (convert 582 s); keep48 0.700 / 0.474, 50 GB (203 s); expert rel err 0.102 both. Size slope 84→58 GB over 51
+experts ≈ 0.51 GB per kept expert per layer-set, so ≈ 25 GB is non-expert (dense, attention, MTP, embeddings). KL rungs queued:
+q85 (tmux arc2-dots3-kl6448wait) after the keep115 panel chain, not before 08:00 10-27.
