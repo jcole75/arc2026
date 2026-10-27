@@ -163,6 +163,7 @@ SECOND_GUESS = ("Suppose your answer above is wrong. Re-examine the training exa
 # --tail-resume with --tail-force-tokens: closes a resumed output's thinking at its limit (the end phrase of the server's
 # --reasoning-config, so a forced answer reads the same whether the server or the client forced it)
 FORCE_ANSWER = "\n\nI must stop thinking now and give my final answer.\n</think>\n\n"
+NOGRID_WAIT = "\n\nWait,"  # --nogrid-resume: appended to a no-grid reply's reasoning before it continues
 
 # 10-21 near-miss analysis: 18-19% of eval120 outputs are same-shape answers with <=5% wrong cells on every stack, so the
 # follow-up turn is spent on execution checking instead of an alternative hypothesis (--self-check replaces SECOND_GUESS).
@@ -492,6 +493,10 @@ def main():
                          "tokens (Jack 10-23: drop the last 8k of thinking and the answer); later tries start fresh")
     ap.add_argument("--tail-resume-total", type=int, default=100000,
                     help="generated tokens per resumed output, first pass included")
+    ap.add_argument("--nogrid-resume", action="store_true",
+                    help="with --tail-pass --tail-resume: an output whose reply closed its thinking without a grid resumes its "
+                         "own reasoning (everything from </think> on dropped, then \"Wait,\") on its first tail try, like a "
+                         "capped output, instead of a fresh rerun (research dive 10-27 08:50, keep192 early stops)")
     ap.add_argument("--no-resume-exact-ids", dest="resume_exact_ids", action="store_false",
                     help="resume from re-tokenised reasoning text (the pre-10-27 behaviour). By default first-pass requests "
                          "ask vLLM for return_token_ids and a resume continues from the exact generated ids, so the "
@@ -709,7 +714,16 @@ def main():
         # exact ids only when they account for the whole generation (a streamed cut can lag the usage by a chunk)
         if token_ids and args.resume_exact_ids and abs(len(token_ids) - n_gen) <= 64:
             saved["token_ids"] = token_ids
-        if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
+        if (args.nogrid_resume and args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "stop"
+                and reasoning):
+            # --nogrid-resume: a reply that closed its thinking without a grid continues its own reasoning from before
+            # </think> with "Wait," on its first tail try instead of a fresh rerun (keep192's early-stop signature)
+            saved.pop("token_ids", None)  # the generated ids include </think> and the reply; resume from the text
+            saved["nogrid"] = True
+            with lock:
+                capped[(t, j)] = saved
+                capped_orig[(t, j)] = dict(saved)
+        elif args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
             with lock:
                 capped[(t, j)] = saved
                 capped_orig[(t, j)] = dict(saved)  # --resume-branches: pristine copy for later branches
@@ -737,6 +751,9 @@ def main():
             rec["resume_exact_ids"] = True
         else:
             text = saved["reasoning"]
+            if saved.get("nogrid"):
+                text = text.rstrip() + NOGRID_WAIT
+                rec["nogrid_resume"] = True
             if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
                 text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
             reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
