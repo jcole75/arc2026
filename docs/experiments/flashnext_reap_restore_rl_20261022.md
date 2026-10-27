@@ -263,3 +263,7 @@ every MoE layer incl. MTP and the 3 hash layers; native MXFP4 experts + FP8 rest
 size, 132/160 are not). Downloaded to /home/ubuntu/models/dsv4-flash-0731-razor-k128; panel script q87 staged, not launched.
 keep115 panel partial (coordinator, 10-26 ~21:00): 6/33 correct vs keep96 9/33 on the same outputs, both ~70 % capped. The better
 held KL (+0.0046 vs +0.0128) did not show up in play: same lesson as FN; under the 64k cap the token budget decides.
+keep64 / keep48 KL rungs (GH200 20:46–21:07 CT 10-26, same 21 traces / 262k tokens): reapsum_64 d_nll +0.104 (+0.081, +0.130),
+top-1 0.920; reapsum_48 +0.254 (+0.204, +0.305), 0.871. keep64 is 8× keep96's +0.013 (gate was ≤ 2×, +0.026) → REAP50-class
+dots3 closed by measurement; the cliff is below 96 (ladder 160 −0.002, 128 +0.002, 115 +0.005, 96 +0.013, 64 +0.104, 48 +0.254;
+for scale the bias-ranked keep96 was +0.336).
