@@ -283,7 +283,8 @@ def arm(spec: str):
            "--seed-base", 20261024, "--template", fb.JOB / "arcprize_system_prompt.txt", "--deadline-seconds", secs,
            "--chain-tests", "--context-tokens", 262144 if "entry" in spec else 81920, "--min-useful-tokens", 1024,
            # +adm: the entry's KV-aware admission (build_notebook --admission-kv-high 0.85 --admission-floor 32)
-           *(["--admission-kv-high", 0.85, "--admission-floor", 32, "--admission-cooldown", 90] if "adm" in spec else [])]
+           *(["--admission-kv-high", os.environ.get("Q27_ADM_KV", "0.85"), "--admission-floor", os.environ.get("Q27_ADM_FLOOR", "32"),
+              "--admission-cooldown", 90] if "adm" in spec else [])]
     sampler = fb.vllm_metrics.Sampler(BASE, d / "metrics.jsonl")
     sampler.start()
     fb.event("client_start", arm=spec, lanes=lanes, seconds=secs)
