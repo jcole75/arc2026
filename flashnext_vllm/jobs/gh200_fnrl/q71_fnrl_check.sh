@@ -2,18 +2,19 @@
 # ARC-2 FN RL check on the GH200 (2026-10-25/26): Albucino W4A16 + FP8 PLE pruned to keep256_reapsum_tau (as served), BF16 dense,
 # vLLM 0.30 + our plugins with sleep mode + the weight-sync extension; then (1) rl_check.py (sleep/wake, weight sync, HF vs vLLM
 # logprobs) and, if it passes, (2) fn_rl.py STEPS (default 1) on the RL pool with grad-throughput logging.  Stops at an ARC-3 claim.
-# Start: bash q71_fnrl_check.sh   (env: STEPS, SAVE, RLOUT (resume dir), SKIPCHECK, TPS, N, MAXTOK, PGTOK/PGMAX, LENSOFT/LENPEN, TRAINGROUPS, AWW, FULLCHECK)
+# MASKN=keep192_reapsum_tau (10-27, Jack: RL on FN pruned to 192) picks another mask from masks/; STOP_CT=19:40 stops training then.
+# Start: bash q71_fnrl_check.sh   (env: MASKN, STOP_CT, STEPS, SAVE, RLOUT (resume dir), SKIPCHECK, TPS, N, MAXTOK, PGTOK/PGMAX, LENSOFT/LENPEN, TRAINGROUPS, AWW, FULLCHECK)
 set -u
 SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025
 NAME=fnrl_check_$(TZ=America/Chicago date +%Y%m%d_%H%M); OUT=$A/runs/$NAME; mkdir -p $OUT
-HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-keep256-reapsum-tau
+HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; MASKN=${MASKN:-keep256_reapsum_tau}; PR=$A/models/albucino-${MASKN//_/-}
 PORT=18100; CS=arc2-fnrl-serve; CT=arc2-fnrl-train; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M'; }
 claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
 cleanup() { sudo -n docker rm -f $CS $CT >/dev/null 2>&1; }
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 claimed && { echo "ARC-3 holds a claim; not starting"; exit 75; }
-echo "- $(ct) ARC-2: START $NAME (FN RL check: rl_check + fn_rl ${STEPS:-1} step; containers $CS/$CT port $PORT)" >> $SCHED
+echo "- $(ct) ARC-2: START $NAME (FN RL $MASKN: rl_check + fn_rl ${STEPS:-1} step; containers $CS/$CT port $PORT)" >> $SCHED
 trap 'cleanup; echo "- $(ct) ARC-2: RELEASE $NAME (GPU free)" >> $SCHED' EXIT
 # 1. model: download + prune (CPU only; resumable)
 if [ ! -f $HY/.complete ]; then
@@ -23,7 +24,7 @@ snapshot_download('albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE', revision='c6af9fee
                   allow_patterns=['*.safetensors', '*.json', '*.jinja', '*.txt'])" > $OUT/download.log 2>&1 && touch $HY/.complete || { echo "download failed"; exit 1; }
 fi
 if [ ! -f $PR/PRUNE_RECEIPT.json ]; then
-  python3 $R/prune_experts.py $HY $R/masks/keep256_reapsum_tau.json $PR --allow-uneven > $OUT/prune.log 2>&1 || { echo "prune failed"; exit 1; }
+  python3 $R/prune_experts.py $HY $R/masks/$MASKN.json $PR --allow-uneven > $OUT/prune.log 2>&1 || { echo "prune failed"; exit 1; }
 fi
 # 2. server
 cleanup
@@ -46,7 +47,7 @@ TR="sudo -n docker run --rm --name $CT --gpus all --ipc=host --network host -v $
   -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e FLA_FLASH_QLA=0 -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   -e HF_HUB_OFFLINE=1 --entrypoint bash $IMG_T -c"
 CHK="pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u $R/rl_check.py \
-  --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/keep256_reapsum_tau.json --src $R/src \
+  --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/$MASKN.json --src $R/src \
   --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --tasks ${CHECK_TASKS:-135a2760,136b0064}"
 if [ "${SKIPCHECK:-0}" != 1 ]; then   # SKIPCHECK=1: a resume of a run whose gate already passed on this server stack
 # gate: the tolerant prompt-logprob check (sleep/wake, identity sync, perturbed changes, restore); greedy-generation identity is not
@@ -60,7 +61,7 @@ python3 -c "import json,sys; p=json.load(open('$OUT/rl_check_tolerant/rl_check.j
 fi
 claimed && { echo "ARC-3 claim: stop before RL" >> $OUT/steps.txt; exit 75; }
 $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u -m scripts.router_kd.fn_rl \
-  --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/keep256_reapsum_tau.json \
+  --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --mask $R/masks/$MASKN.json \
   --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
   --outputs $R/pool.json --extra-challenges $R/synth_pool_20261025_challenges.json --extra-solutions $R/synth_pool_20261025_solutions.json \
   --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
@@ -72,6 +73,8 @@ $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHON
 TP=$!
 while kill -0 $TP 2>/dev/null; do   # an ARC-3 claim stops training (adapter + optimizer are saved every step; rerun with RLOUT to resume)
   claimed && { sudo -n docker rm -f $CT >/dev/null 2>&1; echo "$(ct) stopped for an ARC-3 claim" >> $OUT/steps.txt; break; }
+  [ -n "${STOP_CT:-}" ] && [ $(date +%s) -ge $(TZ=America/Chicago date -d "today $STOP_CT" +%s) ] && {
+    sudo -n docker rm -f $CT >/dev/null 2>&1; echo "$(ct) stopped at STOP_CT $STOP_CT" >> $OUT/steps.txt; break; }
   sleep 60; done
 wait $TP; echo "$(ct) fn_rl rc=$?" >> $OUT/steps.txt
 sudo -n docker logs $CS > $OUT/server.log 2>&1
