@@ -14,4 +14,5 @@ while [ $(date +%s) -lt $NOT_BEFORE ] || claimed; do
 while tmux has-session -t arc2-dots3-kl6448wait 2>/dev/null && ! grep -qE "reapsum_48:|not starting" /home/ubuntu/runs/dots3_reap/q85_steps.txt 2>/dev/null; do
   [ $(date +%s) -gt $GIVE_UP ] && { step "q85 rungs still running at give-up time; not starting"; exit 75; }; sleep 60; done
 step "starting q87 (STOP_CT ${STOP_CT:-19:35})"
-STOP_CT=${STOP_CT:-19:35} bash $R/q87_dsv4_k128_panel.sh; step "q87 rc=$?"
+# EFFORT high (ARC Prize 56.0 %), not max (61.4 %): under our 64k cap the budget, not the ceiling, decides (dots3 lesson)
+EFFORT=${EFFORT:-high} STOP_CT=${STOP_CT:-19:35} bash $R/q87_dsv4_k128_panel.sh; step "q87 rc=$? (effort ${EFFORT:-high})"
