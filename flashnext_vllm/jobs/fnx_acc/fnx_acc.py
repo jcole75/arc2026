@@ -221,6 +221,13 @@ def run_arm(arm):
         rl = out / "rl"
         rl.mkdir(exist_ok=True)
         e = os.environ.get
+        # FNX_RL_INIT (10-27, GH200 -> box handoff): a mounted dir with adapter_step{k}/ (adapter + optimizer + groups) and
+        # rl_log.jsonl from an earlier run; copied in once, so fn_rl resumes at step k (a box restart resumes from rl/ itself)
+        init = Path(e("FNX_RL_INIT", ""))
+        if e("FNX_RL_INIT") and init.is_dir() and not any(rl.glob("adapter_step*")):
+            import shutil
+            shutil.copytree(init, rl, dirs_exist_ok=True)
+            fb.event("rl_init", src=str(init), steps=sorted(x.name for x in rl.glob("adapter_step*")))
         tenv = {**fb.ENV_BASE, "PYTHONPATH": str(fb.JOB / "src"), "PYTHONDONTWRITEBYTECODE": "1", "FLA_FLASH_QLA": "0",
                 "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "HF_HUB_OFFLINE": "1"}
         cmd = [fb.PY, "-u", "-m", "scripts.router_kd.fn_rl", "--config", fb.MODELS / "hybrid", "--dense", fb.MODELS / "hybrid",
@@ -231,13 +238,39 @@ def run_arm(arm):
                "--extra-solutions", fb.JOB / e("FNX_RL_XSOL", "synth_solutions.json"),
                "--holdout", fb.JOB / e("FNX_RL_HOLDOUT", "holdout.json"), "--template", fb.JOB / "arcprize_system_prompt.txt",
                "--direct-arm", fb.JOB / "direct_arm.py", "--out", rl, "--steps", e("FNX_RL_STEPS", "8"),
-               "--save-every", e("FNX_RL_SAVE", "8"), "--keep-adapters", "2", "--tasks-per-step", e("FNX_RL_TPS", "6"), "--n", "8",
+               "--save-every", e("FNX_RL_SAVE", "8"), "--keep-adapters", e("FNX_RL_KEEP", "2"), "--tasks-per-step", e("FNX_RL_TPS", "6"), "--n", "8",
                "--max-tokens", "65536", "--pg-tokens", "headtail", "--pg-max-tokens", e("FNX_RL_PGMAX", "16384"),
                "--len-soft-start", "49152", "--len-penalty", "0.5", "--reward-mode", e("FNX_RL_REWARD", "correct_len"),
                "--train-groups", e("FNX_RL_GROUPS", "mixed"), "--early-stop-step", "0", "--max-window", "16384",
-               "--lr", e("FNX_RL_LR", "1e-5"), "--sync-path", out / "sync" / "merged.safetensors"]
+               "--lr", e("FNX_RL_LR", "1e-5"), "--sync-path", out / "sync" / "merged.safetensors",
+               "--sampler", e("FNX_RL_SAMPLER", "uniform"), "--zero-var-cooldown", e("FNX_RL_COOLDOWN", "0")]
+        if e("FNX_RL_BASERATES"):   # per-output base screen for the weighted sampler + paired readout
+            cmd += ["--base-rates", fb.JOB / e("FNX_RL_BASERATES")]
+        if e("FNX_RL_STOP_CT"):     # hard stop at a US Central wall time (the GH200 day / box budget), checked by the timeout below
+            import datetime as dt
+            from zoneinfo import ZoneInfo
+            hh, mm = map(int, e("FNX_RL_STOP_CT").split(":"))
+            now = dt.datetime.now(ZoneInfo("America/Chicago"))
+            at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            stop = (at + dt.timedelta(days=1 if at < now else 0)).timestamp()
         fb.event("rl_train_start", steps=e("FNX_RL_STEPS", "8"))
-        rc = fb.run(cmd, log=out / "fn_rl.log", env=tenv, check=False, timeout=max(600, fb.left() - 900))
+        limit = max(600, fb.left() - 900)
+        if e("FNX_RL_STOP_CT"):
+            limit = max(600, min(limit, stop - time.time()))
+        prune_stop = None
+        if e("FNX_RL_KEEP_MERGED"):   # merged_step{k} is 5 GB each: keep the last N in /kaggle/working (snapshots, download)
+            import threading
+            prune_stop = threading.Event()
+            keep = int(e("FNX_RL_KEEP_MERGED"))
+
+            def prune_merged():
+                while not prune_stop.wait(300):
+                    for old in sorted(rl.glob("merged_step*.safetensors"), key=lambda x: int(x.stem[len("merged_step"):]))[:-keep]:
+                        old.unlink(missing_ok=True)
+            threading.Thread(target=prune_merged, daemon=True).start()
+        rc = fb.run(cmd, log=out / "fn_rl.log", env=tenv, check=False, timeout=limit)
+        if prune_stop:
+            prune_stop.set()
         steps = (rl / "rl_log.jsonl").read_text().splitlines() if (rl / "rl_log.jsonl").exists() else []
         fb.event("rl_train", rc=rc, steps=len(steps), last=json.loads(steps[-1]) if steps else None)
         if rc == 0:
