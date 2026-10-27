@@ -33,7 +33,7 @@ step "model $M (mask $MASK)"
 sudo -n docker rm -f $C >/dev/null 2>&1
 sudo -n docker run -d --name $C --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -v $M:/models/m:ro \
   --entrypoint python3 $IMG -m vllm.entrypoints.openai.api_server --model /models/m --served-model-name dots3 --host 127.0.0.1 --port $PORT \
-  --tensor-parallel-size 1 --max-model-len 98304 --max-num-seqs ${LANES:-10} --kv-cache-memory 14000000000 --max-num-batched-tokens 4096 \
+  --tensor-parallel-size 1 --max-model-len 98304 --max-num-seqs ${LANES:-10} --kv-cache-memory 15400000000 --max-num-batched-tokens 4096 \
   --reasoning-parser qwen3 --limit-mm-per-prompt '{"image":0,"video":0,"audio":0}' > $W/docker_run.out 2>&1
 T0=$(date +%s); until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 10
   if [ $(( $(date +%s) - T0 )) -gt 2400 ] || ! sudo -n docker ps -q -f name=$C | grep -q .; then sudo -n docker logs $C > $W/serve_fail.log 2>&1; step "serve FAILED"; exit 1; fi; done
