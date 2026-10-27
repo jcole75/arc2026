@@ -365,3 +365,17 @@ path. Tests: tests/test_direct_arm_resume_exact_ids.py (2) + the existing suites
 (1) needs `--prefix-cache-retention-interval` (vLLM PR #45845) in Son's launch; (2) needs either in-place continuation
 (`--long-lanes` never fires under starvation; the dive's P2 "hard long lanes" is the client form) or a last-checkpoint host
 tier (2027). Entry notebooks inline direct_arm, so this reaches an entry only when the notebook is regenerated.
+
+## 10-27 05:05 CT — the night's three dives as one story (0ce 00:55, 0dy 02:56, 0dx 04:55); entry-side, not prompt-side
+1. **The tail is starved.** First pass ≈ 344 hidden outputs × ≈ 55k tokens ≈ 18.9M tokens ≈ 5–6 h of FN's ≈ 6.1 h window;
+   the tail holds 1–4M tokens against 4–5M of first resumes (our best tokens, 0.16/try). +10 % lossless tok/s ≈ +12 solves/344.
+2. **Resumes miss the prefix cache three ways** (GDN checkpoints only at prompt blocks without a retention interval; blocks
+   evicted hours before the tail; re-tokenised text ≠ generated ids). The client half is fixed (`f5008965`, exact ids +
+   cached_tokens logged); the miss is worth +3–9/344, not the whole tail.
+3. **Kaggle saturates where the box did not.** Same g2-standard-48 machine, but a 344-output 6-h queue keeps 64 lanes at full
+   depth: KV full from ~minute 40, box precedent w64m 1,104 → 732 tok/s with 23 recompute preemptions (27B Kaggle bench: c32
+   575 preemptions, −29 %). At ≈ 750 tok/s the first pass needs ≈ 7 h > 6.1 h: ≈ 13 % of outputs never start and no resumes
+   run — the whole ≈ 15-point gap between box arithmetic (5 h of FN ≈ +15) and the LB (NVARC ≈ +5).
+Recommendations sent to Son/Jack 05:00: saturation guard (admission `fewest,headroom`, kv-high 0.85, floor ≈ 40 lanes; or
+56 lanes / MTP off), s56h bundle (preemption-coupled hadacore failure), `ARC2_FNX_PREEMPT_LOG`; spend asks: 100-min visible
+canary (4–7 quota-h) first, the $50 replica only if the canary shows saturation. No NVARC shortening before measurement.
