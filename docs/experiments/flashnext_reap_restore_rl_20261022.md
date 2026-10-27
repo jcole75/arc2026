@@ -261,3 +261,5 @@ q85 (tmux arc2-dots3-kl6448wait) after the keep115 panel chain, not before 08:00
 Mxfp4MoEMethod, built-in DSv4 tokenizer/renderer + reasoning parser; xhigh → DSv4 "high"). Picked Nickyang RAZOR E128of256 (128 in
 every MoE layer incl. MTP and the 3 hash layers; native MXFP4 experts + FP8 rest, 88.1 GB; 128 is a fused sqrtsoftplus router
 size, 132/160 are not). Downloaded to /home/ubuntu/models/dsv4-flash-0731-razor-k128; panel script q87 staged, not launched.
+keep115 panel partial (coordinator, 10-26 ~21:00): 6/33 correct vs keep96 9/33 on the same outputs, both ~70 % capped. The better
+held KL (+0.0046 vs +0.0128) did not show up in play: same lesson as FN; under the 64k cap the token budget decides.
