@@ -349,3 +349,19 @@ E1 context convert less. Same lesson as round 3's notx and the 21:10 playbook th
 trades blanks for wrong answers; it does not add solves. Closed. With rounds 2b, 3, 4 and 5 all null or negative, the
 pre-registered batch is finished: the only harness changes that have paid this week are `--confirm-skip` (agreement) and
 resume-first ordering; the next batch should come from the hidden-set tail facts (0ce) rather than prompt variants.
+
+## 10-27 03:05 CT — client fix from the 0dy dive: resumes from exact token ids, cache hit recorded (`f5008965`)
+The 03:10 dive (0dy) found three independent reasons the entry's continue-capped resumes re-prefill ≈ 71k tokens instead
+of hitting vLLM's prefix cache: (1) GDN checkpoints are kept only at prompt block boundaries unless a retention interval is
+set (server side, Son's bundle); (2) the capped request's blocks are evicted long before the tail; (3) `resume_capped`
+re-tokenised the decoded reasoning text, and BPE round trips differ at merge seams — one mismatched block drops every block
+after it. The miss costs ≈ 31–48 % of a resume's lane time (prefill 3,349 tok/s on 4×L4 → 21 s per 71k), worth +3–9 solves
+on 344 hidden outputs if the tail exists at all (0ce). Fix for (3), on by default: first-pass chat requests send
+`return_token_ids: true` (plain, adaptive and hedge paths collect the ids), `keep_capped` stores them when they account for
+the generation (±64 of completion_tokens), and `resume_capped` continues from `prompt_ids + generated_ids` (record
+`resume_exact_ids`), logging `cached_tokens` from `usage.prompt_tokens_details` and `resume_prompt_tokens` per resume —
+the 0dy measurement comes free with the next RTX timed run and any Kaggle canary. `--no-resume-exact-ids` restores the text
+path. Tests: tests/test_direct_arm_resume_exact_ids.py (2) + the existing suites. (1) and (2) are server/scheduler matters:
+(1) needs `--prefix-cache-retention-interval` (vLLM PR #45845) in Son's launch; (2) needs either in-place continuation
+(`--long-lanes` never fires under starvation; the dive's P2 "hard long lanes" is the client form) or a last-checkpoint host
+tier (2027). Entry notebooks inline direct_arm, so this reaches an entry only when the notebook is regenerated.
