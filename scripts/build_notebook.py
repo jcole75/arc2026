@@ -38,6 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "notebooks/arc2026-nvarc-orig4b-direct-chain-sg-v030-20261009.ipynb"
 BASE_SHA256 = "eace403ec843d4a448c8d40931de5c4897472da38a23429e383b5dc9a9da04fb"
 DEFAULT_OUTPUT = ROOT / "notebooks/arc2026-direct-built.ipynb"
+# --fnx-plugins: the arc2_fnx_plugins wheel the q27 speed study served the 27B with (jobs/q27_speed/_bundle, 10-25)
+FNX_PLUGINS_DATASET = "jcole75/arc2026-fnx-plugins-27b"
+FNX_PLUGINS_WHEEL = "arc2_fnx_plugins-0.1.0-py3-none-any.whl"
+FNX_PLUGINS_SHA256 = "b6d0b01590965158bdc3014b3437f7ff76c96efed6fb51d4100078deb5aa73b8"
 VERIFY_ALT_PROMPT = (
     "Check your answer. Apply the transformation you used to each training input, one example at a time, "
     "and compare your result with the given training output cell by cell. If any example does not match, "
@@ -122,6 +126,10 @@ class Options:
     fnx_overlay_dataset: str | None = None  # flashnext-vllm: overlay dataset (default jcole75/arc2fnx-k384jack-overlay)
     thinking_budget: int | None = None    # 27B: vLLM thinking_token_budget per request (soft commit nudge at 80%, hard cut at 100%)
     no_follow_up: bool = False            # 27B: no second-guess/follow-up turn (one pass per output)
+    mtp_tokens: int = 2                   # 27B: MTP draft tokens; 0 = no speculative decoding (q27 depth window: faster at 64+ lanes)
+    kv_cache_27b: str = "auto"            # 27B: --kv-cache-dtype (auto = the checkpoint's FP8; int4_per_token_head = ~2x the tokens)
+    kv_cache_gib: float | None = None     # 27B: --kv-cache-memory-bytes per GPU in GiB (None keeps the frozen 11 GiB)
+    fnx_plugins: bool = False             # 27B: install arc2_fnx_plugins (top-20 logits gather, INT4 KV hadacore padding, preemption log)
 
     def validate(self) -> None:
         if self.llm not in {"27b", "flashnext-sglang", "flashnext-vllm", "fp8-lora"}:
@@ -171,6 +179,19 @@ class Options:
             raise ValueError("--thinking-budget must be between 8192 and 131072 tokens")
         if (self.thinking_budget is not None or self.no_follow_up) and self.llm != "27b":
             raise ValueError("--thinking-budget / --no-follow-up are 27B client options")
+        if (self.mtp_tokens != 2 or self.kv_cache_27b != "auto" or self.kv_cache_gib is not None
+                or self.fnx_plugins) and self.llm != "27b":
+            raise ValueError("--mtp-tokens / --kv-cache-27b / --kv-cache-gib / --fnx-plugins are 27B serving options")
+        if type(self.mtp_tokens) is not int or not 0 <= self.mtp_tokens <= 3:
+            raise ValueError("--mtp-tokens must be 0..3")
+        if self.kv_cache_27b not in ("auto", "int4_per_token_head"):
+            raise ValueError("--kv-cache-27b must be auto or int4_per_token_head")
+        if self.kv_cache_27b != "auto" and (self.fp8_kv or self.attention != "triton"):
+            raise ValueError("--kv-cache-27b int4 replaces --fp8-kv and runs with the default (auto) attention")
+        if self.kv_cache_gib is not None and not (8 <= self.kv_cache_gib <= 16):
+            raise ValueError("--kv-cache-gib must be between 8 and 16 GiB per GPU")
+        if self.mtp_tokens == 0 and (self.fp8_kv or self.attention == "flashinfer"):
+            raise ValueError("--mtp-tokens 0 is not combined with the MTP attention pins")
         for name in ("streams", "nvarc_seconds_per_key", "batched_tokens"):
             value = getattr(self, name)
             if type(value) is not int or value <= 0:
@@ -685,6 +706,48 @@ def build_notebook(options: Options = Options()) -> tuple[dict, dict]:
                                 '    # NVARC\'s utility path contains compiled packages for a different Python.')
     if options.attention == "flashinfer":
         run_id += "_flashinfer"
+    if options.mtp_tokens != 2:
+        settings["mtp_tokens"] = options.mtp_tokens
+        runtime = _replace_once(runtime,
+                                '        "--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": SETTINGS["mtp_tokens"]}),\n',
+                                '        *(["--speculative-config", json.dumps({"method": "mtp", "num_speculative_tokens": SETTINGS["mtp_tokens"]})]\n'
+                                '          if SETTINGS["mtp_tokens"] else []),\n')
+        run_id += "_nomtp" if options.mtp_tokens == 0 else f"_mtp{options.mtp_tokens}"
+    if options.kv_cache_27b != "auto":
+        settings["kv_cache_dtype"] = options.kv_cache_27b
+        run_id += "_int4kv"
+    if options.kv_cache_gib is not None:
+        settings["kv_cache_bytes"] = int(options.kv_cache_gib * 2**30)
+        run_id += f"_kv{options.kv_cache_gib:g}g"
+    if options.fnx_plugins:
+        # q27 speed study 10-25 (flashnext_vllm/jobs/q27_speed): the same wheel served the 27B at 442 tok/s, 64 lanes,
+        # 0 preemptions over a 90-min depth window. Every feature is opt-in by environment variable.
+        settings["fnx_plugins"] = {"dataset": FNX_PLUGINS_DATASET, "wheel": FNX_PLUGINS_WHEEL,
+                                   "sha256": FNX_PLUGINS_SHA256,
+                                   "env": {"ARC2_FNX_LOGITS_TOPK": "20",  # exact at the 27B's top_k 20; no logprobs requested
+                                           "ARC2_FNX_PREEMPT_LOG": "WORK:preempt_log.jsonl",
+                                           **({"ARC2_FNX_HADA_PAD": "128"}  # bitwise; removes the INT4 KV short-batch overrun
+                                              if options.kv_cache_27b == "int4_per_token_head" else {})}}
+        runtime = _replace_once(runtime, '    # NVARC\'s utility path contains compiled packages for a different Python.',
+                                '    for key, value in (SETTINGS.get("fnx_plugins") or {}).get("env", {}).items():\n'
+                                '        env[key] = str(WORK / value[5:]) if value.startswith("WORK:") else value\n'
+                                '    # NVARC\'s utility path contains compiled packages for a different Python.')
+        anchor = ('    if pip_result.returncode != 0:\n'
+                  '        raise RuntimeError(f"offline vLLM wheel installation failed ({pip_result.returncode})")\n')
+        runtime = _replace_once(runtime, anchor, anchor +
+                                '    plugins = SETTINGS.get("fnx_plugins")\n'
+                                '    if plugins:\n'
+                                '        wheel = first_named(find_input(plugins["dataset"]), plugins["wheel"])\n'
+                                '        if digest(wheel) != plugins["sha256"]:\n'
+                                '            raise RuntimeError("arc2_fnx_plugins wheel hash mismatch")\n'
+                                '        with pip_log.open("a") as stream:\n'
+                                '            plugin_result = subprocess.run(\n'
+                                '                [sys.executable, "-m", "pip", "install", "--no-index", "--no-deps",\n'
+                                '                 "--target", str(site), str(wheel)],\n'
+                                '                stdout=stream, stderr=subprocess.STDOUT, text=True, timeout=300, check=False)\n'
+                                '        if plugin_result.returncode != 0:\n'
+                                '            raise RuntimeError(f"arc2_fnx_plugins installation failed ({plugin_result.returncode})")\n')
+        run_id += "_fnxplug"
     if options.follow_up != "second_guess":
         settings["direct_follow_up"] = options.follow_up
         _follow_up_source(notebook)
@@ -764,6 +827,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sglang-batched-tokens", type=int, default=2048, help="Flash-Next prefill chunk/token cap")
     parser.add_argument("--thinking-budget", type=int, default=None, help="27B: vLLM thinking_token_budget (e.g. 61440 = nudge at 49k with the 65,536 cap)")
     parser.add_argument("--no-follow-up", action="store_true", help="27B: no second-guess follow-up turn")
+    parser.add_argument("--mtp-tokens", type=int, default=2, help="27B: MTP draft tokens; 0 = no speculative decoding")
+    parser.add_argument("--kv-cache-27b", choices=["auto", "int4_per_token_head"], default="auto",
+                        help="27B: KV cache dtype (auto = the checkpoint's FP8)")
+    parser.add_argument("--kv-cache-gib", type=float, help="27B: KV cache GiB per GPU (default: the frozen 11 GiB)")
+    parser.add_argument("--fnx-plugins", action="store_true",
+                        help="27B: arc2_fnx_plugins (top-20 logits gather; INT4 KV hadacore padding; preemption log)")
     parser.add_argument("--fnx-kv-cache", default="auto", choices=["auto", "fp8_e4m3", "int4_per_token_head"],
                         help="flashnext-vllm KV cache dtype (fp8_e4m3 = QSA FP8 main KV via the plugin: 781k tokens / 20 lanes on L4, 10-22)")
     parser.add_argument("--fnx-moe-backend", default="humming", choices=["marlin", "humming"], help="flashnext-vllm MoE kernels")

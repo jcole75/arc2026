@@ -1,0 +1,31 @@
+{
+  "id": "jcole75/arc2-n64-nomtp-int4kv-adm-nvarclong-v030",
+  "title": "arc2-n64-nomtp-int4kv-adm-nvarclong-v030",
+  "code_file": "arc2-n64-nomtp-int4kv-adm-nvarclong-v030.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "keywords": [
+    "gpu"
+  ],
+  "dataset_sources": [
+    "jcole75/arc2026-fnx-plugins-27b",
+    "jcole75/arc2026-qwen38-opencode-runtime",
+    "jcole75/qwen38-27b-nvfp4-hf-snapshot-v2",
+    "jcole75/vllm0300-cu130-py312-wheelhouse"
+  ],
+  "kernel_sources": [
+    "sorokin/pip-install-unsloth-flash-patch"
+  ],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ],
+  "model_sources": [
+    "sorokin/qwen3_4b_grids15_sft139/Transformers/bfloat16/1"
+  ],
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461",
+  "machine_shape": "NvidiaL4"
+}
