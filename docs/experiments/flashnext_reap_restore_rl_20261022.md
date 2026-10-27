@@ -257,3 +257,7 @@ REAP50-class builds (coordinator 10-26 19:2x, CPU, q82 K=64/48): keep64 uniform 
 int4 58 GB (convert 582 s); keep48 0.700 / 0.474, 50 GB (203 s); expert rel err 0.102 both. Size slope 84→58 GB over 51
 experts ≈ 0.51 GB per kept expert per layer-set, so ≈ 25 GB is non-expert (dense, attention, MTP, embeddings). KL rungs queued:
 q85 (tmux arc2-dots3-kl6448wait) after the keep115 panel chain, not before 08:00 10-27.
+**DeepSeek V4 Flash 0731 50 % prune staged (Jack 10-26 evening).** vLLM 0.30 serves deepseek_v4 natively on sm90 (FlashMLA sparse,
+Mxfp4MoEMethod, built-in DSv4 tokenizer/renderer + reasoning parser; xhigh → DSv4 "high"). Picked Nickyang RAZOR E128of256 (128 in
+every MoE layer incl. MTP and the 3 hash layers; native MXFP4 experts + FP8 rest, 88.1 GB; 128 is a fused sqrtsoftplus router
+size, 132/160 are not). Downloaded to /home/ubuntu/models/dsv4-flash-0731-razor-k128; panel script q87 staged, not launched.
