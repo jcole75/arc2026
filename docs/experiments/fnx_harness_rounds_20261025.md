@@ -331,3 +331,21 @@ The second branch (a fresh resume of the same capped first pass after the first 
 run's tail window and converted none; the control's fresh second tries on unanswered outputs ran 0.125 (n 8). Gate: branch-2
 ≥ 0.06 — fail; ≥ control fresh + 0.03 — fail; union ≥ — pass (24 = 24). Decision: closed; the flag stays in direct_arm (default 1)
 but is not used by any entry. First-resume yield 0.11–0.18 again; the 36→33 capped difference is seed noise.
+
+## 10-26 22:50 CT — round 5 result (hv-r5, RTX PRO 6000, 4.6 h, $5.56): `--extra-instruction` checklist NOT ADOPTED (it hurts)
+Paired arms on panel_v60 (int8dense_fp8kv, one server, same seeds). E1 appends to the prompt: "Before committing, check whether
+the task involves counting enclosed regions, following objects through occlusion, using empty space as an object, interpreting
+colors as instructions, repeating a transformation, or treating the grid as a small simulation. These are possibilities, not
+requirements. Reject any rule that fails a training example. Then produce your best test grid."
+
+| arm | first pass (correct / incorrect / no grid / capped) | first-resume yield | attempt_2 reruns per-try | no-grid share | union |
+|---|---|---|---|---|---|
+| E0 control | 17 / 3 / 0 / 40 | 0.150 (n 40) | 0.167 (n 102) | 0.49 | **24** |
+| E1 checklist | 14 / 11 / 0 / 35 | 0.086 (n 35) | 0.121 (n 107) | 0.53 | **20** |
+
+Gate was union ≥ E0 + 4 and no-grid not higher: fails on both, and the direction is bad on every column — the checklist
+makes the model commit earlier and wrongly (incorrect 3 → 11 while capped falls 40 → 35), and the resumes/reruns of an
+E1 context convert less. Same lesson as round 3's notx and the 21:10 playbook thread: a prompt-side nudge to "consider X"
+trades blanks for wrong answers; it does not add solves. Closed. With rounds 2b, 3, 4 and 5 all null or negative, the
+pre-registered batch is finished: the only harness changes that have paid this week are `--confirm-skip` (agreement) and
+resume-first ordering; the next batch should come from the hidden-set tail facts (0ce) rather than prompt variants.
