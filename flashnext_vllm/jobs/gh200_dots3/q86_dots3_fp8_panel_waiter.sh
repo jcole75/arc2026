@@ -12,6 +12,10 @@ NOT_BEFORE=$(TZ=America/Chicago date -d "${START_AT:-2026-10-27 08:00}" +%s); GI
 step "waiting for ${START_AT:-2026-10-27 08:00} CT and no open ARC-3 claim"
 while [ $(date +%s) -lt $NOT_BEFORE ] || claimed; do
   [ $(date +%s) -gt $GIVE_UP ] && { step "ARC-3 claim still open at give-up time; not starting"; exit 75; }; sleep 120; done
+# let the moeprune session's keep64/48 KL rungs (q85, ~20-25 min) go first: wait until its tmux session is gone or it reports
+while tmux has-session -t arc2-dots3-kl6448wait 2>/dev/null && ! grep -qE "reapsum_48:|not starting" /home/ubuntu/runs/dots3_reap/q85_steps.txt 2>/dev/null; do
+  [ $(date +%s) -gt $GIVE_UP ] && { step "q85 rungs still running at give-up time; not starting"; exit 75; }; sleep 60; done
+step "q85 rungs done or absent; taking the GPU"
 # hours left until 19:00 CT today, minus the ~15 min load
 LEFT_H=$(( ( $(TZ=America/Chicago date -d "today 19:00" +%s) - $(date +%s) ) / 3600 ))
 step "starting q73 with DOTS_HOURS=$LEFT_H"
