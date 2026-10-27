@@ -380,7 +380,7 @@ Recommendations sent to Son/Jack 05:00: saturation guard (admission `fewest,head
 56 lanes / MTP off), s56h bundle (preemption-coupled hadacore failure), `ARC2_FNX_PREEMPT_LOG`; spend asks: 100-min visible
 canary (4–7 quota-h) first, the $50 replica only if the canary shows saturation. No NVARC shortening before measurement.
 
-## 10-27 12:35 CT — DRM full-172 (3090, w1280 g30 s3500 logical64 AIRV32) and the slot replay against FN
+## 10-27 12:32 CT — DRM full-172 (3090, w1280 g30 s3500 logical64 AIRV32) and the slot replay against FN
 DRM alone: **19/172** correct (attempt_1 = top; 11.0 %). Slot replay against FN's best full-172 run (sph-resume, 70/172;
 scripts/ensemble_slots.py; no NVARC eval answers available, so "merge" = FN with DRM filling FN's blank attempt_1):
 fn 70 · merge 73 · drm_s2 72 · drm_agree 72 · oracle 75. On the 105 outputs where FN's attempt_1 is wrong or blank, DRM's
