@@ -318,3 +318,16 @@ Held 17:xx–21:09 per Jack ("DRM should wait until we are done with dots"); res
 cohort 0 + 3 × ~4 h ≈ 15–16 h; expected complete mid-afternoon 10-27 if nothing else needs the 3090. Purpose unchanged: the
 full-172 DRM answers for the three-way cross-tab (21:10 dive P1) and the `drm_agree` replay; no entry change depends on it
 (P4 of that dive adopted: no source-ordered DRM slot before Nov 2).
+
+## 10-26 21:36 CT — round 4 result (hv-r4, RTX PRO 6000, 4.6 h, $5.44): `--resume-branches 2` NOT ADOPTED
+Paired arms on panel_v60 (int8dense_fp8kv, one server, same seeds), r3_score GATE r4:
+
+| arm | first pass (correct / incorrect / no grid / capped) | first-resume yield | second-branch resumes | attempt_2 reruns per-try | union |
+|---|---|---|---|---|---|
+| D0 control | 15 / 8 / 1 / 36 | 0.111 (n 36) | — | 0.154 (n 104) | **24** |
+| D1 resume-branches 2 | 16 / 11 / 0 / 33 | 0.182 (n 33) | **0.000 (n 6)** | 0.159 (n 113) | **24** |
+
+The second branch (a fresh resume of the same capped first pass after the first resume also capped) fired only 6 times in the
+run's tail window and converted none; the control's fresh second tries on unanswered outputs ran 0.125 (n 8). Gate: branch-2
+≥ 0.06 — fail; ≥ control fresh + 0.03 — fail; union ≥ — pass (24 = 24). Decision: closed; the flag stays in direct_arm (default 1)
+but is not used by any entry. First-resume yield 0.11–0.18 again; the 36→33 capped difference is seed noise.
