@@ -1,5 +1,5 @@
 #!/bin/bash
-# fullkv variant (10-26 18:48): keep115 is 84 GB vs keep96 74 GB, so --gpu-memory-utilization 0.85 left only 4.4 GiB of KV (107k tokens,
+# fullkv variant (10-26 18:48; KV set to 12.5 GB 20:55 after the 14 GB run crashed in the FA3 sparse-decode kernel at 95 % KV use):
 # 1.09x concurrency for 10 lanes -> preemption thrash); --kv-cache-memory 14 GB gives ~350k tokens like the keep96 run.
 # dots3 keep96 int4 on panel_v60 (coordinator 10-26): the FN harness-control client settings (direct_arm, ARC Prize prompt, seed
 # 20261031, 64k cap, chain tests, xhigh, --save-traces), the K=96 mask that won q79 (lower d_nll; bias if q79 has no answer), no
@@ -33,7 +33,7 @@ step "model $M (mask $MASK)"
 sudo -n docker rm -f $C >/dev/null 2>&1
 sudo -n docker run -d --name $C --gpus all --ipc=host --network host -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -v $M:/models/m:ro \
   --entrypoint python3 $IMG -m vllm.entrypoints.openai.api_server --model /models/m --served-model-name dots3 --host 127.0.0.1 --port $PORT \
-  --tensor-parallel-size 1 --max-model-len 98304 --max-num-seqs ${LANES:-10} --kv-cache-memory 15400000000 --max-num-batched-tokens 4096 \
+  --tensor-parallel-size 1 --max-model-len 98304 --max-num-seqs ${LANES:-10} --kv-cache-memory 12500000000 --max-num-batched-tokens 4096 \
   --reasoning-parser qwen3 --limit-mm-per-prompt '{"image":0,"video":0,"audio":0}' > $W/docker_run.out 2>&1
 T0=$(date +%s); until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 10
   if [ $(( $(date +%s) - T0 )) -gt 2400 ] || ! sudo -n docker ps -q -f name=$C | grep -q .; then sudo -n docker logs $C > $W/serve_fail.log 2>&1; step "serve FAILED"; exit 1; fi; done
