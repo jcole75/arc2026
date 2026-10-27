@@ -35,6 +35,17 @@ def main():
     import subprocess, sys
     subprocess.run([sys.executable, "-m", "pip", "wheel", "-q", "--no-deps", "-w", str(out), str(ROOT / "fnx/plugins")],
                    check=True)
+    # the client with the entry's KV-aware admission (patch_direct_admission, as build_notebook applies it inline)
+    sys.path.insert(0, str(REPO / "scripts"))
+    import patch_direct_admission
+    (out / "direct_arm.py").write_text(patch_direct_admission.patch((out / "direct_arm.py").read_text()))
+    manifest["direct_arm.py"] = hashlib.sha256((out / "direct_arm.py").read_bytes()).hexdigest()
+    # Q27_WHEEL=<path>: ship that exact plugin wheel (the entry's dataset copy) instead of a fresh build
+    import os
+    if os.environ.get("Q27_WHEEL"):
+        for whl in out.glob("arc2_fnx_plugins-*.whl"):
+            whl.unlink()
+        shutil.copy(os.environ["Q27_WHEEL"], out)
     for whl in out.glob("arc2_fnx_plugins-*.whl"):
         manifest[whl.name] = hashlib.sha256(whl.read_bytes()).hexdigest()
     (out / "BUNDLE_MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")

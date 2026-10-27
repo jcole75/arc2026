@@ -116,7 +116,7 @@ def argv(spec: str, port: int = PORT, dual: bool = False) -> tuple[list, dict, i
     if "fcar" in mods:  # custom all-reduce forced on at TP4 over PCIe (Son's arc2_fnx_plugins force_car)
         mods = mods + ["car"]
     lanes = int(head.lstrip("n"))
-    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8", "ch16", "shmcpy", "dual", "nomps", "nanb", "tp1"}
+    bad = set(mods) - {"mtp3", "mtp1", "nomtp", "car", "pp2", "int4kv", "nohost", "b4k", "b2k", "u975", "u90", "fp8w", "ll128", "nvq", "dp2", "fipc", "hum", "fcar", "fp8o", "fp8c", "i8", "w4", "simple", "tree", "p2psys", "ltk", "ncdbg", "p2poff", "ch8", "ch16", "shmcpy", "dual", "nomps", "nanb", "tp1", "entry", "kv12g5", "hada", "adm"}
     if not head.startswith("n") or bad:
         raise ValueError(f"arm {spec!r}")
     mtp = 3 if "mtp3" in mods else 1 if "mtp1" in mods else 0 if "nomtp" in mods or "nanb" in mods else 2
@@ -127,8 +127,11 @@ def argv(spec: str, port: int = PORT, dual: bool = False) -> tuple[list, dict, i
     a = [fb.PY, "-m", "vllm.entrypoints.openai.api_server", "--model", model, "--host", "127.0.0.1", "--port", port,
          "--served-model-name", "fnx", "--distributed-executor-backend", "mp",
          *(["--quantization", "compressed-tensors"] if kind in CT else ["--quantization", "fp8"] if kind in ("bf16", "nanb") else []),
-         "--max-model-len", 81920, "--max-num-seqs", seqs, "--max-num-batched-tokens", batch,
-         "--gpu-memory-utilization", os.environ.get("Q27_DUAL_UTIL", "0.45") if dual else "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94",
+         # +entry: the 27B entry notebook's context (262,144) and cap (102,400, set in the client); +kv12g5: its fixed
+         # 12.5 GiB KV pool per GPU (build_notebook --kv-cache-gib 12.5) instead of a utilization fraction
+         "--max-model-len", 262144 if "entry" in mods else 81920, "--max-num-seqs", seqs, "--max-num-batched-tokens", batch,
+         *(["--kv-cache-memory-bytes", 13421772800] if "kv12g5" in mods else
+           ["--gpu-memory-utilization", os.environ.get("Q27_DUAL_UTIL", "0.45") if dual else "0.975" if "u975" in mods else "0.90" if "u90" in mods else "0.94"]),
          # cumem (VMM) buffers cannot be shared over CUDA IPC: custom / FlashInfer all-reduce failed graph capture with
          # custom_all_reduce.cuh:164 'invalid argument' (10-24), so those arms keep the stock allocator
          *([] if {"car", "fipc"} & set(mods) or dual else ["--enable-cumem-allocator"]),
@@ -186,6 +189,8 @@ def argv(spec: str, port: int = PORT, dual: bool = False) -> tuple[list, dict, i
         env.update(NCCL_DEBUG="INFO", NCCL_DEBUG_SUBSYS="INIT,ENV,TUNING")
     if "ltk" in mods:  # Son's top-k logits gather (arc2_fnx_plugins): the 24 ms AllGather is the full-vocab lm_head gather
         env["ARC2_FNX_LOGITS_TOPK"] = "20"
+    if "hada" in mods:  # the 27B entry's plugin env (build_notebook --fnx-plugins): INT4 KV row padding + preemption log
+        env.update(ARC2_FNX_HADA_PAD="128", ARC2_FNX_PREEMPT_LOG=str(fb.OUT / "preempt_log.jsonl"))
     return a, env, lanes
 
 
@@ -273,9 +278,12 @@ def arm(spec: str):
     secs = int(min(MINUTES * 60, fb.left() - 600))
     cmd = [sys.executable, "-u", fb.JOB / "direct_arm.py", "--challenges", fb.JOB / "arc-agi-2_evaluation_challenges.json",
            "--out", d / "client", "--targets", d / "targets.json", "--base-url", BASE, "--model", "fnx",
-           "--effort", "xhigh", "--max-tokens", 65536, "--attempts", 1, "--concurrency", lanes + 1,
+           "--effort", "xhigh", "--max-tokens", 102400 if "entry" in spec else 65536, "--attempts", 1,
+           "--concurrency", lanes if "adm" in spec else lanes + 1,
            "--seed-base", 20261024, "--template", fb.JOB / "arcprize_system_prompt.txt", "--deadline-seconds", secs,
-           "--chain-tests", "--context-tokens", 81920, "--min-useful-tokens", 1024]
+           "--chain-tests", "--context-tokens", 262144 if "entry" in spec else 81920, "--min-useful-tokens", 1024,
+           # +adm: the entry's KV-aware admission (build_notebook --admission-kv-high 0.85 --admission-floor 32)
+           *(["--admission-kv-high", 0.85, "--admission-floor", 32, "--admission-cooldown", 90] if "adm" in spec else [])]
     sampler = fb.vllm_metrics.Sampler(BASE, d / "metrics.jsonl")
     sampler.start()
     fb.event("client_start", arm=spec, lanes=lanes, seconds=secs)
