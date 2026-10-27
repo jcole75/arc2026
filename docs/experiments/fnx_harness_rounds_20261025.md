@@ -379,3 +379,12 @@ tier (2027). Entry notebooks inline direct_arm, so this reaches an entry only wh
 Recommendations sent to Son/Jack 05:00: saturation guard (admission `fewest,headroom`, kv-high 0.85, floor ≈ 40 lanes; or
 56 lanes / MTP off), s56h bundle (preemption-coupled hadacore failure), `ARC2_FNX_PREEMPT_LOG`; spend asks: 100-min visible
 canary (4–7 quota-h) first, the $50 replica only if the canary shows saturation. No NVARC shortening before measurement.
+
+## 10-27 12:35 CT — DRM full-172 (3090, w1280 g30 s3500 logical64 AIRV32) and the slot replay against FN
+DRM alone: **19/172** correct (attempt_1 = top; 11.0 %). Slot replay against FN's best full-172 run (sph-resume, 70/172;
+scripts/ensemble_slots.py; no NVARC eval answers available, so "merge" = FN with DRM filling FN's blank attempt_1):
+fn 70 · merge 73 · drm_s2 72 · drm_agree 72 · oracle 75. On the 105 outputs where FN's attempt_1 is wrong or blank, DRM's
+top answer is right on 5 (FN attempt_2 on 3). So DRM adds +2–3/172 on top of FN alone (≈ +1–2 points), before NVARC, which
+already fills FN's blanks in the entry and would overlap part of it. Consistent with the 21:10 dive's P4 (no source-ordered
+DRM slot for Nov 2) and its runtime cost (DRM needs ~15 h on a 3090 for 172; 3–4 L4x4-hours in an entry). Run dir
+/media/jcole75/8T/arc2026-runs/drm_w1280_g30_s3500_logical64_airv32_fulleval172_20261026; the 3090 is free again.
