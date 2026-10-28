@@ -11,3 +11,16 @@ A farm-v1 attempt failed because FNX_ACC_TP=1 was left out, so the server tried 
     FNX_DP2_INDEXER=bf16 BUDGET_SECONDS=15600 (box --hours 4.5)
 
 Score with: python3 scripts/farm_box_score.py <box dirs in b1..b4 order>
+
+## Select-mode arms (S1 / S2, 10-28)
+
+`h_variants_select.json` = farm v2 `baseline` + `S1` (arc2_loop `--mode select`, xhigh, 65,536 cap, 1 pass) + `S2`
+(same, 2 passes). Eval split as in farm c1, so swap two env values in the block above and keep the rest:
+
+    FNX_ACC_CHALLENGES=eval120_challenges.json FNX_ACC_TARGETS=h_farmc1_b<N>_targets.json
+    FNX_ACC_VARIANTS=h_variants_select.json
+
+Rebuild the bundle first (`python3 flashnext_vllm/jobs/fnx_acc/make_job.py`) so `_job/` carries the current arc2_loop.py.
+Score with `python3 scripts/farm_box_score.py <box dirs> --targets farm/h_farmc1_b{1..4}_targets.json
+--solutions data/arc-agi-2_evaluation_solutions.json`. S2 sends two requests per output, so it needs about twice the
+lanes of S1 inside the same window.
