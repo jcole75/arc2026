@@ -24,10 +24,18 @@ for i in $(seq 60); do [ $(nvidia-smi --query-gpu=memory.used --format=csv,nohea
 echo "$(ct) old run stopped (GPU $(nvidia-smi --query-gpu=memory.used --format=csv,noheader | head -1)); staging new code" >> $LOG
 mkdir -p $R/pre_q91 && cp $R/q71_fnrl_check.sh $R/q90_stop1810.sh $R/pre_q91/ && cp $R/src/scripts/router_kd/{fn_rl,lora,checkpoint}.py $R/pre_q91/
 cp $P/fn_rl.py $P/lora.py $P/checkpoint.py $R/src/scripts/router_kd/ && cp $P/q71_fnrl_check.sh $P/q90_stop1810.sh $R/
-tmux new-session -d -s arc2-fnrl-stop1810b "WAITSESS=arc2-fnrl-q91 bash $R/q90_stop1810.sh"
-cd $R && env NOSCHED=1 RLOUT=$RL SKIPCHECK=1 MASKN=keep192_reapsum_tau STOP_CT=19:40 STEPS=40 SAVE=1 LANES=64 TPS=8 \
-  PGTOK=headtail PGMAX=12288 PGHEAD=4096 KPARITY=${KPARITY:-4} REWARD=correct_len TRAINGROUPS=mixed SAMPLER=weighted COOLDOWN=3 \
-  PAIREDSTOP=0 ESTOP=0 BASERATES=$R/base_rates.json FULLCHECK=0 FN_RL_EXACT_PIN=0 bash q71_fnrl_check.sh >> $LOG 2>&1
+claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU free \(|RELEASE|NO CLAIM)" $SCHED | tail -1); echo "$last" | grep -q "ARC-3: CLAIMS GPU"; }
+# attempt 1 runs the info-only fla parity; if it ends without saving a step (a Triton fault can kill the process), attempt 2 runs without it
+for KP in ${KPARITY:-4} 0; do
+  KS=$(latest); echo "$(ct) launching q71 (KPARITY=$KP) from step $KS" >> $LOG
+  tmux kill-session -t arc2-fnrl-stop1810b 2>/dev/null; tmux new-session -d -s arc2-fnrl-stop1810b "WAITSESS=arc2-fnrl-q91 bash $R/q90_stop1810.sh"
+  cd $R && env NOSCHED=1 RLOUT=$RL SKIPCHECK=1 MASKN=keep192_reapsum_tau STOP_CT=19:40 STEPS=40 SAVE=1 LANES=64 TPS=8 \
+    PGTOK=headtail PGMAX=12288 PGHEAD=4096 KPARITY=$([ $KP = 0 ] || echo $KP) REWARD=correct_len TRAINGROUPS=mixed SAMPLER=weighted COOLDOWN=3 \
+    PAIREDSTOP=0 ESTOP=0 BASERATES=$R/base_rates.json FULLCHECK=0 FN_RL_EXACT_PIN=0 bash q71_fnrl_check.sh >> $LOG 2>&1
+  echo "$(ct) q71 ended rc=$? at step $(latest)" >> $LOG
+  [ "$(latest)" = "$KS" ] && [ $KP != 0 ] && [ $(date +%s) -lt $(TZ=America/Chicago date -d "today 16:50" +%s) ] && ! claimed || break
+  sudo -n docker rm -f arc2-fnrl-train arc2-fnrl-serve >/dev/null 2>&1; sleep 30
+done
 echo "$(ct) restarted run ended rc=$?; last saved step $(latest)" >> $LOG
 sudo -n docker rm -f arc2-fnrl-train arc2-fnrl-serve >/dev/null 2>&1
 echo "- $(TZ=America/Chicago date '+%F %H:%M') ARC-2: RELEASE $NAME0 (GPU free; keep192 RL ended at step $(latest))" >> $SCHED
