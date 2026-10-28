@@ -48,6 +48,9 @@ ARMS = {"ssm32": ("int4_per_token_head", ["--mamba-ssm-cache-dtype", "float32"],
         # FULL: serve the downloaded checkpoint as is (no prune, no requant): bf16 full models such as
         # bottlecapai/ThinkingCap-Qwen3.8-Flash-Next on a 4x RTX PRO 6000 box (set FNX_ACC_REPO / FNX_ACC_REV).
         "full_bf16_fp8kv": ("fp8_e4m3", ["--mamba-ssm-cache-dtype", "float32"], "FULL"),
+        # Qwen's own checkpoint (FNX_ACC_REPO, e.g. Qwen/Qwen3.8-Flash-Next-FP8) with an unquantized (BF16) KV cache:
+        # the non-quantized reference bench (Lattice 10-28)
+        "full_bf16kv": ("auto", ["--mamba-ssm-cache-dtype", "float32"], "FULL"),
         # MTP speculative decoding (vLLM 0.30 has qwen4_exp_mtp; the pruned dir keeps the mtp.* tensors untouched, all 512
         # MTP experts). SGLang MTP-3 doubled per-lane speed on 10-17 but the box was lane-starved then; with FP8 KV
         # (20 lanes) the two may stack. Set FNX_ACC_SPEC_MULT=3 so CUDA-graph sizes cover lanes x (1 + 2 draft tokens).
@@ -170,6 +173,8 @@ def run_arm(arm):
             i = argv.index("--moe-backend")
             del argv[i:i + 2]
         env.pop("ARC2_FNX_QUANT_HC", None)
+        if kv == "auto":  # BF16 KV: the FP8 QSA main-KV plugin must stay off
+            env.pop("ARC2_FNX_QSA_FP8KV", None)
     if "mtp" in arm and "--moe-backend" in argv:
         # fnxacc-032: the MTP draft layer's experts are the checkpoint's untouched bf16 tensors; a global
         # --moe-backend marlin aborts with "not supported for unquantized MoE". Let vLLM choose per layer
