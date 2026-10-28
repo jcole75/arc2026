@@ -29,6 +29,7 @@ import argparse
 import contextlib
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -61,8 +62,34 @@ class Offloader:
                         self.slots.append((coll, k))
         self.device = device
         self.host = {}
+        self.arena = None
+
+    def _arena_views(self):
+        """One page-locked host arena at the exact total size, carved into a view per slot.  torch's pinned allocator rounds every
+        block up to a power of two (Son 10-26: a 25.6 GB PLE table took 32 GiB), which on the 176 GB RTX box's container cap
+        is the difference between fitting and an OOM kill (fnxrl192-002).  None if registering fails (stock pinned tensors then)."""
+        import mmap
+
+        import numpy as np
+
+        sizes = [coll[k].numel() * coll[k].element_size() for coll, k in self.slots]
+        offs, total = [], 0
+        for n in sizes:
+            offs.append(total)
+            total += -(-n // 512) * 512
+        if not total or not torch.cuda.is_available():
+            return None
+        owner = np.frombuffer(mmap.mmap(-1, total), dtype=np.uint8)
+        buf = torch.from_numpy(owner)
+        if torch.cuda.cudart().cudaHostRegister(buf.data_ptr(), total, 0).value != 0:
+            return None
+        self.arena = (owner, buf, total)
+        return {(id(coll), k): buf[o:o + n].view(coll[k].dtype).view(coll[k].shape)
+                for (coll, k), o, n in zip(self.slots, offs, sizes)}
 
     def offload(self):
+        if not self.host and os.environ.get("FN_RL_EXACT_PIN", "1") == "1":
+            self.host = self._arena_views() or {}
         for coll, k in self.slots:
             t = coll[k]
             if t.device.type == "cuda":
