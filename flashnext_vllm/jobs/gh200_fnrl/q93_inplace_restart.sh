@@ -32,7 +32,7 @@ for f in $P/q71_fnrl_check.sh $P/q90_stop1810.sh $P/*.json; do [ -e "$f" ] && cp
 # RUNENV) instead of releasing the GPU (10-28 10:07: a crash released it and ARC-3's waiter claimed the rest of the day)
 for KP in 1 0 0; do
   KS=$(latest); echo "$(ct) launching q71 from step $KS (attempt env: $([ $KP = 1 ] && echo "$RUNENV" || echo none))" >> $LOG
-  tmux kill-session -t arc2-fnrl-stop1810b 2>/dev/null; tmux new-session -d -s arc2-fnrl-stop1810b "WAITSESS=${WAITSESS:-arc2-fnrl-q93} ENDSPEC='${ENDSPEC:-today 18:10}' bash $R/q90_stop1810.sh"
+  tmux kill-session -t arc2-fnrl-stop1810b 2>/dev/null; tmux new-session -d -s arc2-fnrl-stop1810b "WAITSESS=${WAITSESS:-arc2-fnrl-q93} ENDSPEC='${ENDSPEC:-today 18:10}' STEPMIN=${STEPMIN:-80} bash $R/q90_stop1810.sh"
   cd $R && env NOSCHED=1 RLOUT=$RL SKIPCHECK=1 MASKN=keep192_reapsum_tau STOP_CT="${STOP_CT:-19:40}" STEPS=40 SAVE=1 LANES=64 TPS=8 \
     PGTOK=headtail PGMAX=12288 PGHEAD=4096 REWARD=correct_len TRAINGROUPS=mixed SAMPLER=weighted COOLDOWN=3 \
     PAIREDSTOP=0 ESTOP=0 BASERATES=$R/base_rates.json FULLCHECK=0 FN_RL_EXACT_PIN=0 $([ $KP = 1 ] && echo "$RUNENV") \
