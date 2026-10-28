@@ -19,10 +19,14 @@ Rules (fixed before any run):
 - Verdict at a look: retire at >= RETIRE_BLOCKS blocks below the RETIRE_PCT percentile; candidate at >=
   CANDIDATE_BLOCKS blocks at or above CANDIDATE_PCT. A candidate is only a screening result: promotion needs the
   paired confirmation run on the 172 eval outputs. family_wise_bar (1 - 0.05 / ideas) is reported for reference.
-- Multiple ideas: screening is deliberately lenient (about 1 in 10 null ideas reach "candidate"); the confirmation
-  run on untouched tasks is the multiplicity control.
+- Multiple ideas and repeated looks (simulated 10-27, 6 looks to 120 blocks, 200-300 runs each, heterogeneous task
+  difficulty): a no-effect idea ends as candidate 14%, retired 26%; a +10-point idea candidate 68%, retired 4%; a
+  -10-point idea retired 85%. Screening stays lenient on purpose: the paired confirmation run on the untouched 172
+  outputs is the multiplicity control, and every candidate must pass it.
+- Ties: blocks with no difference count as d = 0; a farm of all ties reads the 50th percentile.
 - Do-nothing calibration: the do-nothing arm is scored like any idea. At every look its percentile must stay inside
-  [NOOP_LOW, NOOP_HIGH]; outside that, calibration_warning is set and the farm should pause for review.
+  [NOOP_LOW, NOOP_HIGH]; outside that, calibration_warning is set and the farm should pause for review. With the
+  1-99 band a no-effect control pauses the farm falsely about 6% of the time over 6 looks (5-95 gave 23%).
 - Infrastructure failures are kept, not hidden: status infra_retry marks a failed job that will be retried (its rows
   are not scored), infra_failed marks retries exhausted. Each such row names the arm whose job failed. The report
   gives each arm's failed jobs and rate next to the baseline's; an arm with INFRA_MIN_FAILS or more failures at more
@@ -36,10 +40,10 @@ import json
 import random
 import sys
 
-RETIRE_BLOCKS, RETIRE_PCT = 20, 0.25
-CANDIDATE_BLOCKS, CANDIDATE_PCT = 40, 0.90
+RETIRE_BLOCKS, RETIRE_PCT = 20, 0.15
+CANDIDATE_BLOCKS, CANDIDATE_PCT = 40, 0.95
 LOOK_EVERY = 20
-NOOP_LOW, NOOP_HIGH = 0.05, 0.95
+NOOP_LOW, NOOP_HIGH = 0.01, 0.99
 INFRA_MIN_FAILS, INFRA_RATIO = 3, 2.0
 PERMUTATIONS = 20000
 
