@@ -73,6 +73,7 @@ def main():
         manifest[name] = hashlib.sha256(data).hexdigest()
     wheel(ROOT / "fnx/plugins", out, extra=["arc2_fnx_plugins/dp_tp_moe.py", "arc2_fnx_plugins/oom_margin.py"])
     wheel(ROOT / "jobs/fnx_dp2/dptp_entry", out, extra=["pyproject.toml"])
+    wheel(ROOT / "jobs/fnx_s48_kaggle/plugin", out)   # arc2_fnx_load (Son's PLE exact-size pinning); fnx_boot installs it only with FNX_BOOT_FNX_LOAD=1
     (out / "src/scripts/router_kd").mkdir(parents=True)   # router_kd for rl_check.py's HF side (imports scripts.router_kd)
     (out / "src/scripts/__init__.py").write_text("")
     for f in sorted((ROOT / "router_kd").glob("*.py")):

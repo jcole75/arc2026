@@ -186,6 +186,8 @@ def run_arm(arm):
         server_env["VLLM_SERVER_DEV_MODE"] = "1"
     if arm == "rltrain":   # leave room for the trainer's CUDA context + LoRA/optimizer when the server wakes
         argv[argv.index("--gpu-memory-utilization") + 1] = os.environ.get("FNX_RL_UTIL", "0.85")
+        if os.environ.get("FNX_RL_PLE_REGISTER") == "1":   # exact-size PLE pinning (needs FNX_BOOT_FNX_LOAD=1): ~17 GB host RAM at TP1
+            server_env["ARC2_FNX_PLE_REGISTER"] = "1"
     if "--moe-backend" in arm_extra and "humming" in arm_extra:
         # fnxacc-0010: humming's NVRTC JIT died with "failed to open libnvrtc-builtins.so.13.0" in the plain
         # vllm==0.30.0 venv. humming-kernels[cu13] pulls the nvrtc runtime (+builtins); put every pip CUDA lib dir on

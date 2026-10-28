@@ -138,6 +138,9 @@ def phase_env():
     wheels = sorted(JOB.glob("arc2_fnx_plugins-*.whl"))  # env-gated: inert unless its ARC2_FNX_* switch is set
     if wheels:
         run(uv + ["pip", "install", "--python", PY, "--no-deps", "--reinstall", wheels[-1]], log=d / "pip.log")
+    load_wheels = sorted(JOB.glob("arc2_fnx_load-*.whl"))  # opt-in: its overlay loader registers a load format in every process
+    if load_wheels and os.environ.get("FNX_BOOT_FNX_LOAD") == "1":
+        run(uv + ["pip", "install", "--python", PY, "--no-deps", "--reinstall", load_wheels[-1]], log=d / "pip.log")
     run(uv + ["cache", "clean"], log=d / "venv.log", check=False)  # disk is tight
     run([PY, "-m", "pip", "freeze"], log=d / "pip_freeze.txt", check=False)
     probe = ("import json, torch, vllm\nn = torch.cuda.device_count()\n"
