@@ -56,7 +56,12 @@
    "--passes",
    "1",
    "--exec-seconds",
-   "10"
+   "10",
+   "--tail-resume",
+   "--tail-resume-total",
+   "98304",
+   "--tail-force-tokens",
+   "4096"
   ]
  },
  {
@@ -73,7 +78,12 @@
    "--passes",
    "2",
    "--exec-seconds",
-   "10"
+   "10",
+   "--tail-resume",
+   "--tail-resume-total",
+   "98304",
+   "--tail-force-tokens",
+   "4096"
   ]
  }
 ]

@@ -25,6 +25,8 @@ def test_select_arms_defined():
         assert v["harness"] == "arc2_loop.py"
         assert a[a.index("--mode") + 1] == "select" and a[a.index("--effort") + 1] == "xhigh"
         assert a[a.index("--select-tokens") + 1] == "65536" and a[a.index("--passes") + 1] == passes
+        assert "--tail-resume" in a and a[a.index("--tail-resume-total") + 1] == "98304", "baseline's tail budget"
+        assert a[a.index("--tail-force-tokens") + 1] == "4096"
 
 
 def test_bundle_ships_select_arms():

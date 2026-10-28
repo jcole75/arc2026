@@ -22,7 +22,9 @@ Accepts direct_arm-style flags it does not use (parse_known_args) so it drops in
 request per (task, test input, pass) asks for the direct answer grid AND a transform(grid) in the same reply (no follow-up
 turn, which Flash-Next cannot do). The program is run on every demonstration; when all pass, its test output is the
 candidate ahead of the direct answer, otherwise the direct answer stands alone. attempt_1 / attempt_2 = verified program
-outputs first, then direct answers, deduplicated.
+outputs first, then direct answers, deduplicated. --tail-resume (the farm baseline's capped-output recovery): once every
+first pass is done, a request that hit --select-tokens inside thinking with no answer continues its own reasoning up to
+--tail-resume-total tokens, then FORCE_ANSWER leaves --tail-force-tokens for the grid and program.
 
 Usage: arc2_loop.py --challenges c.json --out dir --base-url URL --model fnx [--targets t.json] [--concurrency N]
        [--seed-base S] [--deadline-seconds D] [--turns 8] [--turn-tokens 16384] [--passes 2] [--effort medium]
@@ -326,32 +328,14 @@ def run_loop(a, tid, task, pass_no, seed, deadline, rec_out):
     return outs, source
 
 
-def run_select(a, tid, task, j, pass_no, seed, deadline, rec_out):
-    """One request: direct answer + transform in the same reply. Returns [(source, grid)] best first."""
-    left = deadline - time.time()
-    if left < 60:
-        return []
-    body = {"model": a.model, "max_tokens": a.select_tokens, "temperature": a.temperature, "top_p": 0.95, "top_k": 20,
-            "seed": seed, "chat_template_kwargs": {"reasoning_effort": a.effort},
-            "messages": [{"role": "system", "content": SELECT_SYSTEM}, {"role": "user", "content": select_prompt(task, j)}]}
-    t0 = time.time()
-    try:
-        r = post(a.base_url, body, min(left, 3600))
-    except Exception as e:  # noqa: BLE001
-        rec_out({"task": tid, "test_index": j, "pass": pass_no, "error": str(e)[:300]})
-        return []
-    ch = r["choices"][0]
-    content = ch["message"].get("content") or ""
-    usage = r.get("usage") or {}
-    rec_out({"task": tid, "test_index": j, "pass": pass_no, "turn": 0, "usage": usage, "finish": ch.get("finish_reason"),
-             "seconds": round(time.time() - t0, 1)})
+def judge(a, task, j, content):
+    """Score one select reply: run its program on every demonstration. Returns (cands best first, summary fields)."""
     # the written answer, ignoring lists inside the program (an untagged fence holding only the grid is kept)
     direct = last_grid(CODE.sub(lambda m: "" if "def " in m.group(1) else m.group(0), content))
     cands, passed, prog = [], -1, None
     code = [c for c in CODE.findall(content) if "def " in c]
     if code:
-        sub = dict(task, test=[task["test"][j]])
-        sb = Sandbox(sub)
+        sb = Sandbox(dict(task, test=[task["test"][j]]))
         try:
             res = sb.ask({"op": "exec", "code": code[-1], "secs": a.exec_seconds},
                          a.exec_seconds * (len(task["train"]) + 2) + 10)
@@ -364,10 +348,106 @@ def run_select(a, tid, task, j, pass_no, seed, deadline, rec_out):
             cands.append(("verified", prog))
     if direct is not None and direct != prog:
         cands.append(("text", direct))
-    rec_out({"task": tid, "test_index": j, "pass": pass_no, "loop": True, "mode": "select",
-             "source": cands[0][0] if cands else "none", "has_code": bool(code), "demos_passed": passed,
-             "n_train": len(task["train"]), "agree": prog is not None and prog == direct,
-             "tokens": usage.get("completion_tokens") or 0})
+    return cands, {"source": cands[0][0] if cands else "none", "has_code": bool(code), "demos_passed": passed,
+                   "n_train": len(task["train"]), "agree": prog is not None and prog == direct}
+
+
+def run_select(a, tid, task, j, pass_no, seed, deadline, rec_out):
+    """One request: direct answer + transform in the same reply. Returns ([(source, grid)] best first, saved): saved
+    holds a request that hit its cap inside thinking with no answer, for --tail-resume."""
+    left = deadline - time.time()
+    if left < 60:
+        return [], None
+    body = {"model": a.model, "max_tokens": a.select_tokens, "temperature": a.temperature, "top_p": 0.95, "top_k": 20,
+            "seed": seed, "chat_template_kwargs": {"reasoning_effort": a.effort},
+            "messages": [{"role": "system", "content": SELECT_SYSTEM}, {"role": "user", "content": select_prompt(task, j)}]}
+    t0 = time.time()
+    try:
+        r = post(a.base_url, body, min(left, 3600))
+    except Exception as e:  # noqa: BLE001
+        rec_out({"task": tid, "test_index": j, "pass": pass_no, "error": str(e)[:300]})
+        return [], None
+    ch = r["choices"][0]
+    msg = ch["message"]
+    content, reasoning = msg.get("content") or "", msg.get("reasoning_content") or msg.get("reasoning") or ""
+    usage = r.get("usage") or {}
+    rec_out({"task": tid, "test_index": j, "pass": pass_no, "turn": 0, "usage": usage, "finish": ch.get("finish_reason"),
+             "seconds": round(time.time() - t0, 1)})
+    cands, info = judge(a, task, j, content)
+    tokens = usage.get("completion_tokens") or 0
+    saved = None
+    if not cands and ch.get("finish_reason") == "length" and reasoning:
+        saved = {"tid": tid, "j": j, "pass": pass_no, "seed": seed, "messages": body["messages"], "reasoning": reasoning,
+                 "tokens": tokens}
+    rec_out({"task": tid, "test_index": j, "pass": pass_no, "loop": True, "mode": "select", **info, "tokens": tokens,
+             "capped": saved is not None})
+    return cands, saved
+
+
+def post_path(base, path, body, timeout=3600):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+# the farm baseline's forced-answer phrase (direct_arm_r64farm FORCE_ANSWER), so a forced select answer reads the same
+FORCE_ANSWER = "\n\nI must stop thinking now and give my final answer.\n</think>\n\n"
+
+
+def resume_select(a, task, saved, deadline, rec_out):
+    """--tail-resume for select mode, after every first pass: a request that hit --select-tokens inside thinking with
+    no answer continues its own reasoning (chat prompt + reasoning as a raw completion) up to --tail-resume-total
+    tokens in all; if it still thinks at that limit, FORCE_ANSWER closes the thinking and --tail-force-tokens are left
+    for the answer grid and program. Mirrors the farm baseline's --tail-resume / --tail-force-tokens."""
+    tid, j, p = saved["tid"], saved["j"], saved["pass"]
+    rec = {"task": tid, "test_index": j, "pass": p, "turn": 1, "tail": True, "resumed": True,
+           "first_pass_tokens": saved["tokens"]}
+    if deadline - time.time() < 60:
+        rec_out(dict(rec, finish="no_time"))
+        return []
+    kw = {"model": a.model}
+    force = a.tail_force_tokens
+    t0 = time.time()
+    try:
+        prompt = post_path(a.base_url, "/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
+                                                     "chat_template_kwargs": {"reasoning_effort": a.effort}})["tokens"]
+        text = saved["reasoning"]
+        if "<think>" not in post_path(a.base_url, "/detokenize", {**kw, "tokens": prompt[-8:]}).get("prompt", ""):
+            text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
+        reasoning = post_path(a.base_url, "/tokenize", {**kw, "prompt": text, "add_special_tokens": False})["tokens"]
+        extra = min(a.tail_resume_total - saved["tokens"], a.context_tokens - len(prompt) - len(reasoning) - 64 - force)
+        body = {**kw, "skip_special_tokens": False, "seed": saved["seed"], "temperature": a.temperature, "top_p": 0.95,
+                "top_k": 20}
+        usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+        def add(u):
+            for k in usage:
+                usage[k] += (u or {}).get(k) or 0
+        out_text, finish = "", "length"
+        if extra >= 256:
+            c = post_path(a.base_url, "/v1/completions", dict(body, prompt=prompt + reasoning, max_tokens=extra),
+                          max(60, deadline - time.time()))
+            out_text, finish = c["choices"][0].get("text") or "", c["choices"][0].get("finish_reason")
+            add(c.get("usage"))
+        forced = False
+        if "</think>" not in out_text and finish == "length" and force > 0:
+            more = post_path(a.base_url, "/tokenize", {**kw, "prompt": out_text + FORCE_ANSWER,
+                                                       "add_special_tokens": False})["tokens"]
+            f = post_path(a.base_url, "/v1/completions", dict(body, prompt=prompt + reasoning + more, max_tokens=force),
+                          max(60, deadline - time.time()))
+            out_text += FORCE_ANSWER + (f["choices"][0].get("text") or "")
+            finish = f["choices"][0].get("finish_reason")
+            add(f.get("usage"))
+            forced = True
+    except Exception as e:  # noqa: BLE001
+        rec_out(dict(rec, error=str(e)[:300]))
+        return []
+    content = out_text.split("</think>", 1)[1].split("<|im_end|>", 1)[0] if "</think>" in out_text else ""
+    rec_out(dict(rec, usage=usage, finish=finish, forced=forced, resume_tokens=max(0, extra),
+                 seconds=round(time.time() - t0, 1)))
+    cands, info = judge(a, task, j, content)
+    rec_out({"task": tid, "test_index": j, "pass": p, "loop": True, "mode": "select", "tail": True, **info,
+             "forced": forced, "tokens": saved["tokens"] + usage["completion_tokens"]})
     return cands
 
 
@@ -392,6 +472,11 @@ def main():
     ap.add_argument("--exec-seconds", type=int, default=10)
     ap.add_argument("--mode", default="loop", choices=("loop", "select"))
     ap.add_argument("--select-tokens", type=int, default=65536)
+    ap.add_argument("--tail-resume", action="store_true",
+                    help="select mode: after every first pass, capped no-answer requests continue their own reasoning")
+    ap.add_argument("--tail-resume-total", type=int, default=98304, help="first pass + resume tokens per output")
+    ap.add_argument("--tail-force-tokens", type=int, default=4096,
+                    help="tokens left for the forced answer grid + program after FORCE_ANSWER (0: no forcing)")
     a, _ = ap.parse_known_args()
     a.effort = a.effort or ("xhigh" if a.mode == "select" else "medium")
     ch = json.load(open(a.challenges))
@@ -413,6 +498,7 @@ def main():
 
     rank = {"verified": 0, "partial": 1, "text": 2}
     cands = {}  # (tid, test index) -> [(rank, pass, grid)]
+    capped = []  # select mode: first-pass requests that hit their cap inside thinking (for --tail-resume)
 
     if a.mode == "select":
         jobs = [(tid, j, p) for p in range(1, a.passes + 1) for tid in tids for j in range(len(ch[tid]["test"]))]
@@ -423,7 +509,11 @@ def main():
         tid, j, p = job
         seed = a.seed_base + p * 7919 + sum(map(ord, tid)) % 1000
         if a.mode == "select":
-            got = [(j, src, g) for src, g in run_select(a, tid, ch[tid], j, p, seed * 10 + j, deadline, rec_out)]
+            res, saved = run_select(a, tid, ch[tid], j, p, seed * 10 + j, deadline, rec_out)
+            got = [(j, src, g) for src, g in res]
+            if saved is not None:
+                with lock:
+                    capped.append(saved)
         else:
             outs, src = run_loop(a, tid, ch[tid], p, seed, deadline, rec_out)
             got = [(k, src, g) for k, g in enumerate(outs)]
@@ -454,8 +544,17 @@ def main():
 
     with lock:
         write_submission()
+    def tail_work(saved):
+        got = resume_select(a, ch[saved["tid"]], saved, deadline, rec_out)
+        with lock:
+            for src, g in got:
+                cands.setdefault((saved["tid"], saved["j"]), []).append((rank.get(src, 3), saved["pass"], g))
+            write_submission()
+
     with ThreadPoolExecutor(max(1, a.concurrency)) as ex:
         list(ex.map(work, jobs))
+        if a.mode == "select" and a.tail_resume:  # like the baseline's tail: only once the first passes are done
+            list(ex.map(tail_work, sorted(capped, key=lambda x: (x["pass"], x["tid"], x["j"]))))
     rec_f.close()
 
 
