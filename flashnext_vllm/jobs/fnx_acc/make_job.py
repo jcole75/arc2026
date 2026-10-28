@@ -17,8 +17,8 @@ ROOT = HERE.parents[1]  # flashnext_vllm/
 REPO = ROOT.parent
 FILES = {
     # idea farm box batch (Lattice 10-28): r64 farm harness, Son's keep256_reap mask, arms and task splits
-    "direct_arm_r64farm.py": HERE / "farm/direct_arm_r64farm.py", "h_r64_base.txt": HERE / "farm/h_r64_base.txt",
-    "keep256_reap.json": HERE / "farm/keep256_reap.json", "h_variants_farm_v1.json": HERE / "farm/h_variants_farm_v1.json",
+    "direct_arm_r64farm.py": HERE / "farm/direct_arm_r64farm.py", "arc2_loop.py": REPO / "scripts/arc2_loop.py", "h_r64_base.txt": HERE / "farm/h_r64_base.txt",
+    "keep256_reap.json": HERE / "farm/keep256_reap.json", "h_variants_farm_v1.json": HERE / "farm/h_variants_farm_v1.json", "h_variants_farm_v2.json": HERE / "farm/h_variants_farm_v2.json",
     "h_farm_b1_targets.json": HERE / "farm/h_farm_b1_targets.json",
     "h_farm_b2_targets.json": HERE / "farm/h_farm_b2_targets.json",
     "h_farm_b3_targets.json": HERE / "farm/h_farm_b3_targets.json",

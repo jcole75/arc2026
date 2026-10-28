@@ -349,6 +349,8 @@ def run_arm(arm):
             vc[vc.index("--out") + 1] = str(direct / f"v_{v['name']}")
             vc[vc.index("--template") + 1] = str(fb.JOB / ("h_" + v["template"]))
             vc[vc.index("--concurrency") + 1] = str(len(json.loads(TARGETS.read_text())))
+            if v.get("harness"):  # per-variant client script (idea farm 10-28: arc2_loop.py coding loop)
+                vc[2] = str(fb.JOB / v["harness"])
             va = [str(x) for x in v.get("args", [])]
             if NO_RESUME & set(va) or ("--attempts" in va and va[va.index("--attempts") + 1] != "1"):
                 if "--resume" in vc:  # FNX_ACC_STRIP may already have dropped it (farm-v1r crash 10-28)
