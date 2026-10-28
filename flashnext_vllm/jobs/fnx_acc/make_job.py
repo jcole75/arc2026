@@ -38,6 +38,7 @@ FILES = {
     "keep384_reapsum_tau.json": ROOT / "masks/reap_arc2/keep384_reapsum_tau.json",
     "keep320_reapsum_tau.json": ROOT / "masks/reap_arc2/keep320_reapsum_tau.json",
     "keep256_reapsum_tau.json": ROOT / "masks/reap_arc2/keep256_reapsum_tau.json",  # Jack 10-23: REAP-256 panel
+    "keep192_reapsum_tau.json": ROOT / "masks/reap_arc2_deep/keep192_reapsum_tau.json",  # keep192 RL holdout gates
     "arc-agi-2_training_challenges.json": REPO / "data/arc-agi-2_training_challenges.json",
     "direct_arm.py": REPO / "scripts/direct_arm.py", "arcprize_system_prompt.txt": REPO / "scripts/arcprize_system_prompt.txt",
     "eval120_challenges.json": REPO / "data/arc-agi-2_evaluation_challenges.json",
