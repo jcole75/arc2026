@@ -2,7 +2,7 @@
 # Stop the q89 keep192 RL resume cleanly before ARC-3's 18:15 CT block (10-28): after each completed step (adapter_stepK/optimizer.pt
 # stable for 60 s), stop if the next step cannot finish by 18:10 (step ~ STEPMIN min); hard stop at 18:10, never mid-save.
 RL=/lambda/nfs/east-3/arc2026-drm/runs/fnrl_check_20261027_0750/rl; LOG=/home/ubuntu/runs/q90_stop1810.txt
-END=$(TZ=America/Chicago date -d "today 18:10" +%s); STEPMIN=${STEPMIN:-80}
+END=$(TZ=America/Chicago date -d "${ENDSPEC:-today 18:10}" +%s)   # ENDSPEC e.g. "tomorrow 07:50" (10-28 overnight); STEPMIN=${STEPMIN:-80}
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 latest() { ls -d $RL/adapter_step* 2>/dev/null | sed 's/.*step//' | sort -n | tail -1; }
 # a step is complete once rl_log.jsonl records it (written after adapter, optimizer, groups.jsonl and merged_stepK) and is 30 s old
