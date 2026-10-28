@@ -1,0 +1,36 @@
+[
+ {
+  "name": "C1",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261121"
+  ]
+ },
+ {
+  "name": "W1",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261121",
+   "--nogrid-resume"
+  ]
+ },
+ {
+  "name": "C2",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261122"
+  ]
+ },
+ {
+  "name": "W2",
+  "template": "v00_base.txt",
+  "args": [
+   "--seed-base",
+   "20261122",
+   "--nogrid-resume"
+  ]
+ }
+]

@@ -68,6 +68,8 @@ def main():
         FILES[name] = Path(path)
     for f in sorted((HERE.parent / "fnx_acc_k340" / "harness").glob("*")):  # harness search (10-24): flat h_<name> files
         FILES["h_" + f.name] = f
+    for f in sorted((HERE / "farm").glob("h_*.json")):  # idea-farm arms and task splits, shipped under their own names
+        FILES.setdefault(f.name, f)
     out = HERE / "_job"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)

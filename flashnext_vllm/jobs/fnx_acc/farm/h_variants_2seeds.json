@@ -1,0 +1,1 @@
+[{"name": "H1", "template": "v00_base.txt", "args": ["--seed-base", "20261121"]}, {"name": "H2", "template": "v00_base.txt", "args": ["--seed-base", "20261122"]}]
