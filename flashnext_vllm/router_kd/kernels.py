@@ -42,14 +42,17 @@ def reference(name: str):
     return inspect.unwrap(_ORIGINAL[name])
 
 
-def segmented_gated_delta(orig, segment_tokens: int = 2048):
+def segmented_gated_delta(orig, segment_tokens: int = 2048, chunk_override: int | None = None):
     """``orig`` (the PyTorch chunked recurrence) in checkpointed segments of ``segment_tokens``; exact math, the recurrent state carried
-    between segments with gradient (same as scripts/train_flashnext_sft.segmented_gated_delta)."""
+    between segments with gradient (same as scripts/train_flashnext_sft.segmented_gated_delta).  ``chunk_override`` replaces the caller's
+    ``chunk_size`` (64): the same recurrence with fewer, larger steps of its sequential scan (10-28: the scan's ~5 small ops per 64-token
+    chunk made the trainer launch-bound, GPU ~46% busy)."""
     import torch  # noqa: PLC0415
     from torch.utils.checkpoint import checkpoint  # noqa: PLC0415
 
     def segmented(query, key, value, g, beta, chunk_size=64, initial_state=None, output_final_state=False, use_qk_l2norm_in_kernel=False,
                   **kw):
+        chunk_size = int(chunk_override or chunk_size)
         seg = max(chunk_size, (int(segment_tokens) // chunk_size) * chunk_size)
 
         def block(qq, kk, vv, gg, bb, st):
@@ -67,7 +70,7 @@ def segmented_gated_delta(orig, segment_tokens: int = 2048):
     return segmented
 
 
-def set_profile(profile: str, *, segment_tokens: int = 2048) -> dict[str, Any]:
+def set_profile(profile: str, *, segment_tokens: int = 2048, gdn_chunk: int | None = None) -> dict[str, Any]:
     """Switch the module-level kernels; returns :func:`describe`."""
     _remember()
     m = _module()
@@ -78,7 +81,7 @@ def set_profile(profile: str, *, segment_tokens: int = 2048) -> dict[str, Any]:
         for name in NAMES:
             setattr(m, name, reference(name))
         if profile == "torch_segmented":
-            m.torch_chunk_gated_delta_rule = segmented_gated_delta(reference("torch_chunk_gated_delta_rule"), segment_tokens)
+            m.torch_chunk_gated_delta_rule = segmented_gated_delta(reference("torch_chunk_gated_delta_rule"), segment_tokens, gdn_chunk)
     else:
         raise ValueError(f"unknown kernel profile {profile!r}")
     return describe(profile)

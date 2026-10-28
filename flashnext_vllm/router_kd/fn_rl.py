@@ -188,14 +188,15 @@ def pg_backward(model, prompt_ids, ids, *, scale, max_window, margin, chunk, tok
 def train_cfg(a, over: dict | None = None) -> dict:
     """The training-pass settings parity compares: GDN kernel profile, torch_segmented segment, prefill chunk, experts per dequant block,
     decoder-layer gradient checkpointing.  ``over`` (e.g. --parity-candidate) replaces some of them."""
-    c = {"kernels": a.kernels, "segment": a.segment_tokens, "chunk": a.chunk, "block": w4.default_expert_path()["block"], "ckpt": True}
+    c = {"kernels": a.kernels, "segment": a.segment_tokens, "chunk": a.chunk, "block": w4.default_expert_path()["block"], "ckpt": True,
+         "gdn_chunk": 64}
     c.update(over or {})
     return c
 
 
 def apply_cfg(model, c: dict) -> dict:
     """Switch an already-loaded model to the settings ``c`` (all runtime attributes; weights untouched); returns the bound kernels."""
-    bound = kernels.set_profile(c["kernels"], segment_tokens=int(c["segment"]))["bound"]
+    bound = kernels.set_profile(c["kernels"], segment_tokens=int(c["segment"]), gdn_chunk=int(c["gdn_chunk"]))["bound"]
     for m in model.modules():
         if hasattr(m, "gu_qweight") and hasattr(m, "block"):
             m.block = int(c["block"])
@@ -207,13 +208,15 @@ def apply_cfg(model, c: dict) -> dict:
     return bound
 
 
-def kernel_parity(model, params, train, a) -> dict:
+def kernel_parity(model, params, train, a, base: dict | None = None, cand: dict | None = None, n: int | None = None) -> dict:
     """LoRA gradients and CE of the current settings (base) vs the candidate (--parity-candidate JSON, or --kernel-candidate) on the
-    --kernel-parity longest samples of this step (their selected tokens, unit scale), timed per config; the base settings are restored and
-    the gradients zeroed afterwards."""
-    picks = sorted(train, key=lambda x: -len(x[0]["tok_idx"]))[: a.kernel_parity]
-    base = train_cfg(a)
-    cand = train_cfg(a, json.loads(Path(a.parity_candidate[1:]).read_text() if a.parity_candidate.startswith("@") else a.parity_candidate) if a.parity_candidate else {"kernels": a.kernel_candidate})
+    ``n`` (--kernel-parity) longest samples of this step (their selected tokens, unit scale), timed per config; the base settings are
+    restored and the gradients zeroed afterwards."""
+    picks = sorted(train, key=lambda x: -len(x[0]["tok_idx"]))[: n or a.kernel_parity]
+    base = base or train_cfg(a)
+    if cand is None:
+        cand = train_cfg(a, json.loads(Path(a.parity_candidate[1:]).read_text() if a.parity_candidate.startswith("@") else a.parity_candidate)
+                         if a.parity_candidate else {"kernels": a.kernel_candidate})
     res: dict = {"samples": [{"len": len(s["ids"]), "tokens": len(s["tok_idx"])} for s, _ in picks], "base_cfg": base, "candidate_cfg": cand}
     grads, ces = {}, {}
     for tag, c in (("base", base), ("candidate", cand)):
@@ -292,6 +295,12 @@ def main(argv=None) -> int:
                    help='JSON of training settings to test instead of --kernel-candidate: any of {"kernels", "segment" (torch_segmented '
                         'tokens), "chunk" (prefill chunk), "block" (experts per dequant block), "ckpt" (decoder-layer checkpointing)}, or @file')
     p.add_argument("--segment-tokens", type=int, default=2048, help="torch_segmented GDN segment length")
+    p.add_argument("--autotune", type=Path, default=None,
+                   help="outer efficiency loop (Jack 10-28): JSON list of setting overrides (as --parity-candidate), tried one per step "
+                        "against the incumbent with the parity gate on --autotune-samples samples; adopted on a pass with speedup >= "
+                        "--autotune-min-speedup.  State (incumbent, tried) persists in <out>/autotune_state.json across restarts")
+    p.add_argument("--autotune-samples", type=int, default=2)
+    p.add_argument("--autotune-min-speedup", type=float, default=1.05)
     p.add_argument("--kernel-adopt", action="store_true",
                    help="train with --kernel-candidate when the parity passes (global and median per-tensor cosine >= 0.99, worst >= 0.95, "
                         "norm ratio within 2 percent, CE within 1e-2 relative)")
@@ -478,6 +487,15 @@ def main(argv=None) -> int:
             rng.shuffle(order)
         del order[: a.tasks_per_step]
     done_once: set = set()
+    tune = None
+    if a.autotune:
+        sp = a.out / "autotune_state.json"
+        tune = json.loads(sp.read_text()) if sp.exists() else {"incumbent": {}, "tried": [], "trials": []}
+        tune["queue"] = [c for c in json.loads(a.autotune.read_text()) if c not in tune["tried"]]
+        if tune["incumbent"]:
+            cfg = train_cfg(a, tune["incumbent"])
+            log(json.dumps({"autotune_incumbent": cfg, "bound": apply_cfg(model, cfg)}))
+            a.kernels, a.segment_tokens, a.chunk = cfg["kernels"], cfg["segment"], cfg["chunk"]
     off.offload()
     flog = open(a.out / "rl_log.jsonl", "a")
     hist = [json.loads(x) for x in (a.out / "rl_log.jsonl").read_text().splitlines()] if (a.out / "rl_log.jsonl").exists() else []
@@ -621,6 +639,24 @@ def main(argv=None) -> int:
                 rec["adopted_cfg"] = cand
                 rec["kernels"] = apply_cfg(model, cand)
                 a.kernels, a.segment_tokens, a.chunk = cand["kernels"], cand["segment"], cand["chunk"]
+        if tune is not None and tune["queue"] and train:
+            over = tune["queue"].pop(0)
+            tune["tried"].append(over)
+            base = train_cfg(a, tune["incumbent"])
+            cand = train_cfg(a, {**tune["incumbent"], **over})
+            kp = kernel_parity(model, params, train, a, base=base, cand=cand, n=a.autotune_samples)
+            adopt = bool(kp["pass"] and kp.get("speedup", 0) >= a.autotune_min_speedup)
+            trial = {"step": step + 1, "override": over, "pass": kp["pass"], "speedup": kp.get("speedup"), "adopted": adopt,
+                     "global_cos": kp.get("global_cos"), "tensor_cos": kp.get("tensor_cos"), "ce_rel_diff_max": kp.get("ce_rel_diff_max"),
+                     "base": kp.get("base"), "candidate": kp.get("candidate")}
+            if adopt:
+                tune["incumbent"] = {**tune["incumbent"], **over}
+                rec["kernels"] = apply_cfg(model, cand)
+                a.kernels, a.segment_tokens, a.chunk = cand["kernels"], cand["segment"], cand["chunk"]
+            tune["trials"].append(trial)
+            rec["autotune"] = trial | {"incumbent": tune["incumbent"]}
+            log(json.dumps({"autotune": rec["autotune"]}))
+            (a.out / "autotune_state.json").write_text(json.dumps({k: tune[k] for k in ("incumbent", "tried", "trials")}, indent=1) + "\n")
         t = time.time()
         opt.zero_grad(set_to_none=True)
         gt = ngt = 0
