@@ -18,8 +18,15 @@ Writes submission.json (attempt_1/attempt_2 per test input) and records.jsonl (o
 summary line per loop with "loop": true), like direct_arm.py, so the fnx_acc farm runner and scorers read it unchanged.
 Accepts direct_arm-style flags it does not use (parse_known_args) so it drops into an fnx_acc variants run.
 
+--mode select (10-28, from the Haiku/Luna stand-in tests, docs/experiments/standin_harness_ideas_20261028.md): one xhigh
+request per (task, test input, pass) asks for the direct answer grid AND a transform(grid) in the same reply (no follow-up
+turn, which Flash-Next cannot do). The program is run on every demonstration; when all pass, its test output is the
+candidate ahead of the direct answer, otherwise the direct answer stands alone. attempt_1 / attempt_2 = verified program
+outputs first, then direct answers, deduplicated.
+
 Usage: arc2_loop.py --challenges c.json --out dir --base-url URL --model fnx [--targets t.json] [--concurrency N]
        [--seed-base S] [--deadline-seconds D] [--turns 8] [--turn-tokens 16384] [--passes 2] [--effort medium]
+       arc2_loop.py --mode select ... [--select-tokens 65536] [--passes 1]  (effort defaults to xhigh in this mode)
 """
 import argparse
 import json
@@ -44,6 +51,15 @@ SYSTEM = (
     "transform exists, which demonstrations it reproduces exactly, with the wrong cells listed. When transform "
     "reproduces every demonstration, it is applied to the test inputs and you are done. Use the feedback to debug: "
     "fix the rule, not the individual cells."
+)
+
+SELECT_SYSTEM = (
+    "You solve ARC puzzles. The task has demonstration pairs (input grid -> output grid) and one test input. Grids are "
+    "lists of rows of integers 0-9.\n"
+    "Find the transformation, then answer with the test output grid as a JSON list of lists. After the answer, write "
+    "exactly one ```python code block defining transform(grid) that implements the same rule (standard library only, "
+    "grid is a list of lists of ints, return the same kind). The program is run on every demonstration; if it reproduces "
+    "all of them, its output for the test input is used, otherwise your written answer is."
 )
 
 WORKER = r'''
@@ -207,6 +223,15 @@ def feedback(res, task):
     return "\n\n".join(out) if out else "(no output)"
 
 
+def select_prompt(task, j):
+    parts = ["Demonstrations:"]
+    for i, p in enumerate(task["train"]):
+        parts.append(f"--Example {i}--\nINPUT:\n{json.dumps(p['input'])}\nOUTPUT:\n{json.dumps(p['output'])}")
+    parts.append(f"--Test input--\n{json.dumps(task['test'][j]['input'])}")
+    parts.append("Give the test output grid, then the transform(grid) program.")
+    return "\n\n".join(parts)
+
+
 CODE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
 
 
@@ -301,6 +326,51 @@ def run_loop(a, tid, task, pass_no, seed, deadline, rec_out):
     return outs, source
 
 
+def run_select(a, tid, task, j, pass_no, seed, deadline, rec_out):
+    """One request: direct answer + transform in the same reply. Returns [(source, grid)] best first."""
+    left = deadline - time.time()
+    if left < 60:
+        return []
+    body = {"model": a.model, "max_tokens": a.select_tokens, "temperature": a.temperature, "top_p": 0.95, "top_k": 20,
+            "seed": seed, "chat_template_kwargs": {"reasoning_effort": a.effort},
+            "messages": [{"role": "system", "content": SELECT_SYSTEM}, {"role": "user", "content": select_prompt(task, j)}]}
+    t0 = time.time()
+    try:
+        r = post(a.base_url, body, min(left, 3600))
+    except Exception as e:  # noqa: BLE001
+        rec_out({"task": tid, "test_index": j, "pass": pass_no, "error": str(e)[:300]})
+        return []
+    ch = r["choices"][0]
+    content = ch["message"].get("content") or ""
+    usage = r.get("usage") or {}
+    rec_out({"task": tid, "test_index": j, "pass": pass_no, "turn": 0, "usage": usage, "finish": ch.get("finish_reason"),
+             "seconds": round(time.time() - t0, 1)})
+    # the written answer, ignoring lists inside the program (an untagged fence holding only the grid is kept)
+    direct = last_grid(CODE.sub(lambda m: "" if "def " in m.group(1) else m.group(0), content))
+    cands, passed, prog = [], -1, None
+    code = [c for c in CODE.findall(content) if "def " in c]
+    if code:
+        sub = dict(task, test=[task["test"][j]])
+        sb = Sandbox(sub)
+        try:
+            res = sb.ask({"op": "exec", "code": code[-1], "secs": a.exec_seconds},
+                         a.exec_seconds * (len(task["train"]) + 2) + 10)
+        finally:
+            sb.close()
+        checks = res.get("checks") or []
+        passed = sum(c["ok"] for c in checks)
+        if checks and passed == len(checks) and res.get("tests") and res["tests"][0] is not None:
+            prog = res["tests"][0]
+            cands.append(("verified", prog))
+    if direct is not None and direct != prog:
+        cands.append(("text", direct))
+    rec_out({"task": tid, "test_index": j, "pass": pass_no, "loop": True, "mode": "select",
+             "source": cands[0][0] if cands else "none", "has_code": bool(code), "demos_passed": passed,
+             "n_train": len(task["train"]), "agree": prog is not None and prog == direct,
+             "tokens": usage.get("completion_tokens") or 0})
+    return cands
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--challenges", required=True)
@@ -316,10 +386,14 @@ def main():
     ap.add_argument("--turns", type=int, default=8)
     ap.add_argument("--turn-tokens", type=int, default=16384)
     ap.add_argument("--passes", type=int, default=2)
-    ap.add_argument("--effort", default="medium", choices=("xhigh", "medium", "low"))
+    ap.add_argument("--effort", default=None, choices=("xhigh", "medium", "low"),
+                    help="default medium for --mode loop, xhigh for --mode select")
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--exec-seconds", type=int, default=10)
+    ap.add_argument("--mode", default="loop", choices=("loop", "select"))
+    ap.add_argument("--select-tokens", type=int, default=65536)
     a, _ = ap.parse_known_args()
+    a.effort = a.effort or ("xhigh" if a.mode == "select" else "medium")
     ch = json.load(open(a.challenges))
     if a.targets:
         tids = sorted({t for t, _ in json.load(open(a.targets))})
@@ -337,14 +411,26 @@ def main():
             rec_f.write(json.dumps(r) + "\n")
             rec_f.flush()
 
-    jobs = [(tid, p) for p in range(1, a.passes + 1) for tid in tids]  # all first passes before any second pass
-    results = {}
+    rank = {"verified": 0, "partial": 1, "text": 2}
+    cands = {}  # (tid, test index) -> [(rank, pass, grid)]
+
+    if a.mode == "select":
+        jobs = [(tid, j, p) for p in range(1, a.passes + 1) for tid in tids for j in range(len(ch[tid]["test"]))]
+    else:
+        jobs = [(tid, None, p) for p in range(1, a.passes + 1) for tid in tids]  # all first passes before second ones
 
     def work(job):
-        tid, p = job
-        outs, src = run_loop(a, tid, ch[tid], p, a.seed_base + p * 7919 + sum(map(ord, tid)) % 1000, deadline, rec_out)
+        tid, j, p = job
+        seed = a.seed_base + p * 7919 + sum(map(ord, tid)) % 1000
+        if a.mode == "select":
+            got = [(j, src, g) for src, g in run_select(a, tid, ch[tid], j, p, seed * 10 + j, deadline, rec_out)]
+        else:
+            outs, src = run_loop(a, tid, ch[tid], p, seed, deadline, rec_out)
+            got = [(k, src, g) for k, g in enumerate(outs)]
         with lock:
-            results[(tid, p)] = (outs, src)
+            for k, src, g in got:
+                if g is not None:
+                    cands.setdefault((tid, k), []).append((rank.get(src, 3), p, g))
             write_submission()
 
     def write_submission():
@@ -353,14 +439,8 @@ def main():
             n = len(ch[tid]["test"])
             rows = []
             for j in range(n):
-                cand = []
-                for p in range(1, a.passes + 1):  # verified answers first, then partial, then text, pass order within
-                    if (tid, p) in results:
-                        outs, src = results[(tid, p)]
-                        g = outs[j] if j < len(outs) else None
-                        if g is not None:
-                            cand.append(({"verified": 0, "partial": 1, "text": 2}.get(src, 3), p, g))
-                cand.sort(key=lambda x: (x[0], x[1]))
+                # verified answers first, then partial, then text, pass order within
+                cand = sorted(cands.get((tid, j), []), key=lambda x: (x[0], x[1]))
                 picks = []
                 for _, _, g in cand:
                     if g not in picks:

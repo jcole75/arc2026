@@ -38,11 +38,12 @@ def serve(replies, seen):
     return srv
 
 
-def run(tmp_path, replies, extra=()):
+def run(tmp_path, replies, extra=(), task=TASK):
     seen = []
     srv = serve(replies, seen)
+    tmp_path.mkdir(parents=True, exist_ok=True)
     ch = tmp_path / "c.json"
-    ch.write_text(json.dumps(TASK))
+    ch.write_text(json.dumps(task))
     out = tmp_path / "out"
     subprocess.run([sys.executable, str(ROOT / "scripts/arc2_loop.py"), "--challenges", str(ch), "--out", str(out),
                     "--base-url", f"http://127.0.0.1:{srv.server_port}", "--model", "m", "--passes", "1",
@@ -68,6 +69,33 @@ def test_without_a_passing_program_falls_back_to_text_grid(tmp_path):
     seen, sub, recs = run(tmp_path, ["I think it is [[9, 9], [9, 9]] but no code."], ("--turns", "2"))
     assert sub["t1"][0]["attempt_1"] == [[9, 9], [9, 9]]
     assert [r for r in recs if r.get("loop")][0]["source"] == "text"
+
+
+TASK2 = {"t1": dict(TASK["t1"], test=[{"input": [[3, 0], [0, 4]]}, {"input": [[5, 6], [0, 0]]}])}
+
+
+def test_select_prefers_verified_program_then_direct(tmp_path):
+    # direct answer is wrong on the cell order; the program mirrors rows and passes every demonstration
+    reply = "Rows are mirrored.\nAnswer:\n[[3, 0], [4, 0]]\n```python\ndef transform(g):\n    return [r[::-1] for r in g]\n```"
+    seen, sub, recs = run(tmp_path, [reply], ("--mode", "select"), TASK2)
+    assert len(seen) == 2, "one request per test input, no follow-up turn"
+    assert seen[0]["chat_template_kwargs"]["reasoning_effort"] == "xhigh" and seen[0]["max_tokens"] == 65536
+    assert "[[5, 6], [0, 0]]" in seen[1]["messages"][-1]["content"] or "[[5, 6], [0, 0]]" in seen[0]["messages"][-1]["content"]
+    rows = sub["t1"]
+    assert [r["attempt_1"] for r in rows] == [[[0, 3], [4, 0]], [[6, 5], [0, 0]]], "program output per test input"
+    assert rows[0]["attempt_2"] == [[3, 0], [4, 0]], "direct answer kept as attempt_2 when it differs"
+    loops = [r for r in recs if r.get("loop")]
+    assert {r["source"] for r in loops} == {"verified"} and all(r["demos_passed"] == 2 for r in loops)
+
+
+def test_select_falls_back_to_direct_when_program_fails(tmp_path):
+    reply = "```\n[[1, 2], [3, 4]]\n```\n```python\ndef transform(g):\n    return g\n```"
+    seen, sub, recs = run(tmp_path, [reply], ("--mode", "select"))
+    assert sub["t1"][0]["attempt_1"] == [[1, 2], [3, 4]], "untagged answer fence survives; failing program is ignored"
+    loop = [r for r in recs if r.get("loop")][0]
+    assert loop["source"] == "text" and loop["demos_passed"] == 0 and loop["has_code"]
+    seen, sub, recs = run(tmp_path / "b", ["no grid, no code"], ("--mode", "select"))
+    assert [r for r in recs if r.get("loop")][0]["source"] == "none" and sub["t1"][0]["attempt_1"] == [[0]]
 
 
 def test_persistent_namespace_and_timeout(tmp_path):
