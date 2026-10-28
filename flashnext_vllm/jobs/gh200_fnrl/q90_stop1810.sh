@@ -5,9 +5,11 @@ RL=/lambda/nfs/east-3/arc2026-drm/runs/fnrl_check_20261027_0750/rl; LOG=/home/ub
 END=$(TZ=America/Chicago date -d "today 18:10" +%s); STEPMIN=${STEPMIN:-80}
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 latest() { ls -d $RL/adapter_step* 2>/dev/null | sed 's/.*step//' | sort -n | tail -1; }
-stable() { local f=$RL/adapter_step$1/optimizer.pt; [ -f $f ] && [ $(( $(date +%s) - $(stat -c %Y $f) )) -ge 60 ]; }
+# a step is complete once rl_log.jsonl records it (written after adapter, optimizer, groups.jsonl and merged_stepK) and is 30 s old
+stable() { local f=$RL/rl_log.jsonl; [ "$(tail -1 $f 2>/dev/null | python3 -c 'import json,sys; print(json.loads(sys.stdin.read()).get("step"))' 2>/dev/null)" = "$1" ] \
+  && [ $(( $(date +%s) - $(stat -c %Y $f) )) -ge 30 ]; }
 kill_run() { sudo -n docker rm -f arc2-fnrl-train >/dev/null 2>&1; echo "$(ct) stopped by q90 ($1); last saved step $(latest)" | tee -a $LOG; exit 0; }
-until sudo -n docker ps -q -f name=arc2-fnrl-train | grep -q .; do tmux has-session -t arc2-fnrl-wait 2>/dev/null || exit 0; sleep 30; done
+until sudo -n docker ps -q -f name=arc2-fnrl-train | grep -q .; do tmux has-session -t ${WAITSESS:-arc2-fnrl-wait} 2>/dev/null || exit 0; sleep 30; done
 echo "$(ct) armed: stop by 18:10, last saved step $(latest)" >> $LOG
 while sudo -n docker ps -q -f name=arc2-fnrl-train | grep -q .; do
   now=$(date +%s); k=$(latest)

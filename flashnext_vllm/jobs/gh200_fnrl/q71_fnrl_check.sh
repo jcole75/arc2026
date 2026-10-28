@@ -14,8 +14,11 @@ claimed() { last=$(grep -E "ARC-3: CLAIMS GPU|ARC-3: .*(GPU free for ARC-2|GPU f
 cleanup() { sudo -n docker rm -f $CS $CT >/dev/null 2>&1; }
 exec 9>/home/ubuntu/gh200_gpu.lock; flock 9
 claimed && { echo "ARC-3 holds a claim; not starting"; exit 75; }
-echo "- $(ct) ARC-2: START $NAME (FN RL $MASKN: rl_check + fn_rl ${STEPS:-1} step; containers $CS/$CT port $PORT)" >> $SCHED
-trap 'cleanup; echo "- $(ct) ARC-2: RELEASE $NAME (GPU free)" >> $SCHED' EXIT
+# NOSCHED=1 (10-28): an in-place restart of a run whose START is already in the schedule writes no START/RELEASE/FAIL lines (ARC-3's
+# waiter fires on any ARC-2 RELEASE line); the final RELEASE is then written by whatever ends the day (q90 with RELEASE_ON_END=1)
+[ "${NOSCHED:-0}" = 1 ] && SCHED_W=/dev/null || SCHED_W=$SCHED
+echo "- $(ct) ARC-2: START $NAME (FN RL $MASKN: rl_check + fn_rl ${STEPS:-1} step; containers $CS/$CT port $PORT)" >> $SCHED_W
+trap 'cleanup; echo "- $(ct) ARC-2: RELEASE $NAME (GPU free)" >> $SCHED_W' EXIT
 # 1. model: download + prune (CPU only; resumable)
 if [ ! -f $HY/.complete ]; then
   sudo -n docker run --rm --network host -v $A/models:$A/models --entrypoint python3 $IMG_S -c "
@@ -40,11 +43,11 @@ sudo -n docker run -d --name $CS --gpus all --ipc=host --network host -v $A:$A -
   --worker-extension-cls arc2_fnx_plugins.weight_sync.ArcWeightSync" > $OUT/docker_run.out 2>&1
 T0=$(date +%s); until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 15
   if [ $(( $(date +%s) - T0 )) -gt 2700 ] || ! sudo -n docker ps -q -f name=$CS | grep -q .; then
-    sudo -n docker logs $CS > $OUT/server_fail.log 2>&1; echo "- $(ct) ARC-2: FAIL $NAME (serve)" >> $SCHED; exit 1; fi; done
+    sudo -n docker logs $CS > $OUT/server_fail.log 2>&1; echo "- $(ct) ARC-2: FAIL $NAME (serve)" >> $SCHED_W; exit 1; fi; done
 echo "$(ct) server ready $(( $(date +%s) - T0 )) s" >> $OUT/steps.txt
 # 3. trainer container (shares the host network for the server's HTTP API; transformers 5.18 as router_kd was validated with)
 TR="sudo -n docker run --rm --name $CT --gpus all --ipc=host --network host -v $A:$A -v $R:$R:ro -w $R/src \
-  -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e FLA_FLASH_QLA=0 -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+  -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e FLA_FLASH_QLA=0 -e FN_RL_EXACT_PIN=${FN_RL_EXACT_PIN:-1} -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   -e HF_HUB_OFFLINE=1 --entrypoint bash $IMG_T -c"
 CHK="pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u $R/rl_check.py \
   --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/$MASKN.json --src $R/src \
