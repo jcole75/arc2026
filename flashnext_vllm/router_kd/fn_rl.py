@@ -639,24 +639,41 @@ def main(argv=None) -> int:
                 rec["adopted_cfg"] = cand
                 rec["kernels"] = apply_cfg(model, cand)
                 a.kernels, a.segment_tokens, a.chunk = cand["kernels"], cand["segment"], cand["chunk"]
+        if tune is not None and tune["queue"] and train and "null" not in tune:
+            # noise floor (10-28): the incumbent against itself; a candidate passes if it deviates no more than a rerun does
+            nb = train_cfg(a, tune["incumbent"])
+            kn = kernel_parity(model, params, train, a, base=nb, cand=nb, n=a.autotune_samples)
+            tune["null"] = {k: kn.get(k) for k in ("global_cos", "tensor_cos", "norm_ratio", "ce_rel_diff_max", "speedup")} | {"step": step + 1}
+            rec["autotune_null"] = tune["null"]
+            log(json.dumps({"autotune_null": tune["null"]}))
         if tune is not None and tune["queue"] and train:
-            over = tune["queue"].pop(0)
+            over = {k: v for k, v in tune["queue"].pop(0).items()}
             tune["tried"].append(over)
-            base = train_cfg(a, tune["incumbent"])
-            cand = train_cfg(a, {**tune["incumbent"], **over})
-            kp = kernel_parity(model, params, train, a, base=base, cand=cand, n=a.autotune_samples)
-            adopt = bool(kp["pass"] and kp.get("speedup", 0) >= a.autotune_min_speedup)
-            trial = {"step": step + 1, "override": over, "pass": kp["pass"], "speedup": kp.get("speedup"), "adopted": adopt,
+            tb = train_cfg(a, tune["incumbent"])
+            tc = train_cfg(a, {**tune["incumbent"], **over})
+            kp = kernel_parity(model, params, train, a, base=tb, cand=tc, n=a.autotune_samples)
+            nl = tune.get("null") or {}
+            if nl.get("global_cos") is not None and kp.get("global_cos") is not None and "error" not in kp.get("candidate", {}):
+                # null-relative gate: within the rerun noise (small margins), or the fixed thresholds, whichever is looser
+                kp["pass_null"] = bool(kp["global_cos"] >= min(0.99, nl["global_cos"] - 0.002)
+                                       and kp["tensor_cos"]["median"] >= min(0.99, nl["tensor_cos"]["median"] - 0.005)
+                                       and kp["tensor_cos"]["min"] >= min(0.95, nl["tensor_cos"]["min"] - 0.05)
+                                       and abs(kp["norm_ratio"] - 1) <= max(0.02, abs(nl["norm_ratio"] - 1) + 0.005)
+                                       and kp["ce_rel_diff_max"] <= max(1e-2, nl["ce_rel_diff_max"] * 2))
+            ok = kp["pass"] or kp.get("pass_null", False)
+            adopt = bool(ok and kp.get("speedup", 0) >= a.autotune_min_speedup)
+            trial = {"step": step + 1, "override": over, "pass": kp["pass"], "pass_null": kp.get("pass_null"), "speedup": kp.get("speedup"), "adopted": adopt,
                      "global_cos": kp.get("global_cos"), "tensor_cos": kp.get("tensor_cos"), "ce_rel_diff_max": kp.get("ce_rel_diff_max"),
                      "base": kp.get("base"), "candidate": kp.get("candidate")}
             if adopt:
-                tune["incumbent"] = {**tune["incumbent"], **over}
-                rec["kernels"] = apply_cfg(model, cand)
-                a.kernels, a.segment_tokens, a.chunk = cand["kernels"], cand["segment"], cand["chunk"]
+                tune["incumbent"] = {**tune["incumbent"], **{k: v for k, v in over.items() if not k.startswith("_")}}
+                rec["kernels"] = apply_cfg(model, tc)
+                a.kernels, a.segment_tokens, a.chunk = tc["kernels"], tc["segment"], tc["chunk"]
             tune["trials"].append(trial)
             rec["autotune"] = trial | {"incumbent": tune["incumbent"]}
             log(json.dumps({"autotune": rec["autotune"]}))
-            (a.out / "autotune_state.json").write_text(json.dumps({k: tune[k] for k in ("incumbent", "tried", "trials")}, indent=1) + "\n")
+            (a.out / "autotune_state.json").write_text(json.dumps({k: tune[k] for k in ("incumbent", "tried", "trials", "null") if k in tune},
+                                                                  indent=1) + "\n")
         t = time.time()
         opt.zero_grad(set_to_none=True)
         gt = ngt = 0

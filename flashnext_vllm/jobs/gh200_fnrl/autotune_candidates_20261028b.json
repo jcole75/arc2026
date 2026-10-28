@@ -1,0 +1,1 @@
+[{"gdn_chunk": 128, "_try": 2}, {"gdn_chunk": 256, "_try": 2}, {"segment": 8192}, {"chunk": 16384}, {"chunk": 32768}, {"ckpt": false}, {"block": 192}]

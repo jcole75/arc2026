@@ -26,7 +26,9 @@ echo "$(ct) old run stopped (GPU $(nvidia-smi --query-gpu=memory.used --format=c
 B=$R/pre_q93_$(date +%H%M); mkdir -p $B; cp $R/q71_fnrl_check.sh $R/q90_stop1810.sh $B/; cp $R/src/scripts/router_kd/*.py $B/
 for f in $P/*.py; do [ -e "$f" ] && cp $f $R/src/scripts/router_kd/; done
 for f in $P/q71_fnrl_check.sh $P/q90_stop1810.sh $P/*.json; do [ -e "$f" ] && cp $f $R/; done
-for KP in 1 0; do   # attempt 2 (no autotune) only if attempt 1 saved no step
+# attempts: a q71 that ends before 16:50 without a STOP_CT stop or an ARC-3 claim crashed: relaunch (up to 3 times; the 2nd and 3rd without
+# RUNENV) instead of releasing the GPU (10-28 10:07: a crash released it and ARC-3's waiter claimed the rest of the day)
+for KP in 1 0 0; do
   KS=$(latest); echo "$(ct) launching q71 from step $KS (attempt env: $([ $KP = 1 ] && echo "$RUNENV" || echo none))" >> $LOG
   tmux kill-session -t arc2-fnrl-stop1810b 2>/dev/null; tmux new-session -d -s arc2-fnrl-stop1810b "WAITSESS=arc2-fnrl-q93 bash $R/q90_stop1810.sh"
   cd $R && env NOSCHED=1 RLOUT=$RL SKIPCHECK=1 MASKN=keep192_reapsum_tau STOP_CT=19:40 STEPS=40 SAVE=1 LANES=64 TPS=8 \
@@ -34,7 +36,9 @@ for KP in 1 0; do   # attempt 2 (no autotune) only if attempt 1 saved no step
     PAIREDSTOP=0 ESTOP=0 BASERATES=$R/base_rates.json FULLCHECK=0 FN_RL_EXACT_PIN=0 $([ $KP = 1 ] && echo "$RUNENV") \
     bash q71_fnrl_check.sh >> $LOG 2>&1
   echo "$(ct) q71 ended rc=$? at step $(latest)" >> $LOG
-  [ "$(latest)" = "$KS" ] && [ $KP = 1 ] && [ $(date +%s) -lt $(TZ=America/Chicago date -d "today 16:50" +%s) ] && ! claimed || break
+  OUTD=$(ls -td /lambda/nfs/east-3/arc2026-drm/runs/fnrl_check_* | head -1)
+  grep -q "stopped at STOP_CT\|stopped for an ARC-3 claim" $OUTD/steps.txt 2>/dev/null && break
+  [ $(date +%s) -lt $(TZ=America/Chicago date -d "today 16:50" +%s) ] && ! claimed || break
   sudo -n docker rm -f arc2-fnrl-train arc2-fnrl-serve >/dev/null 2>&1; sleep 30
 done
 sudo -n docker rm -f arc2-fnrl-train arc2-fnrl-serve >/dev/null 2>&1
