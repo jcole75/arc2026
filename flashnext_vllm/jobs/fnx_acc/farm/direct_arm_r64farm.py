@@ -17,6 +17,7 @@ import collections
 import json
 import random
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -276,6 +277,77 @@ def parse_first_grid(text):
     return grids[0] if grids else None
 
 
+PROGRAM_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S)
+PROGRAM_HARNESS = r"""
+import json, sys, resource
+resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
+data = json.loads(sys.stdin.read())
+ns = {"__name__": "arc_program"}
+exec(compile(data["code"], "<program>", "exec"), ns)
+f = ns["transform"]
+def norm(g):
+    try:
+        import numpy as _np
+        if isinstance(g, _np.ndarray):
+            g = g.tolist()
+    except Exception:
+        pass
+    return [[int(v) for v in row] for row in g]
+res = {"train": [], "test": None, "got": []}
+for pair in data["train"]:
+    try:
+        g = norm(f([row[:] for row in pair["input"]]))
+        res["train"].append(g == pair["output"])
+        res["got"].append(None if g == pair["output"] else g)
+    except Exception as exc:
+        res["train"].append(False)
+        res["got"].append("error: " + repr(exc)[:160])
+try:
+    res["test"] = norm(f([row[:] for row in data["test"]]))
+except Exception as exc:
+    res["test_error"] = repr(exc)[:200]
+print(json.dumps(res))
+"""
+
+
+def run_program(text, task, test_input, timeout=10.0):
+    """(info, test_grid): run the reply's last transform(grid) program on the task's training pairs and test input.
+    info = {found, train_pass, train_n, error}; test_grid is None unless the program produced a rectangular int grid."""
+    import subprocess
+    blocks = [b for b in PROGRAM_RE.findall(text or "") if "def transform" in b]
+    if not blocks:
+        return {"found": False}, None
+    payload = json.dumps({"code": blocks[-1], "train": task["train"], "test": test_input})
+    try:
+        p = subprocess.run([sys.executable, "-I", "-c", PROGRAM_HARNESS], input=payload, capture_output=True,
+                           text=True, timeout=timeout)
+        res = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
+    except Exception as exc:  # noqa: BLE001 - timeouts, crashes, bad JSON: a failed program, not a failed request
+        return {"found": True, "error": repr(exc)[:200]}, None
+    train = res.get("train") or []
+    g = res.get("test")
+    ok_grid = (isinstance(g, list) and g and all(isinstance(r, list) and r and len(r) == len(g[0]) for r in g)
+               and len(g) <= 30 and len(g[0]) <= 30)
+    info = {"found": True, "train_pass": sum(1 for x in train if x), "train_n": len(train),
+            **({"error": (p.stderr or res.get("test_error") or "")[-200:]} if not ok_grid else {})}
+    info["_got"] = res.get("got") or []  # popped before the record is written
+    return info, (g if ok_grid else None)
+
+
+def apply_program(args, task, test_input, content, grid, rec):
+    """--program: (grid, grid2) after checking the reply's program on the training pairs (see --program)."""
+    info, pg = run_program(content, task, test_input, args.program_timeout)
+    info.pop("_got", None)
+    rec["program"] = info
+    verified = info.get("found") and info.get("train_n") and info.get("train_pass") == info.get("train_n") and pg
+    if verified:
+        rec["program"]["verified"] = True
+        return pg, (grid if grid != pg else None)
+    if grid is None and pg is not None:  # no grid in the reply: the unverified program's output is still an answer
+        return pg, None
+    return grid, (pg if pg is not None and pg != grid else None)
+
+
 def parse_grid(text):
     """Last well-formed 2D integer grid in the text (JSON list of lists, or digit rows with --grid-format digits)."""
     if GRID_FORMAT == "digits":
@@ -385,6 +457,11 @@ def main():
     ap.add_argument("--self-check", action="store_true",
                     help="with --second-guess: the follow-up turn verifies the rule on the largest training example and "
                          "repairs the test grid (SELF_CHECK) instead of asking for an alternative interpretation")
+    ap.add_argument("--program", action="store_true",
+                    help="verified program in turn 1 (ported from scripts/direct_arm.py 10-28): the reply's last ```python "
+                         "transform(grid) runs sandboxed on every training input; if it reproduces all training outputs its "
+                         "test output becomes attempt_1 and the model's own grid attempt_2 (pair with --extra-instruction)")
+    ap.add_argument("--program-timeout", type=float, default=10.0)
     ap.add_argument("--two-answers", action="store_true",
                     help="ask for two hypotheses and two labelled grids (Answer 1 / Answer 2) in the first response; "
                          "Answer 2 fills attempt_2; requires --attempts 1")
@@ -451,6 +528,8 @@ def main():
         ap.error("--second-guess/--two-answers fill attempt_2 and need --attempts 1")
     if args.second_guess and args.two_answers:
         ap.error("--second-guess and --two-answers both fill attempt_2")
+    if args.program and (args.second_guess or args.two_answers or args.joint_tests):
+        ap.error("--program fills attempt_2 itself; drop --second-guess/--two-answers/--joint-tests")
     if args.repair_on_eos and (args.joint_tests or args.two_answers):
         ap.error("--repair-on-eos requires single-output requests (no --joint-tests/--two-answers)")
     if not 0 < args.repair_max_tokens <= 4096:
@@ -1022,6 +1101,8 @@ def main():
                 grid2 = None
                 if args.two_answers:
                     grid, grid2 = parse_two(content)
+                if args.program and c.get("finish_reason") == "stop":
+                    grid, grid2 = apply_program(args, ch[t], ch[t]["test"][j]["input"], content, grid, rec)
                 if args.rule_transfer and k == 0:
                     rule = extract_rule(content)
                     rec["rule_chars"] = len(rule or "")
@@ -1048,7 +1129,7 @@ def main():
             with lock:
                 if grid is not None:
                     sub[t][j][f"attempt_{a + 1}"] = final_grid
-                if args.two_answers and grid2 is not None and grid2 != grid:
+                if (args.two_answers or args.program) and grid2 is not None and grid2 != grid:
                     sub[t][j][f"attempt_{a + 2}"] = frame.inverse(grid2)
                 remember(t, j, grid, messages, hist_tokens)
                 publish()
@@ -1124,6 +1205,8 @@ def main():
                 if args.two_answers:
                     grid, grid2 = parse_two(content)
                     rec["two_answers"] = grid2 is not None
+                if args.program and c.get("finish_reason") == "stop":
+                    grid, grid2 = apply_program(args, ch[t], ch[t]["test"][j]["input"], content, grid, rec)
                 parsed = grid is not None
             reasoning_text = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
             rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=parsed,
@@ -1154,7 +1237,7 @@ def main():
                         sub[t][jj][f"attempt_{a + 1}"] = g
             elif grid is not None:
                 sub[t][j][f"attempt_{a + 1}"] = final_grid
-                if args.two_answers and grid2 is not None and grid2 != grid:
+                if (args.two_answers or args.program) and grid2 is not None and grid2 != grid:
                     sub[t][j][f"attempt_{a + 2}"] = frame.inverse(grid2)
             history = (body["messages"] + [{"role": "assistant", "content": content,
                                            "reasoning_content": reasoning_text}]
