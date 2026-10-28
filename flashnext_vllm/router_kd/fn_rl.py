@@ -45,6 +45,7 @@ from scripts.router_kd import long_context as lc
 from scripts.router_kd import lora
 from scripts.router_kd import model as rm
 from scripts.router_kd import runner
+from scripts.router_kd import w4_experts as w4
 from scripts.router_kd.sft import ce_backward_through
 
 
@@ -184,46 +185,74 @@ def pg_backward(model, prompt_ids, ids, *, scale, max_window, margin, chunk, tok
     return {"ce": ce_sum / max(1, n), "tokens": n, "grad_tokens": gt, "nograd_tokens": ngt}
 
 
+def train_cfg(a, over: dict | None = None) -> dict:
+    """The training-pass settings parity compares: GDN kernel profile, torch_segmented segment, prefill chunk, experts per dequant block,
+    decoder-layer gradient checkpointing.  ``over`` (e.g. --parity-candidate) replaces some of them."""
+    c = {"kernels": a.kernels, "segment": a.segment_tokens, "chunk": a.chunk, "block": w4.default_expert_path()["block"], "ckpt": True}
+    c.update(over or {})
+    return c
+
+
+def apply_cfg(model, c: dict) -> dict:
+    """Switch an already-loaded model to the settings ``c`` (all runtime attributes; weights untouched); returns the bound kernels."""
+    bound = kernels.set_profile(c["kernels"], segment_tokens=int(c["segment"]))["bound"]
+    for m in model.modules():
+        if hasattr(m, "gu_qweight") and hasattr(m, "block"):
+            m.block = int(c["block"])
+    lm = model.model.language_model
+    if c["ckpt"]:
+        lm.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    else:
+        lm.gradient_checkpointing_disable()
+    return bound
+
+
 def kernel_parity(model, params, train, a) -> dict:
-    """LoRA gradients and CE of --kernels vs --kernel-candidate on the --kernel-parity longest samples of this step (their selected tokens,
-    unit scale), timed per profile; the profile is restored to --kernels and the gradients are zeroed afterwards."""
+    """LoRA gradients and CE of the current settings (base) vs the candidate (--parity-candidate JSON, or --kernel-candidate) on the
+    --kernel-parity longest samples of this step (their selected tokens, unit scale), timed per config; the base settings are restored and
+    the gradients zeroed afterwards."""
     picks = sorted(train, key=lambda x: -len(x[0]["tok_idx"]))[: a.kernel_parity]
-    res: dict = {"samples": [{"len": len(s["ids"]), "tokens": len(s["tok_idx"])} for s, _ in picks]}
+    base = train_cfg(a)
+    cand = train_cfg(a, json.loads(Path(a.parity_candidate[1:]).read_text() if a.parity_candidate.startswith("@") else a.parity_candidate) if a.parity_candidate else {"kernels": a.kernel_candidate})
+    res: dict = {"samples": [{"len": len(s["ids"]), "tokens": len(s["tok_idx"])} for s, _ in picks], "base_cfg": base, "candidate_cfg": cand}
     grads, ces = {}, {}
-    for prof in (a.kernels, a.kernel_candidate):
-        res.setdefault("bound", {})[prof] = kernels.set_profile(prof)["bound"]
+    for tag, c in (("base", base), ("candidate", cand)):
+        res.setdefault("bound", {})[tag] = apply_cfg(model, c)
         for p in params:
             p.grad = None
         torch.cuda.synchronize()
-        t, gt, ces[prof] = time.time(), 0, []
+        torch.cuda.reset_peak_memory_stats()
+        t, gt, ces[tag] = time.time(), 0, []
         try:
             for s, _ in picks:
                 r = pg_backward(model, s["prompt_ids"], s["ids"], scale=1.0 / len(s["tok_idx"]), token_idx=s["tok_idx"],
-                                max_window=a.max_window, margin=a.margin, chunk=a.chunk)
+                                max_window=a.max_window, margin=a.margin, chunk=int(c["chunk"]))
                 gt += r["grad_tokens"]
-                ces[prof].append(r["ce"])
+                ces[tag].append(r["ce"])
             torch.cuda.synchronize()
         except Exception as e:  # noqa: BLE001 - a candidate that fails (OOM, Triton) is a failed parity, not a failed run
-            res[prof] = {"error": f"{type(e).__name__}: {e}"[:400]}
+            res[tag] = {"error": f"{type(e).__name__}: {e}"[:400]}
+            for p in params:
+                p.grad = None
             torch.cuda.empty_cache()
             break
-        res[prof] = {"seconds": round(time.time() - t, 1), "grad_tokens": gt, "grad_tok_s": round(gt / max(1e-9, time.time() - t)),
-                     "ce": ces[prof]}
-        grads[prof] = [(p.grad.detach().float().flatten().cpu() if p.grad is not None else torch.zeros(p.numel())) for p in params]
-    kernels.set_profile(a.kernels)
+        res[tag] = {"seconds": round(time.time() - t, 1), "grad_tokens": gt, "grad_tok_s": round(gt / max(1e-9, time.time() - t)),
+                    "ce": ces[tag], "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2)}
+        grads[tag] = [(p.grad.detach().float().flatten().cpu() if p.grad is not None else torch.zeros(p.numel())) for p in params]
+    apply_cfg(model, base)
     for p in params:
         p.grad = None
     if len(grads) < 2:
         res["pass"] = False
         return res
-    g0, g1 = grads[a.kernels], grads[a.kernel_candidate]
+    g0, g1 = grads["base"], grads["candidate"]
     cos = [float(torch.nn.functional.cosine_similarity(x, y, dim=0)) for x, y in zip(g0, g1) if x.norm() > 0 and y.norm() > 0]
     x, y = torch.cat(g0), torch.cat(g1)
     res["global_cos"] = float(torch.nn.functional.cosine_similarity(x, y, dim=0))
     res["norm_ratio"] = float(y.norm() / x.norm().clamp_min(1e-30))
     res["tensor_cos"] = {"median": sorted(cos)[len(cos) // 2] if cos else None, "min": min(cos) if cos else None, "n": len(cos)}
-    res["ce_rel_diff_max"] = max(abs(u - v) / max(1e-9, abs(u)) for u, v in zip(ces[a.kernels], ces[a.kernel_candidate]))
-    res["speedup"] = round(res[a.kernels]["seconds"] / max(1e-9, res[a.kernel_candidate]["seconds"]), 3)
+    res["ce_rel_diff_max"] = max(abs(u - v) / max(1e-9, abs(u)) for u, v in zip(ces["base"], ces["candidate"]))
+    res["speedup"] = round(res["base"]["seconds"] / max(1e-9, res["candidate"]["seconds"]), 3)
     res["pass"] = bool(cos and res["global_cos"] >= 0.99 and res["tensor_cos"]["median"] >= 0.99 and res["tensor_cos"]["min"] >= 0.95
                        and abs(res["norm_ratio"] - 1) <= 0.02 and res["ce_rel_diff_max"] <= 1e-2)
     return res
@@ -259,6 +288,10 @@ def main(argv=None) -> int:
                    help="first trained step of this process: LoRA-gradient parity of --kernel-candidate vs --kernels on this many of the "
                         "step's samples (same selected tokens), timed; logged as kernel_parity (10-28: fla for the trainer's GDN)")
     p.add_argument("--kernel-candidate", default="native", choices=("native", "torch", "torch_segmented"))
+    p.add_argument("--parity-candidate", default="",
+                   help='JSON of training settings to test instead of --kernel-candidate: any of {"kernels", "segment" (torch_segmented '
+                        'tokens), "chunk" (prefill chunk), "block" (experts per dequant block), "ckpt" (decoder-layer checkpointing)}, or @file')
+    p.add_argument("--segment-tokens", type=int, default=2048, help="torch_segmented GDN segment length")
     p.add_argument("--kernel-adopt", action="store_true",
                    help="train with --kernel-candidate when the parity passes (global and median per-tensor cosine >= 0.99, worst >= 0.95, "
                         "norm ratio within 2 percent, CE within 1e-2 relative)")
@@ -420,6 +453,8 @@ def main(argv=None) -> int:
     kept = rm.kept_from_mask(a.mask)[0] if a.mask else None
     t0 = time.time()
     model = rm.load_from_args(a, kept=kept, log=log)
+    if a.segment_tokens != 2048:
+        log(json.dumps({"train_cfg": train_cfg(a), "bound": apply_cfg(model, train_cfg(a))}))
     adapters = lora.apply(model, r=a.r, alpha=a.alpha)
     params = lora.parameters(adapters)
     opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.0)
@@ -582,7 +617,10 @@ def main(argv=None) -> int:
             rec["kernel_parity"] = kp = kernel_parity(model, params, train, a)
             log(json.dumps({"kernel_parity": kp}))
             if a.kernel_adopt and kp["pass"]:
-                rec["kernels"] = kernels.set_profile(a.kernel_candidate)
+                cand = kp["candidate_cfg"]
+                rec["adopted_cfg"] = cand
+                rec["kernels"] = apply_cfg(model, cand)
+                a.kernels, a.segment_tokens, a.chunk = cand["kernels"], cand["segment"], cand["chunk"]
         t = time.time()
         opt.zero_grad(set_to_none=True)
         gt = ngt = 0
