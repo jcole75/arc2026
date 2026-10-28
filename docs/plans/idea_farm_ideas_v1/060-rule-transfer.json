@@ -4,5 +4,40 @@
   "--rule-transfer"
  ],
  "family": "multi-test",
- "note": "Multi-input tasks: later test inputs get the first request's written rule as a hint instead of a chained turn. Conflicts with --chain-tests; drop it for this arm."
+ "note": "Multi-input tasks: later test inputs get the first request's written rule as a hint instead of a chained turn. Conflicts with --chain-tests; drop it for this arm.",
+ "remove": [
+  "--chain-tests"
+ ],
+ "effective_flags": [
+  "--effort",
+  "xhigh",
+  "--attempts",
+  "1",
+  "--max-tokens",
+  "65536",
+  "--context-tokens",
+  "98304",
+  "--min-useful-tokens",
+  "49152",
+  "--second-guess",
+  "--tail-pass",
+  "--tail-max-tries",
+  "3",
+  "--tail-tokens-per-second",
+  "18",
+  "--tail-priority",
+  "finish",
+  "--tail-resume",
+  "--tail-resume-total",
+  "98304",
+  "--tail-force-tokens",
+  "2048",
+  "--adaptive-cap",
+  "65536",
+  "--adaptive-answer-tokens",
+  "4096",
+  "--long-lanes",
+  "24",
+  "--rule-transfer"
+ ]
 }

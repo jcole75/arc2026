@@ -4,5 +4,40 @@
   "--two-answers"
  ],
  "family": "followup",
- "note": "Two hypotheses and two grids in the first reply. Earlier panel: 15/16 vs 13, union 19. Conflicts with second guess; the worker must drop --second-guess for this arm."
+ "note": "Two hypotheses and two grids in the first reply. Earlier panel: 15/16 vs 13, union 19. Conflicts with second guess; the worker must drop --second-guess for this arm.",
+ "remove": [
+  "--second-guess"
+ ],
+ "effective_flags": [
+  "--effort",
+  "xhigh",
+  "--attempts",
+  "1",
+  "--max-tokens",
+  "65536",
+  "--context-tokens",
+  "98304",
+  "--min-useful-tokens",
+  "49152",
+  "--chain-tests",
+  "--tail-pass",
+  "--tail-max-tries",
+  "3",
+  "--tail-tokens-per-second",
+  "18",
+  "--tail-priority",
+  "finish",
+  "--tail-resume",
+  "--tail-resume-total",
+  "98304",
+  "--tail-force-tokens",
+  "2048",
+  "--adaptive-cap",
+  "65536",
+  "--adaptive-answer-tokens",
+  "4096",
+  "--long-lanes",
+  "24",
+  "--two-answers"
+ ]
 }

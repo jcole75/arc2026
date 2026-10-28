@@ -1,8 +1,51 @@
 {
  "name": "050-program",
  "flags": [
-  "--program"
+  "--program",
+  "--program-timeout",
+  "10",
+  "--extra-instruction",
+  "Solve this by writing code. Find the rule, then write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements it exactly. Then give the output grid for the test input as the last thing in your response."
  ],
  "family": "program",
- "note": "Ask for a Python transform(grid); a program that reproduces every training pair fills attempt_1. Earlier: 12 programs verified, 9 right, with transpose view."
+ "note": "Ask for a Python transform(grid); a program that reproduces every training pair fills attempt_1. Earlier: 12 programs verified, 9 right, with transpose view. A verified program's test output becomes attempt_1 and the model's own grid attempt_2 (so --second-guess is removed); programs run in a sandboxed subprocess with a 10 s limit per training input.",
+ "remove": [
+  "--second-guess"
+ ],
+ "effective_flags": [
+  "--effort",
+  "xhigh",
+  "--attempts",
+  "1",
+  "--max-tokens",
+  "65536",
+  "--context-tokens",
+  "98304",
+  "--min-useful-tokens",
+  "49152",
+  "--chain-tests",
+  "--tail-pass",
+  "--tail-max-tries",
+  "3",
+  "--tail-tokens-per-second",
+  "18",
+  "--tail-priority",
+  "finish",
+  "--tail-resume",
+  "--tail-resume-total",
+  "98304",
+  "--tail-force-tokens",
+  "2048",
+  "--adaptive-cap",
+  "65536",
+  "--adaptive-answer-tokens",
+  "4096",
+  "--long-lanes",
+  "24",
+  "--program",
+  "--program-timeout",
+  "10",
+  "--extra-instruction",
+  "Solve this by writing code. Find the rule, then write a Python 3 function transform(grid) (grid is a list of lists of ints; standard library only) in one ```python code block that implements it exactly. Then give the output grid for the test input as the last thing in your response."
+ ]
 }

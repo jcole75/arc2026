@@ -66,3 +66,26 @@ def test_do_nothing_arm_is_calibrated():
         rep = fs.score(sim(0.35, 0.35, 60, seed=100 + s, arms=("noop",)), permutations=500, seed=s)
         hits += rep["arms"]["noop"]["verdict"] == "candidate"
     assert hits / runs <= 0.2, hits
+
+
+def test_verdicts_only_at_fixed_looks():
+    rep = fs.score(sim(0.3, 0.6, 39, seed=3), permutations=500)["arms"]["idea"]
+    assert rep["look_blocks"] == 20 and rep["verdict"] == "running"  # 39 blocks: the 40-block look hasn't come
+
+
+def test_arm_that_crashes_the_server_is_flagged():
+    rows = []
+    for b in range(30):
+        rows += rows_for(b, "baseline", [True]) + rows_for(b, "idea", [True])
+    for b in range(30, 34):
+        rows += rows_for(b, "baseline", [True]) + rows_for(b, "idea", [False], status="infra_retry")
+    rep = fs.score(rows, permutations=200)
+    assert rep["arms"]["idea"]["infra_failed_jobs"] == 4 and rep["arms"]["idea"]["infra_suspect"] is True
+    assert rep["baseline"]["infra_failed_jobs"] == 0
+
+
+def test_noop_outside_band_raises_calibration_warning():
+    rows = []
+    for b in range(40):  # a "do-nothing" arm that always wins means a biased setup
+        rows += rows_for(b, "baseline", [False]) + rows_for(b, "noop", [True])
+    assert fs.score(rows, permutations=500)["calibration_warning"] is True
