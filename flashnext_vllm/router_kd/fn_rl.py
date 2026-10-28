@@ -40,6 +40,7 @@ from pathlib import Path
 
 import torch
 
+from scripts.router_kd import kernels
 from scripts.router_kd import long_context as lc
 from scripts.router_kd import lora
 from scripts.router_kd import model as rm
@@ -130,14 +131,15 @@ def mean_se(v: list[float]) -> dict:
     return {"mean": m, "se": se, "n": len(v)}
 
 
-def select_tokens(n: int, mode: str, k: int, rng: random.Random) -> list[int]:
-    """Indices of the sampled tokens the PG loss covers: all; first k; head+tail (first k/2 + last k/2); or one random window of k."""
+def select_tokens(n: int, mode: str, k: int, rng: random.Random, head: int | None = None) -> list[int]:
+    """Indices of the sampled tokens the PG loss covers: all; first k; head+tail (first ``head``, default k/2, + the last k - head); or
+    one random window of k."""
     if mode == "all" or n <= k:
         return list(range(n))
     if mode == "first":
         return list(range(k))
     if mode == "headtail":
-        h = k // 2
+        h = k // 2 if head is None else max(0, min(int(head), k))
         return list(range(h)) + list(range(n - (k - h), n))
     if mode == "random":
         a = rng.randrange(0, n - k + 1)
@@ -182,6 +184,51 @@ def pg_backward(model, prompt_ids, ids, *, scale, max_window, margin, chunk, tok
     return {"ce": ce_sum / max(1, n), "tokens": n, "grad_tokens": gt, "nograd_tokens": ngt}
 
 
+def kernel_parity(model, params, train, a) -> dict:
+    """LoRA gradients and CE of --kernels vs --kernel-candidate on the --kernel-parity longest samples of this step (their selected tokens,
+    unit scale), timed per profile; the profile is restored to --kernels and the gradients are zeroed afterwards."""
+    picks = sorted(train, key=lambda x: -len(x[0]["tok_idx"]))[: a.kernel_parity]
+    res: dict = {"samples": [{"len": len(s["ids"]), "tokens": len(s["tok_idx"])} for s, _ in picks]}
+    grads, ces = {}, {}
+    for prof in (a.kernels, a.kernel_candidate):
+        res.setdefault("bound", {})[prof] = kernels.set_profile(prof)["bound"]
+        for p in params:
+            p.grad = None
+        torch.cuda.synchronize()
+        t, gt, ces[prof] = time.time(), 0, []
+        try:
+            for s, _ in picks:
+                r = pg_backward(model, s["prompt_ids"], s["ids"], scale=1.0 / len(s["tok_idx"]), token_idx=s["tok_idx"],
+                                max_window=a.max_window, margin=a.margin, chunk=a.chunk)
+                gt += r["grad_tokens"]
+                ces[prof].append(r["ce"])
+            torch.cuda.synchronize()
+        except Exception as e:  # noqa: BLE001 - a candidate that fails (OOM, Triton) is a failed parity, not a failed run
+            res[prof] = {"error": f"{type(e).__name__}: {e}"[:400]}
+            torch.cuda.empty_cache()
+            break
+        res[prof] = {"seconds": round(time.time() - t, 1), "grad_tokens": gt, "grad_tok_s": round(gt / max(1e-9, time.time() - t)),
+                     "ce": ces[prof]}
+        grads[prof] = [(p.grad.detach().float().flatten().cpu() if p.grad is not None else torch.zeros(p.numel())) for p in params]
+    kernels.set_profile(a.kernels)
+    for p in params:
+        p.grad = None
+    if len(grads) < 2:
+        res["pass"] = False
+        return res
+    g0, g1 = grads[a.kernels], grads[a.kernel_candidate]
+    cos = [float(torch.nn.functional.cosine_similarity(x, y, dim=0)) for x, y in zip(g0, g1) if x.norm() > 0 and y.norm() > 0]
+    x, y = torch.cat(g0), torch.cat(g1)
+    res["global_cos"] = float(torch.nn.functional.cosine_similarity(x, y, dim=0))
+    res["norm_ratio"] = float(y.norm() / x.norm().clamp_min(1e-30))
+    res["tensor_cos"] = {"median": sorted(cos)[len(cos) // 2] if cos else None, "min": min(cos) if cos else None, "n": len(cos)}
+    res["ce_rel_diff_max"] = max(abs(u - v) / max(1e-9, abs(u)) for u, v in zip(ces[a.kernels], ces[a.kernel_candidate]))
+    res["speedup"] = round(res[a.kernels]["seconds"] / max(1e-9, res[a.kernel_candidate]["seconds"]), 3)
+    res["pass"] = bool(cos and res["global_cos"] >= 0.99 and res["tensor_cos"]["median"] >= 0.99 and res["tensor_cos"]["min"] >= 0.95
+                       and abs(res["norm_ratio"] - 1) <= 0.02 and res["ce_rel_diff_max"] <= 1e-2)
+    return res
+
+
 # ------------------------------------------------------------------------------------------------------------- main
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -208,6 +255,15 @@ def main(argv=None) -> int:
                    help="which sampled tokens the PG loss covers (coordinator 10-25: the whole trace; capped traces carry the negative "
                         "advantage in their looping second half)")
     p.add_argument("--pg-max-tokens", type=int, default=32768, help="k for --pg-tokens first / headtail / random")
+    p.add_argument("--kernel-parity", type=int, default=0,
+                   help="first trained step of this process: LoRA-gradient parity of --kernel-candidate vs --kernels on this many of the "
+                        "step's samples (same selected tokens), timed; logged as kernel_parity (10-28: fla for the trainer's GDN)")
+    p.add_argument("--kernel-candidate", default="native", choices=("native", "torch", "torch_segmented"))
+    p.add_argument("--kernel-adopt", action="store_true",
+                   help="train with --kernel-candidate when the parity passes (global and median per-tensor cosine >= 0.99, worst >= 0.95, "
+                        "norm ratio within 2 percent, CE within 1e-2 relative)")
+    p.add_argument("--pg-head-tokens", type=int, default=None,
+                   help="headtail: tokens from the start (default k/2); the tail gets k minus this (10-28: head 4k + tail 8k = k 12288)")
     p.add_argument("--len-soft-start", type=int, default=49152,
                    help="DAPO soft overlong punishment: penalty grows linearly from this length to --max-tokens (0 disables)")
     p.add_argument("--reward-mode", default="legacy", choices=("legacy", "correct_len"),
@@ -386,6 +442,7 @@ def main(argv=None) -> int:
             order = outs[:]
             rng.shuffle(order)
         del order[: a.tasks_per_step]
+    done_once: set = set()
     off.offload()
     flog = open(a.out / "rl_log.jsonl", "a")
     hist = [json.loads(x) for x in (a.out / "rl_log.jsonl").read_text().splitlines()] if (a.out / "rl_log.jsonl").exists() else []
@@ -512,7 +569,7 @@ def main(argv=None) -> int:
                     rec[f"paired_3step_{tag}"] = {k: mean_se([x[k] for x in w]) for k in ("d_cap", "d_loglen", "d_acc")}
         sel_rng = random.Random(a.seed * 1000 + step)
         for s, _ in train:
-            s["tok_idx"] = select_tokens(len(s["ids"]), a.pg_tokens, a.pg_max_tokens, sel_rng)
+            s["tok_idx"] = select_tokens(len(s["ids"]), a.pg_tokens, a.pg_max_tokens, sel_rng, a.pg_head_tokens)
         norm = max(1, sum(len(s["tok_idx"]) for s, _ in train))
         # share of trained groups and of the update (sum |adv| x tokens) by group kind (coordinator 10-25: watch all-wrong groups)
         mass = {k: sum(abs(adv) * len(s["tok_idx"]) for s, adv in train if s["group_kind"] == k) for k in kinds}
@@ -520,6 +577,12 @@ def main(argv=None) -> int:
         rec["trained_group_kinds"] = kinds
         rec["update_share"] = {k: round(v / tot, 4) for k, v in mass.items()}
         off.onload()
+        if a.kernel_parity and train and "kernel_parity" not in done_once:
+            done_once.add("kernel_parity")
+            rec["kernel_parity"] = kp = kernel_parity(model, params, train, a)
+            log(json.dumps({"kernel_parity": kp}))
+            if a.kernel_adopt and kp["pass"]:
+                rec["kernels"] = kernels.set_profile(a.kernel_candidate)
         t = time.time()
         opt.zero_grad(set_to_none=True)
         gt = ngt = 0
