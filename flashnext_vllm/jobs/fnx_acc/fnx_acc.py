@@ -80,6 +80,8 @@ SEED = os.environ.get("FNX_ACC_SEED", "20261021")
 CHALLENGES = fb.JOB / os.environ.get("FNX_ACC_CHALLENGES", "eval120_challenges.json")
 SOLUTIONS = fb.JOB / os.environ.get("FNX_ACC_SOLUTIONS", "eval_solutions.json")
 OUT = fb.OUT / "acc"
+HARNESS = os.environ.get("FNX_ACC_HARNESS", "direct_arm.py")  # idea farm (10-28): the r64 farm harness copy
+STRIP = set(json.loads(os.environ.get("FNX_ACC_STRIP", "[]")))  # base-client flags dropped for every client (farm: --resume)
 NO_RESUME = {"--augment", "--color-perm", "--two-answers", "--joint-tests", "--rule-transfer", "--hint-file", "--repair-on-eos"}
 
 
@@ -318,7 +320,7 @@ def run_arm(arm):
     direct = out / "direct"
     direct.mkdir(exist_ok=True)
     window = max(600, min(WINDOW, int(fb.left() - 300)))
-    cmd = [sys.executable, "-u", str(fb.JOB / "direct_arm.py"), "--challenges", str(CHALLENGES),
+    cmd = [sys.executable, "-u", str(fb.JOB / HARNESS), "--challenges", str(CHALLENGES),
            "--targets", str(TARGETS), "--out", str(direct), "--base-url", d.BASE, "--model", "fnx", "--effort", "xhigh",
            "--max-tokens", str(CAP), "--attempts", "1", "--concurrency", str(LANES), "--chain-tests",
            "--context-tokens", str(CONTEXT), "--seed-base", SEED, "--template", str(fb.JOB / "arcprize_system_prompt.txt"),
@@ -335,6 +337,7 @@ def run_arm(arm):
                 os.environ.get("FNX_ACC_TAIL_TPS", "18"), "--tail-priority", os.environ.get("FNX_ACC_TAIL_PRIORITY", "basic")]
         if os.environ.get("FNX_ACC_TAIL_RESUME") == "1":  # capped outputs continue their reasoning on the first tail try
             cmd += ["--tail-resume"]
+    cmd = [c for c in cmd if c not in STRIP]
     # FNX_ACC_CLIENT_ARGS: JSON list of extra client flags for the queued (non-variants) run, e.g. the hedge stop in a
     # timed solves-per-hour test (Jack 10-24: solves per hour is the lever; freed time goes to the second pass)
     cmd += [str(x) for x in json.loads(os.environ.get("FNX_ACC_CLIENT_ARGS", "[]"))]
@@ -459,6 +462,8 @@ def main():
         d.EXTRA_ENV["ARC2_FNX_PER_LAYER_EXPERTS"] = "1"
     if os.environ.get("FNX_ACC_DENSE_OVERLAY"):  # merged SFT dense weights (router_kd/sft.py; make_job.py --routers NAME=PATH ships it)
         d.set_dense_overlay(os.environ["FNX_ACC_DENSE_OVERLAY"])
+    # FNX_ACC_SERVER_ENV: JSON dict of extra server env (idea farm 10-28: Son's r64 skip-4 experts)
+    d.EXTRA_ENV.update(json.loads(os.environ.get("FNX_ACC_SERVER_ENV", "{}")))
     if os.environ.get("FNX_ACC_ROUTERS"):  # KD-trained routers for FNX_ACC_MASK (router_kd/train.py export, make_job.py --routers)
         d.set_routers(os.environ["FNX_ACC_ROUTERS"])
     # GCS model cache (Jack's bucket, FNX_GCS_BUCKET): a US box fetches the finished INT8-dense model directory in a

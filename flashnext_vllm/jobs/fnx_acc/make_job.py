@@ -16,6 +16,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]  # flashnext_vllm/
 REPO = ROOT.parent
 FILES = {
+    # idea farm box batch (Lattice 10-28): r64 farm harness, Son's keep256_reap mask, arms and task splits
+    "direct_arm_r64farm.py": HERE / "farm/direct_arm_r64farm.py", "h_r64_base.txt": HERE / "farm/h_r64_base.txt",
+    "keep256_reap.json": HERE / "farm/keep256_reap.json", "h_variants_farm_v1.json": HERE / "farm/h_variants_farm_v1.json",
+    "h_farm_b1_targets.json": HERE / "farm/h_farm_b1_targets.json",
+    "h_farm_b2_targets.json": HERE / "farm/h_farm_b2_targets.json",
+    "h_farm_b3_targets.json": HERE / "farm/h_farm_b3_targets.json",
+    "h_farm_b4_targets.json": HERE / "farm/h_farm_b4_targets.json",
     "fnx_acc.py": HERE / "fnx_acc.py", "run.sh": HERE / "run.sh", "targets30.json": HERE / "targets30.json",
     "fnx_dp2.py": ROOT / "jobs/fnx_dp2/fnx_dp2.py", "dptp_selfcheck.py": ROOT / "jobs/fnx_dp2/dptp_selfcheck.py",
     "fnx_boot.py": ROOT / "jobs/fnx_boot/fnx_boot.py", "vllm_metrics.py": ROOT / "arc2vllm/vllm_metrics.py",
