@@ -1,0 +1,8 @@
+{
+ "name": "020-self-check-followup",
+ "flags": [
+  "--self-check"
+ ],
+ "family": "followup",
+ "note": "Follow-up verifies the rule on the largest training pair and repairs, instead of asking for another interpretation. Earlier: same first-pass, union +6."
+}

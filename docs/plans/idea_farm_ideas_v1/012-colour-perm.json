@@ -1,0 +1,9 @@
+{
+ "name": "012-colour-perm",
+ "flags": [
+  "--color-perm",
+  "7"
+ ],
+ "family": "view",
+ "note": "Seeded colour permutation. Earlier panel: 15 vs 13, union 18."
+}

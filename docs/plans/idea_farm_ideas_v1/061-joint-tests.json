@@ -1,0 +1,8 @@
+{
+ "name": "061-joint-tests",
+ "flags": [
+  "--joint-tests"
+ ],
+ "family": "multi-test",
+ "note": "One request for all test inputs of a task. Earlier small panel: +5/-8, fewer tokens. Conflicts with --chain-tests; drop it for this arm."
+}

@@ -1,0 +1,8 @@
+{
+ "name": "021-two-answers",
+ "flags": [
+  "--two-answers"
+ ],
+ "family": "followup",
+ "note": "Two hypotheses and two grids in the first reply. Earlier panel: 15/16 vs 13, union 19. Conflicts with second guess; the worker must drop --second-guess for this arm."
+}

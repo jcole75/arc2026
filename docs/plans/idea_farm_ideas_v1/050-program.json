@@ -1,0 +1,8 @@
+{
+ "name": "050-program",
+ "flags": [
+  "--program"
+ ],
+ "family": "program",
+ "note": "Ask for a Python transform(grid); a program that reproduces every training pair fills attempt_1. Earlier: 12 programs verified, 9 right, with transpose view."
+}

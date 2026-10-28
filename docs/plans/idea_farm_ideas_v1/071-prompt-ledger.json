@@ -1,0 +1,12 @@
+{
+ "name": "071-prompt-ledger",
+ "flags": [
+  "--template",
+  "h_m15_minimal_ledger.txt"
+ ],
+ "family": "prompt",
+ "note": "Ledger-style reasoning instruction. Full prompt template (replaces the ARC Prize template), shipped beside the idea file. Untested.",
+ "files": [
+  "h_m15_minimal_ledger.txt"
+ ]
+}

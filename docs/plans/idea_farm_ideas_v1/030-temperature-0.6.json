@@ -1,0 +1,9 @@
+{
+ "name": "030-temperature-0.6",
+ "flags": [
+  "--temperature",
+  "0.6"
+ ],
+ "family": "sampling",
+ "note": "Tufa's sampling temperature. Earlier small panel: +4/-5 vs control, fewer capped."
+}

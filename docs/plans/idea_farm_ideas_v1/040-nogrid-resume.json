@@ -1,0 +1,8 @@
+{
+ "name": "040-nogrid-resume",
+ "flags": [
+  "--nogrid-resume"
+ ],
+ "family": "resume",
+ "note": "Outputs that stop thinking without a grid continue their own reasoning with 'Wait,' on the first tail try. Untested on the full harness."
+}

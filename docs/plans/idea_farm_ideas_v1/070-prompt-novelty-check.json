@@ -1,0 +1,12 @@
+{
+ "name": "070-prompt-novelty-check",
+ "flags": [
+  "--template",
+  "h_m14_minimal_novelty.txt"
+ ],
+ "family": "prompt",
+ "note": "After a rule fits every pair, name its nearest alternative and check the test input for unseen regimes. Full prompt template (replaces the ARC Prize template), shipped beside the idea file. Untested.",
+ "files": [
+  "h_m14_minimal_novelty.txt"
+ ]
+}

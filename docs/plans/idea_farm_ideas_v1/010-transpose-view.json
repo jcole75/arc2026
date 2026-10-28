@@ -1,0 +1,9 @@
+{
+ "name": "010-transpose-view",
+ "flags": [
+  "--augment",
+  "transpose"
+ ],
+ "family": "view",
+ "note": "Show all grids transposed, invert the answer. Earlier 70-output panel: 14 vs 10 correct, union 18 (8 variant-only)."
+}

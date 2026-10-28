@@ -1,0 +1,6 @@
+{
+ "name": "000-noop",
+ "flags": [],
+ "family": "control",
+ "note": "Do-nothing control: identical flags to baseline under a different arm name. Must read as an ordinary draw."
+}

@@ -1,0 +1,9 @@
+{
+ "name": "011-rot90-view",
+ "flags": [
+  "--augment",
+  "rot90"
+ ],
+ "family": "view",
+ "note": "Rotated frame. Earlier panel: 12 vs 13 correct but 7 new solves of 67 misses (union 20)."
+}

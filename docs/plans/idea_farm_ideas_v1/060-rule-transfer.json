@@ -1,0 +1,8 @@
+{
+ "name": "060-rule-transfer",
+ "flags": [
+  "--rule-transfer"
+ ],
+ "family": "multi-test",
+ "note": "Multi-input tasks: later test inputs get the first request's written rule as a hint instead of a chained turn. Conflicts with --chain-tests; drop it for this arm."
+}
