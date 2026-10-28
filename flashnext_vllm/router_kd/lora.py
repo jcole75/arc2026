@@ -102,14 +102,18 @@ def load_adapter(adapters: dict[str, LoRALinear], path: Path) -> None:
             m.lora_B.copy_(f.get(f"{n}.lora_B").float())
 
 
-def merged_tensors(adapters: dict[str, LoRALinear]) -> dict[str, torch.Tensor]:
-    """{checkpoint name: merged weight in the base dtype}.  Module names are the HF names, so ``<module>.weight`` is the checkpoint name."""
-    out = {}
+def _merged(m: LoRALinear) -> torch.Tensor:
     with torch.no_grad():
-        for name, m in adapters.items():
-            w = m.base.weight
-            out[f"{name}.weight"] = (w.float() + m.delta().to(w.device)).to(w.dtype).cpu().contiguous()
-    return out
+        w = m.base.weight
+        return (w.float() + m.delta().to(w.device)).to(w.dtype).cpu().contiguous()
+
+
+def merged_tensors(adapters: dict[str, LoRALinear], lazy: bool = False) -> dict:
+    """{checkpoint name: merged weight in the base dtype}.  Module names are the HF names, so ``<module>.weight`` is the checkpoint name.
+    ``lazy=True``: {name: (shape, dtype, fn)} for checkpoint.write_safetensors, which merges one tensor at a time."""
+    if lazy:
+        return {f"{name}.weight": (tuple(m.base.weight.shape), m.base.weight.dtype, lambda m=m: _merged(m)) for name, m in adapters.items()}
+    return {f"{name}.weight": _merged(m) for name, m in adapters.items()}
 
 
 def int8_roundtrip(w: torch.Tensor, group: int = 128) -> torch.Tensor:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import struct
 from pathlib import Path
 from typing import Any, Iterable
@@ -173,20 +174,20 @@ class ExpertCache:
 
 
 def write_safetensors(path: Path | str, tensors: dict[str, Any], metadata: dict[str, str] | None = None) -> None:
-    """Minimal writer for torch tensors (tests and small outputs): BF16 written bit for bit."""
+    """Minimal writer for torch tensors: BF16 written bit for bit.  A value may also be a lazy ``(shape, dtype, fn)`` triple
+    (``fn()`` returns the tensor): the header is built from shapes alone and tensors are produced and written one at a time, so
+    a merged dense (5 GB, fn_rl) never sits in host RAM twice (fnxrl192-002 on the 176 GB RTX box, 10-27)."""
     import torch  # noqa: PLC0415
 
     tags = {torch.bfloat16: "BF16", torch.float16: "F16", torch.float32: "F32", torch.int32: "I32", torch.int64: "I64",
             torch.uint8: "U8", torch.int8: "I8", torch.bool: "BOOL", torch.float64: "F64", torch.int16: "I16", torch.float8_e4m3fn: "F8_E4M3"}
+    specs = {name: v if isinstance(v, tuple) else (tuple(v.shape), v.dtype, lambda v=v: v) for name, v in tensors.items()}
     header: dict[str, Any] = {"__metadata__": dict(metadata or {})}
-    blobs, offset = [], 0
-    for name, t in tensors.items():
-        t = t.detach().contiguous().cpu()
-        tag = tags[t.dtype]
-        data = (t.view(torch.int16) if t.dtype == torch.bfloat16 else t.view(torch.uint8) if t.dtype == torch.float8_e4m3fn else t).numpy().tobytes()
-        header[name] = {"dtype": tag, "shape": list(t.shape), "data_offsets": [offset, offset + len(data)]}
-        offset += len(data)
-        blobs.append(data)
+    offset = 0
+    for name, (shape, dtype, _) in specs.items():
+        n = math.prod(shape) * torch.empty((), dtype=dtype).element_size()
+        header[name] = {"dtype": tags[dtype], "shape": list(shape), "data_offsets": [offset, offset + n]}
+        offset += n
     raw = json.dumps(header, separators=(",", ":")).encode()
     raw += b" " * (-len(raw) % 8)
     path = Path(path)
@@ -194,6 +195,10 @@ def write_safetensors(path: Path | str, tensors: dict[str, Any], metadata: dict[
     with open(tmp, "wb") as fh:
         fh.write(struct.pack("<Q", len(raw)))
         fh.write(raw)
-        for blob in blobs:
-            fh.write(blob)
+        for name, (shape, dtype, fn) in specs.items():
+            t = fn().detach().contiguous().cpu()
+            if tuple(t.shape) != tuple(shape) or t.dtype != dtype:
+                raise ValueError(f"{name}: produced {tuple(t.shape)} {t.dtype}, header says {tuple(shape)} {dtype}")
+            fh.write((t.view(torch.int16) if t.dtype == torch.bfloat16 else t.view(torch.uint8) if t.dtype == torch.float8_e4m3fn else t).numpy().tobytes())
+            del t
     tmp.replace(path)

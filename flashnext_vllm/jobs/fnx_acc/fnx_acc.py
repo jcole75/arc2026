@@ -268,7 +268,28 @@ def run_arm(arm):
                     for old in sorted(rl.glob("merged_step*.safetensors"), key=lambda x: int(x.stem[len("merged_step"):]))[:-keep]:
                         old.unlink(missing_ok=True)
             threading.Thread(target=prune_merged, daemon=True).start()
+        # host-RAM trace (fnxrl192-002: the vLLM worker died silently at the first weight sync; OOM kill is the suspect)
+        import threading
+        mem_stop = threading.Event()
+
+        def cg(name):
+            try:
+                return Path("/sys/fs/cgroup", name).read_text().strip().replace("\n", "; ")
+            except OSError:
+                return ""
+
+        def mem_trace():
+            with open(out / "mem.tsv", "a") as fh:
+                fh.write(f"# memory.max {cg('memory.max')}\n")
+                while not mem_stop.wait(30):
+                    info = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+                    fh.write(f"{time.strftime('%H:%M:%S')}\tavail_gib {int(info['MemAvailable'].split()[0]) / 2**20:.1f}"
+                             f"\tcgroup_gib {int(cg('memory.current') or 0) / 2**30:.1f}\n")
+                    fh.flush()
+        threading.Thread(target=mem_trace, daemon=True).start()
         rc = fb.run(cmd, log=out / "fn_rl.log", env=tenv, check=False, timeout=limit)
+        mem_stop.set()
+        fb.event("rl_mem", memory_max=cg("memory.max"), memory_peak=cg("memory.peak"), memory_events=cg("memory.events"))
         if prune_stop:
             prune_stop.set()
         steps = (rl / "rl_log.jsonl").read_text().splitlines() if (rl / "rl_log.jsonl").exists() else []

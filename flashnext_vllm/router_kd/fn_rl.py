@@ -399,7 +399,7 @@ def main(argv=None) -> int:
                 ck_t = time.time()
                 from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
 
-                ck.write_safetensors(a.sync_path, lora.merged_tensors(adapters))
+                ck.write_safetensors(a.sync_path, lora.merged_tensors(adapters, lazy=True))
                 rec["sync"] = post("/collective_rpc", {"method": "arc_load", "args": [str(a.sync_path)]})
                 rec["t_sync"] = round(time.time() - ck_t)
             t = time.time()
@@ -526,7 +526,7 @@ def main(argv=None) -> int:
         if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
             from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
 
-            ck.write_safetensors(a.out / f"merged_step{step + 1}.safetensors", lora.merged_tensors(adapters),
+            ck.write_safetensors(a.out / f"merged_step{step + 1}.safetensors", lora.merged_tensors(adapters, lazy=True),
                                  {"format": "arc2-dense-overlay-v1", "rl_step": str(step + 1)})
         rec["t_step"] = round(time.time() - t_step)
         hist.append(rec)

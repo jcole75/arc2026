@@ -14,13 +14,15 @@ from __future__ import annotations
 class ArcWeightSync:
     def arc_load(self, path):
         import torch
-        from safetensors.torch import load_file
+        from safetensors import safe_open
 
-        sd = load_file(path, device="cpu")
-        model = self.model_runner.model
-        loaded = model.load_weights(((k, v.to("cuda")) for k, v in sd.items()))
+        # one tensor at a time (not load_file's whole-file copy in host RAM: fnxrl192-002's worker died there on the 176 GB box)
+        with safe_open(path, framework="pt", device="cpu") as f:
+            names = list(f.keys())
+            model = self.model_runner.model
+            loaded = model.load_weights(((k, f.get_tensor(k).to("cuda")) for k in names))
         torch.cuda.synchronize()
-        return {"tensors": len(sd), "loaded": len(loaded) if loaded is not None else -1}
+        return {"tensors": len(names), "loaded": len(loaded) if loaded is not None else -1}
 
     def arc_fingerprint(self, substrings):
         model = self.model_runner.model
