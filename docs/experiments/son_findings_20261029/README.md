@@ -51,7 +51,7 @@ Per-engine KV at max_model_len 98,304; the baseline is 1,856,272 tokens (18.86x)
 | FP8 indexer + 1280 + compact rejection ("base v1") | 1,963,008 | 854 tok/s (steady 798); 5 preemptions vs 21 | ready |
 | `state_slots.py` (PLE short-conv + indexer ring in private slots) | 1,917,468 (19.51x, +3.3%) | Warm-up crash fixed (clamp to slot 0); slot blocks subclass KVCacheBlock | box-proven |
 | `gdn_spec_private.py` (MTP column 1 of the GDN state in compact private buffers; needs GDN replay) | 1,939,269 (19.73x, +4.5%) | Bitwise check vs replay alone: 72 verify + 528 flush, 0 bad | box-proven |
-| `host_tier.py` (preempted lanes' blocks swapped to pinned host RAM, restored with no recompute) | parked requests | One GPU swap (68,638 tokens, 745 MB per engine) restored with no recompute | rerun pending |
+| `host_tier.py` (preempted lanes' blocks swapped to pinned host RAM, restored with no recompute) | parked requests | arc2fnx-hosttier2-1029: 4 swap-outs, 3 swap-ins, all checksums ok (one with MTP acc 2, 73 states re-canonicalised). 57–81 ms out and 61–63 ms in per 0.36 GB (~5–6 GB/s per TP rank), vs ~35 s to recompute a 65–69k request on the stock engine | box-proven |
 | `kv_roll.py` (keep the last 32k at 64k, 2k refresh, GDN state kept) | caps lanes at ~64k | +6.6% tok/s, preemptions 4 vs 21; eval60 41.67 vs 43.33 (noise) | fixed; needs another A/B |
 | GPU memory utilization 0.97 | +1.9% | MTP drafter prefill OOM (80 MiB short) on the fly box | dropped |
 
