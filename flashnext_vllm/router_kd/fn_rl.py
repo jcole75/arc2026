@@ -478,7 +478,9 @@ def main(argv=None) -> int:
         op = a.out / f"adapter_step{start}" / "optimizer.pt"
         if op.exists():
             opt.load_state_dict(torch.load(op))
-        log("resumed from step", start)
+            for g in opt.param_groups:   # load_state_dict restores the saved lr; --lr wins on a resume (10-29 halved LR)
+                g["lr"] = a.lr
+        log("resumed from step", start, "lr", a.lr)
     rng = random.Random(a.seed)
     order: list = []
     for _ in range(start):  # fast-forward the sampler so a resume continues the sequence
