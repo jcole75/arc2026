@@ -1,0 +1,7 @@
+{
+ "tokens": {
+  "248046": "<|im_end|>",
+  "248044": "<|endoftext|>"
+ },
+ "note": "Flash-Next end-of-turn ids (generation_config eos_token_id); keep192 ends turns mid-thinking (15/20 no-grid stops, 10-28)"
+}
