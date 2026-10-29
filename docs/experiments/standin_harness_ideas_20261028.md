@@ -107,3 +107,14 @@ Transfer vs chained: 1 win, 2 losses.
 The open question for Flash-Next is whether it can write the turn-1 program at all. Earlier notes say Flash-Next keep-256 can't write a follow-up code turn, but programs requested inside the first turn were right 16/20 when train-passing. So the transferable form is: program in turn 1, harness runs it on the demonstrations, then submit its output when it passes and fall back to the direct answer when it doesn't. That is the (c) "direct + repaired" two-attempt layout without the repair turns.
 
 Files: `/tmp/claude-1000/-home-jcole75-arc2026/93ba9d46-e260-4c23-9483-f92edd347b67/scratchpad/hx` (out/{B,L,C,Cfirst,LT,LCh}/, luna_jobs/*/log). Scripts: `scripts/standin_harness/`.
+
+## Real-model smoke of `arc2_loop --mode select` (local 3090, Qwen3.8-27B W4A16, 10-28 evening)
+
+The farm S1 arm command was run as fnx_acc builds it, on 3 eval tasks (4 outputs). Run dir: `/media/jcole75/8T/arc2026-runs/select_smoke_20261028`.
+
+- **Without `--tail-resume`:** 1/4. 2ba387bc had its program pass 4/4 demonstrations, agree with the direct answer, and be correct (21k tokens). The other 3 outputs hit 65,536 tokens inside thinking, with no code and no grid.
+- **With `--tail-resume --tail-resume-total 98304 --tail-force-tokens 4096`, on the 3 capped outputs:** 2/3.
+  - 20270e3b test 1 finished on its own after 25k more tokens. Its program passed 4/4 demonstrations, matched the direct answer, and was correct.
+  - e8686506 was forced. Its program passed 2/2 demonstrations and was correct.
+  - 20270e3b test 0 was forced. Its program failed the demonstrations and its written grid was wrong (5x9 against a 5x10 truth).
+- **Combined:** 3/4 with resume against 1/4 without, at about 94k tokens per resumed output. farm_box_score parsed both runs, and the usage includes the resume calls.
