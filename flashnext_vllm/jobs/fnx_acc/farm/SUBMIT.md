@@ -15,7 +15,7 @@ Score with: python3 scripts/farm_box_score.py <box dirs in b1..b4 order>
 ## Select-mode arms (S1 / S2, 10-28)
 
 `h_variants_select.json` = farm v2 `baseline` + `S1` (arc2_loop `--mode select`, xhigh, 65,536 cap, 1 pass, `--tail-resume` to 98,304 total with a 4,096-token forced answer, like the baseline's tail) + `S2`
-(same, 2 passes). Eval split as in farm c1, so swap two env values in the block above and keep the rest:
+(same, 2 passes). Every arm runs at `--temperature 0.6` (Lattice 10-28: 0.6 vs the default 1.0 was 83 vs 60 of 172 on Flash-Next, so an unmatched temperature would swamp the select-mode effect). Eval split as in farm c1, so swap two env values in the block above and keep the rest:
 
     FNX_ACC_CHALLENGES=eval120_challenges.json FNX_ACC_TARGETS=h_farmc1_b<N>_targets.json
     FNX_ACC_VARIANTS=h_variants_select.json

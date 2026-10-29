@@ -39,7 +39,9 @@
    "--tail-max-tries",
    "3",
    "--hard-deadline-seconds",
-   "10800"
+   "10800",
+   "--temperature",
+   "0.6"
   ]
  },
  {
@@ -61,7 +63,9 @@
    "--tail-resume-total",
    "98304",
    "--tail-force-tokens",
-   "4096"
+   "4096",
+   "--temperature",
+   "0.6"
   ]
  },
  {
@@ -83,7 +87,9 @@
    "--tail-resume-total",
    "98304",
    "--tail-force-tokens",
-   "4096"
+   "4096",
+   "--temperature",
+   "0.6"
   ]
  }
 ]

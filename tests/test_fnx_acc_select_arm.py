@@ -19,7 +19,10 @@ def test_select_arms_defined():
     by = {v["name"]: v for v in VARIANTS}
     assert set(by) == {"baseline", "S1", "S2"}
     base_v2 = [v for v in json.loads((FARM / "h_variants_farm_v2.json").read_text()) if v["name"] == "baseline"][0]
-    assert by["baseline"] == base_v2, "same baseline arm as farm v2, so the arms pair"
+    assert by["baseline"] == dict(base_v2, args=base_v2["args"] + ["--temperature", "0.6"]), \
+        "farm v2 baseline at temperature 0.6 (Lattice 10-28: 0.6 vs default 1.0 is 83 vs 60 of 172), so the arms pair"
+    for v in VARIANTS:
+        assert v["args"][v["args"].index("--temperature") + 1] == "0.6", "every arm samples at the same temperature"
     for name, passes in (("S1", "1"), ("S2", "2")):
         v, a = by[name], by[name]["args"]
         assert v["harness"] == "arc2_loop.py"
@@ -68,6 +71,7 @@ def test_arm_command_runs_and_scores(tmp_path):
     srv.shutdown()
     assert len(seen) == 3, "S1 one request, S2 two passes"
     assert all(b["max_tokens"] == 65536 and b["chat_template_kwargs"]["reasoning_effort"] == "xhigh" for b in seen)
+    assert all(b["temperature"] == 0.6 for b in seen), "the arm's temperature reaches the request"
     rows, usage = farm_box_score.box_rows(tmp_path / "box", [["t1", 0]], {"t1": [[[0, 3], [4, 0]]]}, "s")
     assert {r["arm"]: r["correct"] for r in rows} == {"S1": True, "S2": True}
     assert usage == {"S1": 50, "S2": 100}
