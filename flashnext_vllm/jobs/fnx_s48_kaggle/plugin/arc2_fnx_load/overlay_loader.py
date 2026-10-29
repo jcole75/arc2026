@@ -222,6 +222,18 @@ def make_loader_class():
         def load_weights(self, model, model_config) -> None:
             t0 = time.time()
             model_dir = Path(model_config.model)
+            if not (model_dir / MANIFEST).is_file():
+                # no manifest: a plain checkpoint that shares the server's load config, e.g. the MTP drafter of a
+                # speculative config (vLLM loads the draft with the target's load format) -> vLLM's own loader
+                import copy
+
+                from vllm.model_executor.model_loader.default_loader import DefaultModelLoader
+
+                cfg = copy.copy(self.load_config)
+                cfg.load_format = "auto"
+                DefaultModelLoader(cfg).load_weights(model, model_config)
+                marker("plain_load", model=str(model_dir), seconds=round(time.time() - t0, 1))
+                return
             man, items = load_manifest(model_dir)
             skip = re.compile(os.environ.get("ARC2_FNX_OVERLAY_SKIP", DEFAULT_SKIP))
             local = ep_local_experts(model_config, model)

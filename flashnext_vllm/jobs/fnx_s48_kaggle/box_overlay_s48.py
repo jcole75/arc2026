@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -27,7 +28,9 @@ from pathlib import Path
 import fnx_boot as fb
 import s48_config as s48
 
-PRUNED, QUANT = "k340tau", "k340tau_q8lmhcd"
+# work dirs and overlay name from the stack config (r64: REAP-256); stack48 / 56 / 56k / 56h keep keep340_tau's
+PRUNED, QUANT = getattr(s48, "PRUNED", "k340tau"), getattr(s48, "QUANT", "k340tau_q8lmhcd")
+OVERLAY_NAME = getattr(s48, "OVERLAY_NAME", "k340tau-q8lmhcd")
 PORT = 8043
 BASE = f"http://127.0.0.1:{PORT}"
 PROMPTS = ["The capital of France is", "def fibonacci(n):\n    \"\"\"Return the n-th Fibonacci number.\"\"\"\n",
@@ -119,8 +122,13 @@ def boot(tag: str, overlay: bool) -> dict:
     return res
 
 
+# run-time scratch buffers the hash plugin also sees (named_buffers): their bytes are whatever the allocator handed
+# out, not weights (r64, 25-Oct: QSA's top-k index buffer differed between boots A and B, every weight matched)
+SCRATCH = re.compile(r"\.topk_indices_buffer$")
+
+
 def compare_hashes(a: Path, b: Path) -> dict:
-    out = {"ranks": 0, "params": 0, "equal": 0, "differ": [], "only_a": [], "only_b": []}
+    out = {"ranks": 0, "params": 0, "equal": 0, "differ": [], "only_a": [], "only_b": [], "scratch_differ": []}
     for fa in sorted(a.glob("params_rank*.json")):
         fbb = b / fa.name
         if not fbb.exists():
@@ -133,13 +141,16 @@ def compare_hashes(a: Path, b: Path) -> dict:
                 out["only_a"].append(n)
             elif n not in pa:
                 out["only_b"].append(n)
+            elif SCRATCH.search(n):
+                if pa[n] != pb[n]:
+                    out["scratch_differ"].append([fa.name, n])
             else:
                 out["params"] += 1
                 if pa[n] == pb[n]:
                     out["equal"] += 1
                 else:
                     out["differ"].append([fa.name, n])
-    for k in ("differ", "only_a", "only_b"):
+    for k in ("differ", "only_a", "only_b", "scratch_differ"):
         out[k + "_count"] = len(out[k])
         out[k] = out[k][:40]
     return out
@@ -162,7 +173,7 @@ def main(pre_boot=None):
         if not (fb.OUT / "overlay" / "fnx_overlay.json").exists():
             t = time.time()
             fb.run([sys.executable, fb.JOB / "build_overlay.py", fb.MODELS / "hybrid", fb.MODELS / QUANT,
-                    fb.JOB / s48.MASK, fb.OUT / "overlay", "--name", "k340tau-q8lmhcd"], log=fb.OUT / "build_overlay.log")
+                    fb.JOB / s48.MASK, fb.OUT / "overlay", "--name", OVERLAY_NAME], log=fb.OUT / "build_overlay.log")
             fb.event("overlay_built", seconds=round(time.time() - t), summary=fb.tail(fb.OUT / "build_overlay.log", 1))
         if pre_boot:
             pre_boot()
@@ -170,12 +181,17 @@ def main(pre_boot=None):
             if fb.left() < 900:
                 fb.event("skip_budget", boot=tag, left=round(fb.left()))
                 break
-            results[tag] = boot(tag, overlay=(tag == "B"))
+            # A stock, B fnx_overlay; C / D repeat them (FNX_OV_BOOTS=ABCD: is greedy repeatable on one path?)
+            results[tag] = boot(tag, overlay=(tag in "BD"))
         verdict = {"config": {"argv": s48.server_argv("PY", link_dir()), "env": s48.server_env(fb.JOB)}}
         if "A" in results and "B" in results:
             verdict["hashes_A_vs_B"] = compare_hashes(fb.OUT / "boot_A" / "hashes", fb.OUT / "boot_B" / "hashes")
             ga, gb = results["A"].get("greedy"), results["B"].get("greedy")
             verdict["greedy_equal"] = bool(ga) and ga == gb
+        for x, y in (("A", "C"), ("B", "D"), ("C", "D")):
+            if x in results and y in results:
+                gx, gy = results[x].get("greedy") or {}, results[y].get("greedy") or {}
+                verdict[f"greedy_{x}_vs_{y}"] = {k: gx.get(k) == gy.get(k) for k in sorted(set(gx) | set(gy))}
         h = verdict.get("hashes_A_vs_B") or {}
         verdict["lossless"] = bool(h.get("params")) and h.get("equal") == h.get("params") and not h.get(
             "only_a_count") and not h.get("only_b_count")

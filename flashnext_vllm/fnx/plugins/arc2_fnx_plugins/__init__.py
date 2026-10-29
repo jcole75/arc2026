@@ -42,6 +42,15 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_COMPACT_SAMPLE=1        sample on the top-K gather's candidates, not a full-vocab row (with _LOGITS_TOPK)
   ARC2_FNX_FAULT_PROBE=1           diagnosis: sync after every eager module call and collective to name a CUDA fault
   ARC2_FNX_HADA_PAD=<rows>         pad the INT4 KV write's hadacore rows to a multiple (bitwise; no row-tile overrun)
+  ARC2_FNX_GDN_FQ=int8row|int8head|fp8row   probe: GDN state rounded to 8 bits after each step (accuracy only)
+  ARC2_FNX_GDN_STATE=int8row       GDN recurrent state stored as int8 rows + fp32 scale (Triton decode/MTP kernels; lossy)
+  ARC2_FNX_COMPACT_REJECT=1        MTP verification on the top-K candidates (with ARC2_FNX_LOGITS_TOPK; same distribution)
+  ARC2_FNX_GDN_REPLAY=<B>          MTP: GDN state written once per B buffered tokens (checkpoint + replay; not bitwise)
+  ARC2_FNX_ROLL=<keep>,<head>      at the context window a request keeps prompt + first <head> + latest reasoning (~<keep>
+                                   tokens) and goes on, reusing its KV and GDN state (kv_roll.py; _ROLL_LOG, _ROLL_MAXPOS)
+  ARC2_FNX_QSA_PROBE=<dir>[,p,b]  probe: QSA selected groups for b consecutive calls every p, per layer (eager only)
+  ARC2_FNX_STATE_SLOTS=<lanes>     PLE + indexer-ring states in private [slots, ...] tensors, not pool blocks: 3 more
+                                   blocks of context per lane (state_slots.py; <lanes> ~ 3 x max-num-seqs)
 """
 import logging
 import os
@@ -193,3 +202,39 @@ def register() -> None:
         from .hada_pad import install as install_hada_pad
 
         install_hada_pad(int(os.environ["ARC2_FNX_HADA_PAD"]))
+    if os.environ.get("ARC2_FNX_GDN_FQ"):  # accuracy probe: GDN state rounded to 8 bits after every step
+        from .gdn_fakequant import install as install_gdn_fq
+
+        install_gdn_fq(os.environ["ARC2_FNX_GDN_FQ"])
+    if os.environ.get("ARC2_FNX_GDN_STATE"):  # 8-bit GDN state: half the state traffic and pool bytes
+        from .gdn_int8 import install as install_gdn_int8
+
+        install_gdn_int8(os.environ["ARC2_FNX_GDN_STATE"])
+    if os.environ.get("ARC2_FNX_COMPACT_REJECT"):  # MTP verify: rejection sampling on the gathered candidates
+        from .compact_reject import install as install_compact_reject
+
+        install_compact_reject()
+    if os.environ.get("ARC2_FNX_GDN_REPLAY"):  # MTP verify: GDN checkpoint + replay buffer, no per-token state store
+        from .gdn_replay import install as install_gdn_replay
+
+        install_gdn_replay(int(os.environ["ARC2_FNX_GDN_REPLAY"]))
+    if os.environ.get("ARC2_FNX_GDN_SPEC_PRIVATE"):  # after GDN_REPLAY: its column-1 buffer in private slots, not pool
+        from .gdn_spec_private import install as install_gdn_spec_private
+
+        install_gdn_spec_private()
+    if os.environ.get("ARC2_FNX_QSA_PROBE"):  # diagnosis: QSA indexer selections over consecutive steps (eager)
+        from .qsa_select_probe import install as install_qsa_probe
+
+        install_qsa_probe(os.environ["ARC2_FNX_QSA_PROBE"])
+    if os.environ.get("ARC2_FNX_STATE_SLOTS"):  # PLE + indexer-ring states in private slots, not pool blocks
+        from .state_slots import install as install_state_slots
+
+        install_state_slots()
+    if os.environ.get("ARC2_FNX_ROLL"):  # roll at the context window: scheduler, worker and frontend patches
+        from .kv_roll import install as install_roll
+
+        install_roll()
+    if os.environ.get("ARC2_FNX_HOST_TIER"):  # last: preempted requests swap KV + state to pinned host RAM (host_tier.py;
+        from .host_tier import install as install_host_tier  # _ENGINES, _LOG, _CHECK, _TEXT; not with _ROLL / _STATE_SLOTS)
+
+        install_host_tier()

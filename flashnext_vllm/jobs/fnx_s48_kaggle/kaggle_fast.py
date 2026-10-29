@@ -84,8 +84,8 @@ def locate() -> dict:
         for k, marker in want.items():
             hint = os.environ.get("FNX_CACHE_HINT") if k == "cache" else None
             if marker in names and k not in found and (not hint or hint in str(d)):
-                if k == "hybrid" and "fnx_overlay.json" in names:
-                    continue
+                if k == "hybrid" and ("fnx_overlay.json" in names or "fnx_mtp_draft.json" in names):
+                    continue  # an overlay dir, or the MTP drafter (its own model.safetensors.index.json)
                 found[k] = d
         if depth < 5:
             stack += [(d / n, depth + 1) for n in names if not n.endswith((".safetensors", ".tar", ".json", ".py"))
