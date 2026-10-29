@@ -569,6 +569,10 @@ def main():
                     help="farm port (off by default): with --tail-pass --tail-resume, an output whose reply closed its "
                          "thinking without a grid resumes its own reasoning plus \"Wait,\" on its first tail try, like a "
                          "capped output, instead of a fresh rerun")
+    ap.add_argument("--budget-rescue", action="store_true",
+                    help="with --adaptive-cap: a streamed request whose thinking reached its thinking_token_budget "
+                         "without a grid answers again at once from its own reasoning + the stop sentence "
+                         "(FORCE_ANSWER) as one raw completion, within the answer room the budget held back")
     ap.add_argument("--tail-resume-total", type=int, default=100000,
                     help="generated tokens per resumed output, first pass included")
     ap.add_argument("--tail-priority", choices=["basic", "tiered", "short", "finish"], default="basic",
@@ -609,6 +613,8 @@ def main():
     args.hedge_force = max(args.hedge_force_tokens, ANSWER_FLOOR) if args.hedge_force_tokens else 0
     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
         ap.error("--adaptive-cap supports single-output requests with --attempts 1")
+    if args.budget_rescue and not args.adaptive_cap:
+        ap.error("--budget-rescue needs --adaptive-cap (the streamed requests that carry a thinking_token_budget)")
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
                         or args.joint_tests or args.rule_transfer or args.hint_file or args.two_answers
                         or args.repair_on_eos):
@@ -966,6 +972,54 @@ def main():
                    answered_after_think="</think>" in out_text)
         saved["continued"] = out_text  # the resumed attempt's conversation, for its try 2
         return grid
+
+    def budget_rescue(rec, msgs, reasoning, grid, content):
+        """--budget-rescue: a streamed request whose thinking reached its thinking_token_budget and returned no grid
+        answers again from its own reasoning closed with FORCE_ANSWER (prompt + reasoning + stop sentence as one raw
+        completion, within the answer room the budget held back). Without the server's --reasoning-config the budget
+        closes thinking with a bare </think> mid-sentence, and the reply then ends at once (Flash-Next) or keeps
+        reasoning in the answer (27B): farm c2 lost 16 of T06's 28 no-answer outputs that way. Returns (grid, content)."""
+        a = rec.get("adaptive") or {}
+        if (not args.budget_rescue or grid is not None or not reasoning or a.get("cut_at_deadline")
+                or (a.get("completion_tokens") or 0) < (a.get("thinking_budget") or float("inf"))):
+            return grid, content
+        kw = {"model": args.model}
+        info = {"initial_finish": rec.get("finish")}
+        rec["budget_rescue"] = info
+        try:
+            prompt = post_path("/tokenize", {**kw, "messages": msgs, "add_generation_prompt": True,
+                                             "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
+            text = reasoning.rstrip() + FORCE_ANSWER
+            if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
+                text = "<think>\n" + text
+            more = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
+            room = args.context_tokens - len(prompt) - len(more) - 64
+            answer = within_clock(min(args.answer_tokens, room), args.tail_tokens_per_second, FORCE_PREFILL_SECONDS)
+            if answer < 1024:
+                info["skipped"] = "no_room"
+                return grid, content
+            c = post_path("/v1/completions", with_bias({**kw, "prompt": prompt + more, "max_tokens": answer,
+                                                        "skip_special_tokens": False, "seed": rec["seed"], **SAMPLING}))
+        except Exception as e:  # noqa: BLE001 - the first reply stands; its reasoning still goes to the tail
+            info["error"] = repr(e)[:200]
+            return grid, content
+        out_text = completion_text(c).split("<|im_end|>", 1)[0]
+        grid = parse_grid(out_text)
+        info.update(finish=c["choices"][0].get("finish_reason"), parsed=grid is not None, max_tokens=answer,
+                    usage=c.get("usage") or {})
+        rec["usage"] = add_usage(rec.get("usage") or {}, c.get("usage") or {})
+        rec["parsed"] = grid is not None
+        if args.save_traces:  # the first-pass trace was written before the rescue; keep the rescued answer beside it
+            (out / "traces_rescued").mkdir(exist_ok=True)
+            tag = f"_t{rec['tail_attempt']}" if rec.get("tail") and rec.get("tail_attempt") else ""
+            with gzip.open(out / "traces_rescued" / f"{rec['task']}_{rec['test_index']}_a{rec['attempt']}{tag}.json.gz",
+                           "wt") as fh:
+                json.dump({"task": rec["task"], "test_index": rec["test_index"], "attempt": rec["attempt"],
+                           "tail": bool(rec.get("tail")), **info, "content": out_text, "grid": grid}, fh)
+        if grid is not None:
+            rec["finish"] = info["finish"]
+            return grid, out_text.strip()
+        return None, content
 
     HEDGE = re.compile(r"\b(maybe|perhaps|alternatively)\b")
     hedge_points = sorted((int(k), float(v)) for k, v in (x.split(":") for x in args.hedge_stop.split(",") if x))
@@ -1393,6 +1447,7 @@ def main():
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+                grid, content = budget_rescue(rec, msgs, reasoning, grid, content)
                 keep_capped(t, j, rec, msgs, reasoning, grid, content)
                 u = rec.get("repair_usage") or resp.get("usage") or {}
                 hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
@@ -1494,6 +1549,7 @@ def main():
                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
             if not isinstance(j, tuple):
                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
+                grid, content = budget_rescue(rec, body["messages"], reasoning_text, grid, content)
                 keep_capped(t, j, rec, body["messages"], reasoning_text, grid, content)
         except Exception as e:  # noqa: BLE001
             grid = None
@@ -1793,6 +1849,7 @@ def main():
                 rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
                            reasoning_chars=len(reasoning))
                 grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+                grid, content = budget_rescue(rec, body["messages"], reasoning, grid, content)
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
             if isinstance(e, DeadlineRefused):

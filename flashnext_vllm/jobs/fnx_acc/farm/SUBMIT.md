@@ -12,6 +12,23 @@ A farm-v1 attempt failed because FNX_ACC_TP=1 was left out, so the server tried 
 
 Score with: python3 scripts/farm_box_score.py <box dirs in b1..b4 order>
 
+## Budget-rescue arm (R06, 10-29)
+
+This server runs `--reasoning-parser qwen3` with no `--reasoning-config`. When an `--adaptive-cap` request reaches its
+`thinking_token_budget`, vLLM closes thinking with a bare `</think>` mid-sentence and Flash-Next then stops almost at once,
+leaving no grid. In farm c2 that lost 16 of T06's 28 no-answer outputs; the Kaggle s56 stacks pass the stop sentence
+(`s56k_config.REASONING_CONFIG`) and are not affected. `h_variants_budget_rescue.json` = c2 `T06` and `R06` = T06 +
+`--budget-rescue`: such a reply answers again at once, from its own reasoning plus "I must stop thinking now and give my
+final answer." as one raw completion inside the answer room the budget held back. The arms share the server, so the pair
+measures the client fix alone. Eval split as in farm c1:
+
+    FNX_ACC_CHALLENGES=eval120_challenges.json FNX_ACC_TARGETS=h_farmc1_b<N>_targets.json
+    FNX_ACC_VARIANTS=h_variants_budget_rescue.json
+
+The server-side fix (every arm, every later batch) is
+`FNX_ACC_SERVER_ARGS='["--reasoning-config", "{\"reasoning_parser\": \"qwen3\", \"reasoning_start_str\": \"<think>\", \"reasoning_end_str\": \"\\n\\nI must stop thinking now and give my final answer.\\n</think>\"}"]'`;
+it changes every arm on the box, so it does not pair with earlier batches.
+
 ## Select-mode arms (S1 / S2, 10-28)
 
 `h_variants_select.json` = farm v2 `baseline` + `S1` (arc2_loop `--mode select`, xhigh, 65,536 cap, 1 pass, `--tail-resume` to 98,304 total with a 4,096-token forced answer, like the baseline's tail) + `S2`
