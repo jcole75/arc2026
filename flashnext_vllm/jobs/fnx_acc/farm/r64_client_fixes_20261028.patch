@@ -1,0 +1,1067 @@
+--- a/r64_client_harness_direct_arm.py
++++ b/r64_client_harness_direct_arm.py
+@@ -14,9 +14,11 @@
+ """
+ import argparse, gzip, hashlib
+ import collections
++import http.client
+ import json
+ import random
+ import re
++import socket
+ import threading
+ import time
+ import urllib.error
+@@ -32,6 +34,62 @@
+     temporary.write_text(json.dumps(value) + "\n")
+     temporary.replace(path)
+ 
++
++def valid_grid(g):
++    """The one grid predicate for parsing and banking: rectangular, 1..30 rows and columns, ints 0..9."""
++    return (isinstance(g, list) and 1 <= len(g) <= 30 and isinstance(g[0], list) and 1 <= len(g[0]) <= 30
++            and all(isinstance(r, list) and len(r) == len(g[0])
++                    and all(type(v) is int and 0 <= v <= 9 for v in r) for r in g))
++
++
++def grid_answer_tokens(h=30, w=30):
++    """Conservative answer allowance for an h x w grid without a tokenizer: one token per character of the grid
++    written one JSON row per line, plus 256 for a short lead-in and the end of turn. Measured on the Flash-Next
++    tokenizer (10-28): a 30x30 grid is 2,700 tokens as json.dumps, 2,763 one row per line, 1,801 compact; the
++    client's chars/2 estimate (1,380) undercounts grids, so it is not used here."""
++    return len("[\n" + ",\n".join(json.dumps([9] * w) for _ in range(h)) + "\n]") + 256
++
++
++ANSWER_FLOOR = grid_answer_tokens()  # 3,018: every forced/answer allowance fits a 30x30 grid
++RESUME_SCHEMA = "arc2-direct-resume-v2"  # v2: a missing answer is null internally (v1: [[0]])
++DEADLINE_MARGIN = 30.0  # seconds held back from --hard-deadline-seconds for banking and publication
++FORCE_PREFILL_SECONDS = 60.0  # a forced answer re-reads its whole prompt (no prefix cache assumed)
++
++
++def blank(g):
++    """No answer in this slot. Internally a missing answer is None; [[0]] only stands for one in the published
++    submission.json (a real [[0]] answer is a valid grid and is kept)."""
++    return not valid_grid(g)
++
++
++def submission_view(sub):
++    """The published submission format: every slot a valid grid, a missing answer as [[0]]."""
++    return {t: [{k: (g if valid_grid(g) else [[0]]) for k, g in row.items()} for row in rows] for t, rows in sub.items()}
++
++
++class DeadlineRefused(RuntimeError):
++    """A request that cannot finish before --hard-deadline-seconds was not sent (or was cut at the deadline)."""
++
++
++def assign_affinity(path, tasks, n):
++    """--dp-affinity: task -> data-parallel rank, balanced round-robin by task order. The assignment is persisted
++    at `path`, and a restart keeps every saved rank (tasks new to this run go to the least-loaded rank)."""
++    ranks = {}
++    try:
++        saved = json.loads(Path(path).read_text())
++        if saved.get("n") == n:
++            ranks = {str(t): int(r) for t, r in saved.get("ranks", {}).items() if 0 <= int(r) < n}
++    except (OSError, ValueError, AttributeError, TypeError):
++        pass
++    load = collections.Counter(ranks.values())
++    for t in tasks:
++        if t not in ranks:
++            r = min(range(n), key=lambda x: (load[x], x))
++            ranks[t] = r
++            load[r] += 1
++    atomic_json(path, {"n": n, "ranks": ranks})
++    return ranks
++
+ FALLBACK_TEMPLATE = (
+     "You are participating in a puzzle solving competition. You are an expert at solving puzzles.\n\n"
+     "Below is a list of input and output pairs with a pattern. Your goal is to identify the pattern or "
+@@ -248,26 +306,43 @@
+         if t.isdigit() and (not cur or len(t) == len(cur[0])):
+             cur.append(t)
+             continue
+-        if cur:
+-            out.append([[int(c) for c in r] for r in cur])
++        if cur and valid_grid(g := [[int(c) for c in r] for r in cur]):
++            out.append(g)
+         cur = [t] if t.isdigit() else []
+     return out
+ 
+ 
++GRID_RE = re.compile(r"\[\s*\[[\d,\s\[\]]*\]\s*\]")
++
++
++def json_grids(text):
++    """Valid grids written as JSON in the text, in order. A bracket run that is not one JSON value (grids separated
++    only by whitespace, e.g. "[[1]]\n[[2]]") is split at each "[[" instead of being dropped whole."""
++    out = []
++    for m in GRID_RE.finditer(text or ""):
++        try:
++            found = [json.loads(m.group(0))]
++        except ValueError:
++            found, s, i = [], m.group(0), 0
++            dec = json.JSONDecoder()
++            while (i := s.find("[", i)) >= 0:
++                try:
++                    g, end = dec.raw_decode(s, i)
++                except ValueError:
++                    i += 1
++                    continue
++                found.append(g)
++                i = end
++        out += [g for g in found if valid_grid(g)]
++    return out
++
++
+ def all_grids(text):
+     if GRID_FORMAT == "digits":
+         blocks = digit_blocks(text)
+         if blocks:
+             return blocks
+-    out = []
+-    for m in re.finditer(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", text or ""):
+-        try:
+-            g = json.loads(m.group(0))
+-        except ValueError:
+-            continue
+-        if g and all(isinstance(r, list) and r and all(isinstance(x, int) for x in r) for r in g) and len({len(r) for r in g}) == 1:
+-            out.append(g)
+-    return out
++    return json_grids(text)
+ 
+ 
+ def parse_first_grid(text):
+@@ -281,15 +356,8 @@
+         blocks = digit_blocks(text)
+         if blocks:
+             return blocks[-1]
+-    best = None
+-    for m in re.finditer(r"\[\s*\[[\d,\s\[\]]*\]\s*\]", text or ""):
+-        try:
+-            g = json.loads(m.group(0))
+-        except ValueError:
+-            continue
+-        if g and all(isinstance(r, list) and r and all(isinstance(x, int) for x in r) for r in g) and len({len(r) for r in g}) == 1:
+-            best = g
+-    return best
++    grids = json_grids(text)
++    return grids[-1] if grids else None
+ 
+ 
+ def deepconf_summary(lp, window=2048, block=1024):
+@@ -314,10 +382,10 @@
+ 
+ 
+ def nvarc_top_grids(path):
+-    """(task, test_index) -> NVARC's top grid, as the direct_first merge picks it (first valid non-[[0]] attempt)."""
++    """(task, test_index) -> NVARC's top grid, as the direct_first merge picks it (first valid non-[[0]] attempt;
++    [[0]] is NVARC's own missing-answer placeholder in its submission file)."""
+     def valid(g):
+-        return (isinstance(g, list) and g and g != [[0]] and all(isinstance(r, list) and r for r in g)
+-                and all(isinstance(v, int) for r in g for v in r))
++        return valid_grid(g) and g != [[0]]
+     top = {}
+     for t, rows in json.load(open(path)).items():
+         for j, row in enumerate(rows if isinstance(rows, list) else []):
+@@ -329,6 +397,7 @@
+ 
+ 
+ def main():
++    t_start = time.time()  # --hard-deadline-seconds and --deadline-seconds count from client start
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--challenges", required=True)
+     ap.add_argument("--out", required=True)
+@@ -352,8 +421,11 @@
+     ap.add_argument("--deadline-seconds", type=int, default=0, help="stop launching new requests after this")
+     ap.add_argument("--targets", default=None, help="JSON list of [task_id, test_index]; default = every test input")
+     ap.add_argument("--hard-deadline-seconds", type=int, default=0,
+-                    help="wall clock at which the caller kills this process; with --stream-tokens-per-second, late "
+-                         "launches get a cap they can finish and launches that could not reach --min-useful-tokens are skipped")
++                    help="wall clock (seconds from client start) by which every request has ended: each request gets "
++                         "a token cap it can decode in the time left (--stream-tokens-per-second, else "
++                         "--tail-tokens-per-second, minus a 30 s margin), streams are cut at the deadline, and work "
++                         "that cannot get --tail-min-tokens is not launched; with --stream-tokens-per-second, launches "
++                         "that could not reach --min-useful-tokens are skipped")
+     ap.add_argument("--stream-tokens-per-second", type=float, default=0.0, help="measured per-stream decode rate (L4x4 c8: ~30)")
+     ap.add_argument("--seed-base", type=int, default=20260910, help="request seed = seed-base + attempt index")
+     ap.add_argument("--thinking-budget", type=int, default=0,
+@@ -432,10 +504,20 @@
+     ap.add_argument("--long-lanes", type=int, default=0,
+                     help="at most this many requests past --adaptive-cap tokens at once (first-pass requests thinking "
+                          "on in place plus tail resumes), so long contexts fit the KV pool; 0 = no limit")
+-    ap.add_argument("--tail-force-tokens", type=int, default=2048,
++    ap.add_argument("--tail-force-tokens", type=int, default=4096,
+                     help="--tail-resume: a resumed output that reaches its limit still thinking gets FORCE_ANSWER and "
+-                         "up to this many answer tokens, so it ends with an answer; 0 = off")
++                         "up to this many answer tokens, so it ends with an answer (time and tokens for it are held "
++                         "back from the resume; with no room left to think, the resume is a forced answer alone); "
++                         "raised to the 30x30-grid allowance (%d) when lower; 0 = off" % ANSWER_FLOOR)
++    ap.add_argument("--dp-affinity", type=int, default=0,
++                    help="N > 1: every request of a task carries X-data-parallel-rank (a rank per task, balanced "
++                         "round-robin in task order, kept in OUT/dp_affinity.json across restarts), so its chains, "
++                         "follow-ups, continuations and forced answers reach the engine holding its prefix; 0 = off")
+     args = ap.parse_args()
++    # every answer allowance fits a 30x30 grid (ANSWER_FLOOR); the effective values are in run_manifest.json
++    args.force_tokens = max(args.tail_force_tokens, ANSWER_FLOOR) if args.tail_force_tokens else 0
++    args.answer_tokens = max(args.adaptive_answer_tokens, ANSWER_FLOOR)
++    args.hedge_force = max(args.hedge_force_tokens, ANSWER_FLOOR) if args.hedge_force_tokens else 0
+     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
+         ap.error("--adaptive-cap supports single-output requests with --attempts 1")
+     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
+@@ -489,7 +571,7 @@
+     # smallest tasks first: on holdout30 direct solves are spread across NVARC confidence bands, and small
+     # tasks are the likeliest solves, so a time-limited phase gets the most out of smallest-first.
+     jobs.sort(key=lambda x: (x[2], priority[(x[0], x[1])], task_sizes[x[0]]))
+-    sub = {t: [{"attempt_1": [[0]], "attempt_2": [[0]]} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
++    sub = {t: [{"attempt_1": None, "attempt_2": None} for _ in ch[t]["test"]] for t in {p[0] for p in pairs}}
+     resume_path = out / "resume-state.json"
+     completed = {}
+     binding = hashlib.sha256(json.dumps({
+@@ -503,9 +585,11 @@
+     }, sort_keys=True).encode()).hexdigest()
+     if args.resume and resume_path.is_file():
+         saved = json.loads(resume_path.read_text())
+-        if saved.get("schema") != "arc2-direct-resume-v1" or saved.get("binding") != binding:
++        if saved.get("schema") not in ("arc2-direct-resume-v1", RESUME_SCHEMA) or saved.get("binding") != binding:
+             ap.error("resume checkpoint does not match this challenge/prompt/client configuration")
+         sub, completed = saved["submission"], saved["completed"]
++        if saved["schema"] == "arc2-direct-resume-v1":  # v1 banked [[0]] as its missing-answer placeholder
++            sub = {t: [{k: (None if g == [[0]] else g) for k, g in row.items()} for row in rows] for t, rows in sub.items()}
+         journal = out / "records.jsonl"
+         if journal.is_file():
+             lines = journal.read_text().splitlines(keepends=True)
+@@ -529,15 +613,67 @@
+             NVARC_TOP = nvarc_top_grids(args.nvarc_submission)
+         print(json.dumps({"followup_gate": args.nvarc_submission, "nvarc_top_outputs": len(NVARC_TOP)}), flush=True)
+     lock = threading.Lock()
+-    t0 = time.time()
++    t0 = t_start
++    # the clock (--hard-deadline-seconds) bounds every request: a conservative per-lane decode rate turns the time left
++    # into a token cap, and the stream/socket of every request ends at the deadline
++    lane_rate = args.stream_tokens_per_second if args.stream_tokens_per_second > 0 else args.tail_tokens_per_second
++
++    def remaining():
++        """Seconds left before --hard-deadline-seconds (inf without one)."""
++        return args.hard_deadline_seconds - (time.time() - t0) if args.hard_deadline_seconds else float("inf")
++
++    def clock_tokens(rate=None, reserve=0.0):
++        """Tokens one lane can still decode at 95% of `rate` (default the lane rate) after DEADLINE_MARGIN and
++        `reserve` seconds; None without a deadline."""
++        if not args.hard_deadline_seconds:
++            return None
++        return max(0, int((remaining() - DEADLINE_MARGIN - reserve) * 0.95 * (rate or lane_rate)))
++
++    def within_clock(n, rate=None, reserve=0.0):
++        c = clock_tokens(rate, reserve)
++        return n if c is None else min(n, c)
++
++    # --dp-affinity: one data-parallel rank per task, sent on every request made for it (lanes set ctx.task)
++    affinity = (assign_affinity(out / "dp_affinity.json", list(dict.fromkeys(t for t, _, _ in jobs)), args.dp_affinity)
++                if args.dp_affinity > 1 else {})
++    ctx = threading.local()
++
++    def headers():
++        h = {"Content-Type": "application/json"}
++        rank = affinity.get(getattr(ctx, "task", None))
++        if rank is not None:
++            h["X-data-parallel-rank"] = str(rank)
++        return h
++
++    def shutdown_stream(resp):
++        try:
++            resp.fp.raw._sock.shutdown(socket.SHUT_RDWR)  # wakes a blocked read; the server aborts the request
++        except Exception:  # noqa: BLE001  already closed, or not a socket-backed response
++            pass
++
++    def open_bounded(path, body, timeout=86400):
++        """(response, timer): urlopen with this task's headers, a socket timeout that cannot outlive the deadline, and
++        a timer that shuts the socket when the deadline arrives (a stream that keeps delivering bytes never hits a
++        socket timeout). Refuses to send once the deadline has passed."""
++        left = remaining()
++        if left <= 0:
++            raise DeadlineRefused("hard deadline reached")
++        req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(), headers=headers())
++        resp = urllib.request.urlopen(req, timeout=min(timeout, left))
++        timer = None
++        if left != float("inf"):
++            timer = threading.Timer(max(0.0, remaining()), shutdown_stream, (resp,))
++            timer.daemon = True
++            timer.start()
++        return resp, timer
+ 
+     def publish():
+         # The checkpoint is authoritative on restart, including an answer whose
+         # journal append or public bank publication was interrupted.
+         if args.resume:
+-            atomic_json(resume_path, {"schema": "arc2-direct-resume-v1", "binding": binding,
++            atomic_json(resume_path, {"schema": RESUME_SCHEMA, "binding": binding,
+                                      "submission": sub, "completed": completed})
+-        atomic_json(out / "submission.json", sub)
++        atomic_json(out / "submission.json", submission_view(sub))
+ 
+     def remember(t, j, grid, messages, hist_tokens):
+         if args.resume and grid is not None:
+@@ -553,6 +689,7 @@
+             from answer_repair import RepairClient, repair_fields
+         repair_client = RepairClient(args.base_url, args.model, effort=args.effort, temperature=args.temperature,
+                                      tokenizer_path=args.repair_tokenizer)
++        repair_client.post = lambda endpoint, body, timeout: post_path(endpoint, body, timeout)  # clock + affinity
+ 
+     def repair_eos(rec, msgs, reasoning, content, grid, seed):
+         """Opt-in only: effective usage/parsed reflect both requests; initial fields retain provenance."""
+@@ -562,12 +699,13 @@
+             rec.update(repair_requested=False, repair_skipped="launch_deadline")
+             return grid, content, reasoning
+         timeout = 300
++        repair_tokens = within_clock(args.repair_max_tokens)
+         if args.hard_deadline_seconds:
+-            timeout = min(timeout, args.hard_deadline_seconds - (time.time() - t0))
+-            if timeout <= 0:
++            timeout = min(timeout, remaining())
++            if timeout <= 0 or repair_tokens < 256:
+                 rec.update(repair_requested=False, repair_skipped="hard_deadline")
+                 return grid, content, reasoning
+-        result = repair_client.repair(msgs, reasoning, parse_grid, max_tokens=args.repair_max_tokens,
++        result = repair_client.repair(msgs, reasoning, parse_grid, max_tokens=repair_tokens,
+                                       timeout=timeout, seed=seed)
+         rec.update(initial_parsed=rec["parsed"], initial_usage=rec.get("usage"), initial_finish=rec.get("finish"))
+         rec.update(repair_fields(result))
+@@ -591,9 +729,13 @@
+     capped = {}  # (t, j) -> the capped first request and its reasoning, for --tail-resume
+     branchable = {}  # (t, j) -> an answered first request and its reasoning, for --tail-branch
+ 
+-    def keep_capped(t, j, rec, msgs, reasoning, grid):
++    def keep_capped(t, j, rec, msgs, reasoning, grid, content=""):
++        """content: the answer text of a request cut after its answer began; the resume completes that answer
++        (resume_capped) instead of thinking again."""
+         saved = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
+                  "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
++        if content and content.strip() and rec.get("finish") == "length":
++            saved["content"] = content
+         if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
+             with lock:
+                 capped[(t, j)] = saved
+@@ -602,52 +744,120 @@
+                 branchable[(t, j)] = saved
+ 
+     def post_path(path, body, timeout=86400):
+-        req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(),
+-                                     headers={"Content-Type": "application/json"})
+-        with urllib.request.urlopen(req, timeout=timeout) as r:
+-            return json.load(r)
++        """One JSON request (tokenize, detokenize, raw completions, repair). Bounded by the deadline: the socket
++        timeout and a timer end it there, and a body with max_tokens is held to what the time left can decode."""
++        if "max_tokens" in body:
++            clock = clock_tokens()
++            if clock is not None:
++                if clock < 1:
++                    raise DeadlineRefused(f"no time left for {path}")
++                body = dict(body, max_tokens=min(body["max_tokens"], clock))
++        resp, timer = open_bounded(path, body, timeout)
++        try:
++            with resp as r:
++                return json.load(r)
++        except (OSError, ValueError) as e:
++            if remaining() <= 0:
++                raise DeadlineRefused(f"{path} cut at the hard deadline") from e
++            raise
++        finally:
++            if timer is not None:
++                timer.cancel()
++
++    def completion_text(c):
++        return c["choices"][0].get("text") or ""
++
++    def add_usage(usage, more):
++        return {k: (usage.get(k) or 0) + (more.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
+ 
+     def resume_capped(rec, saved, max_tokens, drop=0):
+         """Continue a request from its own reasoning: chat prompt + reasoning as a raw completion prompt. drop > 0
+         branches instead: the last `drop` reasoning tokens are removed and the model re-derives the ending. With
+-        --tail-force-tokens, room for a forced answer is held back, and a request that still thinks at its limit gets
+-        FORCE_ANSWER appended (one more request over the same text) and answers."""
++        --tail-force-tokens, room AND time for a forced answer are held back (from the context, the generated-token
++        total and the clock), and a request that still thinks at its limit gets FORCE_ANSWER appended (one more
++        request over the same text) and answers. With no room left to think (< --tail-min-tokens) but room and time
++        for an answer, the resume is that forced answer alone. A request cut after its answer began (saved
++        "content") completes that answer within the answer allowance instead of thinking again."""
+         kw = {"model": args.model}
+         prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
+                                          "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
+         text = saved["reasoning"]
++        base = text  # the reasoning as the model continues it (a retry after a failed forced answer extends it)
+         if "<think>" not in post_path("/detokenize", {**kw, "tokens": prompt[-8:]}, 60).get("prompt", ""):
+             text = "<think>\n" + text  # the template did not open the think block, so the model wrote it itself
++        partial = saved.get("content") if not drop else None
++        if partial:
++            text = text.rstrip("\n") + "\n</think>\n\n" + partial
+         reasoning = post_path("/tokenize", {**kw, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
+-        force = args.tail_force_tokens
++        force = args.force_tokens
++        rate = args.tail_tokens_per_second
++        room = args.context_tokens - len(prompt) - len(reasoning) - 64  # context left after the prompt so far
++        sampling = {"skip_special_tokens": False, "seed": rec["seed"],
++                    **({"temperature": args.temperature} if args.temperature is not None else {})}
++        if partial:  # finish the answer that was cut, within the bounded answer allowance
++            allowance = force or args.answer_tokens
++            extra = within_clock(min(allowance, room, max_tokens), rate, FORCE_PREFILL_SECONDS)
++            rec.update(resumed=True, answer_completion=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
++            if extra < 256:
++                rec.update(finish="no_room", parsed=False)
++                return None
++            c = post_path("/v1/completions", with_bias({**kw, "prompt": prompt + reasoning, "max_tokens": extra,
++                                                        **sampling}))
++            content = partial + completion_text(c)
++            grid = parse_grid(content.split("<|im_end|>", 1)[0])
++            rec.update(finish=c["choices"][0].get("finish_reason"), usage=c.get("usage") or {}, parsed=grid is not None,
++                       answered_after_think=True)
++            saved["continued"] = "</think>\n\n" + content
++            return grid
++        # time for the forced answer (its tokens plus re-reading the whole prompt) is held back from the resume
++        force_reserve = (FORCE_PREFILL_SECONDS + force / rate) if force else 0.0
+         if drop:
+             if len(reasoning) - drop < 4096:  # too little left to branch from
+                 rec.update(branched=True, finish="too_short", parsed=False)
+                 return None
+             reasoning = reasoning[:len(reasoning) - drop]
+-            extra = min(max_tokens, args.context_tokens - len(prompt) - len(reasoning) - 64 - force)
++            room = args.context_tokens - len(prompt) - len(reasoning) - 64
++            extra = within_clock(min(max_tokens, room - force), rate, force_reserve)
+             rec.update(branched=True, dropped_tokens=drop, first_pass_tokens=saved["tokens"], max_tokens=extra)
+         else:
+-            extra = min(max_tokens, args.tail_resume_total - saved["tokens"],
+-                        args.context_tokens - len(prompt) - len(reasoning) - 64 - force)
++            extra = within_clock(min(max_tokens, args.tail_resume_total - saved["tokens"] - force, room - force),
++                                 rate, force_reserve)
+             rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
++        body = with_bias({**kw, "prompt": prompt + reasoning, "max_tokens": extra, **sampling})
+         if extra < args.tail_min_tokens:
+-            rec.update(finish="no_room", parsed=False)
+-            return None
+-        body = with_bias({**kw, "prompt": prompt + reasoning, "max_tokens": extra, "skip_special_tokens": False,
+-                          "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})})
+-        c = post_path("/v1/completions", body)
+-        out_text = c["choices"][0].get("text") or ""
+-        usage = c.get("usage") or {}
+-        if force and "</think>" not in out_text and c["choices"][0].get("finish_reason") == "length":
+-            more = post_path("/tokenize", {**kw, "prompt": out_text + FORCE_ANSWER, "add_special_tokens": False},
+-                             120)["tokens"]
+-            f = post_path("/v1/completions", dict(body, prompt=prompt + reasoning + more, max_tokens=force))
+-            out_text += FORCE_ANSWER + (f["choices"][0].get("text") or "")
+-            fu = f.get("usage") or {}
+-            usage = {k: (usage.get(k) or 0) + (fu.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
+-            rec.update(forced=True, force_finish=f["choices"][0].get("finish_reason"))
+-            c = f
++            # no room to think on: a forced answer alone when it still fits (context and clock)
++            more = (post_path("/tokenize", {**kw, "prompt": FORCE_ANSWER, "add_special_tokens": False}, 120)["tokens"]
++                    if force and not drop else [])
++            answer = within_clock(min(force, room - len(more)), rate, FORCE_PREFILL_SECONDS) if more else 0
++            if answer < 1024:
++                rec.update(finish="no_room", parsed=False)
++                return None
++            f = post_path("/v1/completions", dict(body, prompt=prompt + reasoning + more, max_tokens=answer))
++            out_text = FORCE_ANSWER + completion_text(f)
++            rec.update(forced=True, force_only=True, force_finish=f["choices"][0].get("finish_reason"),
++                       max_tokens=answer)
++            usage, c = f.get("usage") or {}, f
++        else:
++            c = post_path("/v1/completions", body)
++            out_text = completion_text(c)
++            usage = c.get("usage") or {}
++            if force and "</think>" not in out_text and c["choices"][0].get("finish_reason") == "length":
++                try:
++                    more = post_path("/tokenize", {**kw, "prompt": out_text + FORCE_ANSWER, "add_special_tokens": False},
++                                     120)["tokens"]
++                    answer = within_clock(min(force, room - len(more)), rate, FORCE_PREFILL_SECONDS)
++                    if answer < 256:
++                        raise DeadlineRefused("no time left for the forced answer")
++                    f = post_path("/v1/completions", dict(body, prompt=prompt + reasoning + more, max_tokens=answer))
++                except Exception:
++                    # the reasoning is spent: a retry forces the answer from it instead of thinking it again
++                    saved["retry"] = {"reasoning": base + out_text,
++                                      "tokens": saved["tokens"] + (usage.get("completion_tokens") or 0)}
++                    raise
++                out_text += FORCE_ANSWER + completion_text(f)
++                usage = add_usage(usage, f.get("usage") or {})
++                rec.update(forced=True, force_finish=f["choices"][0].get("finish_reason"))
++                c = f
+         content = out_text.split("</think>", 1)[1] if "</think>" in out_text else ""
+         grid = parse_grid(content.split("<|im_end|>", 1)[0])
+         rec.update(finish=c["choices"][0].get("finish_reason"), usage=usage, parsed=grid is not None,
+@@ -662,50 +872,82 @@
+         w = text[-max(1, len(text) // 4):].lower()
+         return len(HEDGE.findall(w)) / max(1, len(w)) * 1e4
+ 
++    def read_stream(resp, timer, on_chunk=None):
++        """One SSE chat stream read to its end. on_chunk(state), after every chunk, may return a finish reason that
++        stops the stream there (closing it aborts the request on the server). The stream also stops at the hard
++        deadline (finish "deadline") even while bytes keep coming; the timer from open_bounded wakes a stalled one.
++        state: content/reasoning pieces, finish, usage, n (completion tokens), answer_at (n when the answer began)."""
++        st = {"content": [], "reasoning": [], "finish": None, "usage": {}, "n": 0, "answer_at": None, "stopped": None}
++        try:
++            with resp as r:
++                for raw in r:
++                    if remaining() <= 0:
++                        st["stopped"] = st["finish"] = "deadline"
++                        break
++                    line = raw.decode("utf-8", "replace").strip()
++                    if not line.startswith("data:"):
++                        continue
++                    data = line[5:].strip()
++                    if data == "[DONE]":
++                        break
++                    chunk = json.loads(data)
++                    before = st["n"]
++                    if chunk.get("usage"):
++                        st["usage"] = chunk["usage"]
++                        st["n"] = st["usage"].get("completion_tokens") or st["n"]
++                    for c in chunk.get("choices") or []:
++                        d = c.get("delta") or {}
++                        if d.get("content"):
++                            if st["answer_at"] is None:
++                                st["answer_at"] = before
++                            st["content"].append(d["content"])
++                        rd = d.get("reasoning") or d.get("reasoning_content")
++                        if rd:
++                            st["reasoning"].append(rd)
++                        if c.get("finish_reason"):
++                            st["finish"] = c["finish_reason"]
++                    why = on_chunk(st) if on_chunk else None
++                    if why:
++                        st["stopped"] = st["finish"] = why
++                        break
++        except (OSError, ValueError, http.client.HTTPException):
++            if remaining() > 0:
++                raise
++            st["stopped"] = st["finish"] = "deadline"  # the deadline timer shut the socket
++        finally:
++            if timer is not None:
++                timer.cancel()
++        return st
++
+     def hedge_post(body):
+         """--hedge-stop: post()'s request streamed; at each K:THR checkpoint the reasoning so far is checked and a
+         request whose recent reasoning hedges more than THR is closed (the server aborts it) and, with
+         --hedge-force-tokens, answers from its own reasoning after FORCE_ANSWER. Returns post()'s response shape plus
+         a "hedge" block."""
+-        b = dict(body, stream=True, stream_options={"include_usage": True, "continuous_usage_stats": True})
+-        req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
+-                                     headers={"Content-Type": "application/json"})
+-        content, reasoning, finish, usage, n, stop, todo = [], [], None, {}, 0, None, list(hedge_points)
+-        with urllib.request.urlopen(req, timeout=86400) as r:
+-            for raw in r:
+-                line = raw.decode("utf-8", "replace").strip()
+-                if not line.startswith("data:"):
+-                    continue
+-                data = line[5:].strip()
+-                if data == "[DONE]":
+-                    break
+-                chunk = json.loads(data)
+-                if chunk.get("usage"):
+-                    usage = chunk["usage"]
+-                    n = usage.get("completion_tokens") or n
+-                for c in chunk.get("choices") or []:
+-                    d = c.get("delta") or {}
+-                    if d.get("content"):
+-                        content.append(d["content"])
+-                    rd = d.get("reasoning") or d.get("reasoning_content")
+-                    if rd:
+-                        reasoning.append(rd)
+-                    if c.get("finish_reason"):
+-                        finish = c["finish_reason"]
+-                while todo and finish is None and not content and n >= todo[0][0]:
+-                    k, thr = todo.pop(0)
+-                    rate = hedge_rate("".join(reasoning))
+-                    if rate > thr:
+-                        stop = {"at_tokens": n, "checkpoint": k, "rate": round(rate, 2), "thr": thr}
+-                        break
+-                if stop:
+-                    break
+-        text = "".join(reasoning)
++        max_tokens = within_clock(body["max_tokens"])
++        if max_tokens < 256:
++            raise DeadlineRefused("no time left for a request")
++        b = dict(body, max_tokens=max_tokens, stream=True,
++                 stream_options={"include_usage": True, "continuous_usage_stats": True})
++        todo, hit = list(hedge_points), {}
++
++        def check(st):
++            while todo and st["finish"] is None and not st["content"] and st["n"] >= todo[0][0]:
++                k, thr = todo.pop(0)
++                rate = hedge_rate("".join(st["reasoning"]))
++                if rate > thr:
++                    hit.update(at_tokens=st["n"], checkpoint=k, rate=round(rate, 2), thr=thr)
++                    return "hedge_stop"
++            return None
++
++        st = read_stream(*open_bounded("/v1/chat/completions", b), check)
++        stop = hit or None
++        text, usage, n = "".join(st["reasoning"]), st["usage"], st["n"]
+         if not usage:
+             usage = {"prompt_tokens": 0, "completion_tokens": n, "total_tokens": n}
+-        out = {"choices": [{"message": {"content": "".join(content), "reasoning": text},
+-                            "finish_reason": "hedge_stop" if stop else finish}], "usage": usage, "hedge": stop}
+-        if stop and args.hedge_force_tokens:
++        out = {"choices": [{"message": {"content": "".join(st["content"]), "reasoning": text},
++                            "finish_reason": st["finish"]}], "usage": usage, "hedge": stop}
++        if stop and args.hedge_force:
+             kw = {"model": args.model}
+             prompt = post_path("/tokenize", {**kw, "messages": body["messages"], "add_generation_prompt": True,
+                                              "chat_template_kwargs": body["chat_template_kwargs"]}, 120)["tokens"]
+@@ -713,7 +955,7 @@
+                 text = "<think>\n" + text
+             rest = post_path("/tokenize", {**kw, "prompt": text + FORCE_ANSWER, "add_special_tokens": False},
+                              120)["tokens"]
+-            f = post_path("/v1/completions", {**kw, "prompt": prompt + rest, "max_tokens": args.hedge_force_tokens,
++            f = post_path("/v1/completions", {**kw, "prompt": prompt + rest, "max_tokens": args.hedge_force,
+                                               "skip_special_tokens": False, "seed": body.get("seed"),
+                                               **({"temperature": body["temperature"]} if "temperature" in body else {})})
+             ans = (f["choices"][0].get("text") or "").split("<|im_end|>", 1)[0]
+@@ -741,13 +983,16 @@
+             long_lanes["n"] -= 1
+ 
+     def adaptive_post(body, soft, cap=None, min_prompt=0):
+-        """--adaptive-cap: one streamed chat request with room to the context limit (cap: at most this many tokens) and
+-        the answer forced --adaptive-answer-tokens before it. soft (first pass): the stream is cut at --adaptive-cap
+-        generated tokens (finish "length", as the plain cap) while fresh main jobs still wait or every --long-lanes
+-        slot is taken; otherwise the request takes a long-lane slot and keeps thinking in place. Closing the stream
+-        aborts the request on the server. Returns post()'s response shape plus an "adaptive" block. min_prompt: a
+-        floor for the prompt's token count (a chain step's history from its usage: s56pkg-1023, /tokenize counted
+-        chain-step messages far below what the chat request carried, and the server refused the room)."""
++        """--adaptive-cap: one streamed chat request with room to the context limit (cap: at most this many tokens; the
++        time left before the hard deadline always caps it too) and the answer forced --adaptive-answer-tokens before
++        it. soft (first pass): the stream is cut at --adaptive-cap generated tokens (finish "length", as the plain cap)
++        while fresh main jobs still wait or every --long-lanes slot is taken; otherwise the request takes a long-lane
++        slot and keeps thinking in place. A request whose answer has begun when it reaches --adaptive-cap is not cut
++        mid-grid: it may finish that answer within --adaptive-answer-tokens of where it began (past that, the rule
++        above applies). The stream ends at the hard deadline whatever arrives. Closing the stream aborts the request on the server. Returns post()'s response
++        shape plus an "adaptive" block. min_prompt: a floor for the prompt's token count (a chain step's history from
++        its usage: s56pkg-1023, /tokenize counted chain-step messages far below what the chat request carried, and the
++        server refused the room)."""
+         kw = {"model": args.model, "chat_template_kwargs": body["chat_template_kwargs"]}
+         tok = post_path("/tokenize", {**kw, "messages": body["messages"], "add_generation_prompt": True}, 300)
+         n_prompt = max(int(tok["count"]), int(min_prompt or 0))
+@@ -757,18 +1002,21 @@
+             room = limit - n_in - 64
+             if cap is not None:
+                 room = min(room, cap)
++            clock = clock_tokens()
++            if clock is not None and clock < room:
++                if clock < 512:
++                    raise DeadlineRefused("no time left for a request")
++                room = clock
+             room = max(1, room)
+             b = dict(body, max_tokens=room, stream=True,
+                      stream_options={"include_usage": True, "continuous_usage_stats": True},
+-                     thinking_token_budget=max(256, room - args.adaptive_answer_tokens))
+-            req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
+-                                         headers={"Content-Type": "application/json"})
+-            return b, room, urllib.request.urlopen(req, timeout=86400)
++                     thinking_token_budget=max(256, room - args.answer_tokens))
++            return (b, room) + open_bounded("/v1/chat/completions", b)
+ 
+         n_in, resp, last = n_prompt, None, ""
+         for _ in range(4):
+             try:
+-                b, room, resp = request(n_in)
++                b, room, resp, timer = request(n_in)
+                 break
+             except urllib.error.HTTPError as e:
+                 # the room overshot the context (400). vLLM 0.30 states the prompt's count only as a lower bound
+@@ -786,43 +1034,32 @@
+                     break
+         if resp is None:
+             raise RuntimeError(f"chat request refused (400): {last}")
+-        content, reasoning, finish, usage, n, cut, long_held = [], [], None, {}, 0, False, False
++        lane = {"held": False}
++
++        def soft_cap(st):
++            if not soft or st["finish"] is not None or lane["held"] or st["n"] < args.adaptive_cap:
++                return None
++            if st["answer_at"] is not None and st["n"] < st["answer_at"] + args.answer_tokens:
++                return None  # the answer has begun: a bounded allowance to finish it before the cut below applies
++            if queue or not long_enter():
++                return "length"
++            lane["held"] = True
++            return None
++
+         try:
+-            with resp as r:
+-                for raw in r:
+-                    line = raw.decode("utf-8", "replace").strip()
+-                    if not line.startswith("data:"):
+-                        continue
+-                    data = line[5:].strip()
+-                    if data == "[DONE]":
+-                        break
+-                    chunk = json.loads(data)
+-                    if chunk.get("usage"):
+-                        usage = chunk["usage"]
+-                        n = usage.get("completion_tokens") or n
+-                    for c in chunk.get("choices") or []:
+-                        d = c.get("delta") or {}
+-                        if d.get("content"):
+-                            content.append(d["content"])
+-                        rd = d.get("reasoning") or d.get("reasoning_content")
+-                        if rd:
+-                            reasoning.append(rd)
+-                        if c.get("finish_reason"):
+-                            finish = c["finish_reason"]
+-                    if soft and finish is None and not long_held and n >= args.adaptive_cap:
+-                        if queue or not long_enter():
+-                            cut, finish = True, "length"
+-                            break
+-                        long_held = True
++            st = read_stream(resp, timer, soft_cap)
+         finally:
+-            if long_held:
++            if lane["held"]:
+                 long_exit()
++        n, usage = st["n"], st["usage"]
+         if not usage:
+             usage = {"prompt_tokens": n_prompt, "completion_tokens": n, "total_tokens": n_prompt + n}
+-        return {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning)},
+-                             "finish_reason": finish}], "usage": usage,
+-                "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
+-                             "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
++        return {"choices": [{"message": {"content": "".join(st["content"]), "reasoning": "".join(st["reasoning"])},
++                             "finish_reason": st["finish"]}], "usage": usage,
++                "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"],
++                             "cut_at_soft_cap": st["stopped"] == "length", "cut_at_deadline": st["stopped"] == "deadline",
++                             "answer_at": st["answer_at"], "past_soft_cap": n > args.adaptive_cap,
++                             "completion_tokens": n}}
+ 
+     LOGIT_BIAS = ({k: args.logit_bias for k in json.load(open(args.logit_bias_ids))["tokens"]} if args.logit_bias_ids else None)
+ 
+@@ -832,17 +1069,37 @@
+     def post(body):
+         """One chat request. A 400 for a prompt that leaves less than max_tokens of context (vLLM: "... contains N
+         input tokens ...") is retried with max_tokens clamped to the room left (10-25: the 5 longest eval prompts got
+-        no answer at an 81,920 cap in a 98,304 context, in every run). The response then carries clamped_max_tokens."""
++        no answer at an 81,920 cap in a 98,304 context, in every run). The response then carries clamped_max_tokens.
++        The time left before the hard deadline caps max_tokens too (clock_max_tokens; with --adaptive-cap the answer
++        is then forced --adaptive-answer-tokens before that cap, so a shortened request still answers)."""
+         n_in, last = 0, ""
+         body = with_bias(body)
+         for _ in range(4):
+-            req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
+-                                         headers={"Content-Type": "application/json"})
++            clock = clock_tokens()
++            sent = body
++            if clock is not None and clock < body["max_tokens"]:
++                if clock < 256:
++                    raise DeadlineRefused("no time left for a request")
++                sent = dict(body, max_tokens=clock)
++                if args.adaptive_cap and not args.no_think:
++                    sent["thinking_token_budget"] = min(body.get("thinking_token_budget") or clock,
++                                                        max(256, clock - args.answer_tokens))
+             try:
+-                with urllib.request.urlopen(req, timeout=86400) as r:
+-                    resp = json.load(r)
++                resp, timer = open_bounded("/v1/chat/completions", sent)
++                try:
++                    with resp as r:
++                        resp = json.load(r)
++                except (OSError, ValueError) as e:
++                    if remaining() <= 0:
++                        raise DeadlineRefused("chat request cut at the hard deadline") from e
++                    raise
++                finally:
++                    if timer is not None:
++                        timer.cancel()
+                 if n_in:
+-                    resp["clamped_max_tokens"] = body["max_tokens"]
++                    resp["clamped_max_tokens"] = sent["max_tokens"]
++                if sent is not body:
++                    resp["clamped_max_tokens"] = resp["clock_max_tokens"] = sent["max_tokens"]
+                 return resp
+             except urllib.error.HTTPError as e:
+                 if e.code != 400:
+@@ -887,10 +1144,7 @@
+             return
+         if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+             return
+-        max_tokens = args.second_guess_max_tokens
+-        if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
+-            remaining = args.hard_deadline_seconds - (time.time() - t0)
+-            max_tokens = min(max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
++        max_tokens = within_clock(args.second_guess_max_tokens)
+         followup = self_check_prompt(ch[t]) if args.self_check else SECOND_GUESS
+         if args.tail_priority == "finish":
+             history, max_tokens, slim = try2_messages(history, hist_tokens, followup, max_tokens)
+@@ -930,7 +1184,7 @@
+         final_grid = frame.record(rec, grid)
+         with lock:
+             key = f"attempt_{a + 2}"
+-            if grid is not None and grid != first and sub[t][j].get(key) in (None, [[0]]):  # [[0]] = placeholder
++            if grid is not None and grid != first and blank(sub[t][j].get(key)):
+                 sub[t][j][key] = final_grid
+             if args.resume and "error" not in rec:
+                 completed[f"{t}:{j}"]["second_done"] = True
+@@ -939,6 +1193,20 @@
+                 fh.write(json.dumps(rec) + "\n")
+             print(json.dumps(rec), flush=True)
+ 
++    def late_launch(affordable):
++        """A first pass that cannot finish before the deadline: fewer than --tail-min-tokens of decode time left (with
++        --stream-tokens-per-second, fewer than --min-useful-tokens)."""
++        if not args.hard_deadline_seconds:
++            return False
++        return affordable < (args.min_useful_tokens if args.stream_tokens_per_second > 0 else args.tail_min_tokens)
++
++    def skip_record(t, j, a, affordable):
++        with lock:
++            with open(out / "records.jsonl", "a") as fh:
++                fh.write(json.dumps({"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1,
++                                     "skipped": "insufficient_time", "affordable_tokens": affordable,
++                                     **frame.metadata(), "seed": args.seed_base + a}) + "\n")
++
+     def run_chain(t, idxs, a):
+         """One output per request; requests after the first carry the earlier turns (reasoning + answer) as history."""
+         messages, rule, hist_tokens = [], None, 0
+@@ -951,12 +1219,10 @@
+                 if args.second_guess and messages and not saved["second_done"]:
+                     second_guess(t, j, a, messages, saved["grid"], hist_tokens)
+                 continue
+-            max_tokens = args.max_tokens
+-            if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
+-                remaining = args.hard_deadline_seconds - (time.time() - t0)
+-                max_tokens = min(args.max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
+-                if max_tokens < args.min_useful_tokens:
+-                    return
++            max_tokens = within_clock(args.max_tokens)
++            if late_launch(max_tokens):
++                skip_record(t, j, a, max_tokens)
++                return
+             if args.rule_transfer:
+                 base = build_prompt(template, ch[t], j)
+                 if k == 0:
+@@ -992,7 +1258,8 @@
+             try:
+                 if args.adaptive_cap:
+                     # with history, the prompt is at least the earlier turn's prompt + completion + this input
+-                    resp = adaptive_post(body, True, min_prompt=hist_tokens + len(user) // 2 if len(msgs) > 1 else 0)
++                    resp = adaptive_post(body, True, cap=args.chain_max_tokens if len(msgs) > 1 else None,
++                                         min_prompt=hist_tokens + len(user) // 2 if len(msgs) > 1 else 0)
+                     rec["adaptive"] = resp["adaptive"]
+                 elif hedge_points:
+                     resp = hedge_post(body)
+@@ -1022,7 +1289,7 @@
+                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
+                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
+                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+-                keep_capped(t, j, rec, msgs, reasoning, grid)
++                keep_capped(t, j, rec, msgs, reasoning, grid, content)
+                 u = rec.get("repair_usage") or resp.get("usage") or {}
+                 hist_tokens = (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
+                 # keep the turn as history only when it ended normally with an answer
+@@ -1056,17 +1323,10 @@
+             return
+         if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+             return
+-        max_tokens = args.max_tokens
+-        if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
+-            remaining = args.hard_deadline_seconds - (time.time() - t0)
+-            max_tokens = min(args.max_tokens, int(remaining * 0.95 * args.stream_tokens_per_second))
+-            if max_tokens < args.min_useful_tokens:
+-                with lock:
+-                    with open(out / "records.jsonl", "a") as fh:
+-                        fh.write(json.dumps({"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "skipped": "insufficient_time",
+-                                             "affordable_tokens": max_tokens, **frame.metadata(),
+-                                             "seed": args.seed_base + a}) + "\n")
+-                return
++        max_tokens = within_clock(args.max_tokens)
++        if late_launch(max_tokens):
++            skip_record(t, j, a, max_tokens)
++            return
+         body = {"model": args.model, "messages": [{"role": "user", "content": (build_joint_prompt(template, ch[t], j) if isinstance(j, tuple)
+                                                                 else build_prompt(template, ch[t], j))}],
+                 "max_tokens": max_tokens,
+@@ -1128,7 +1388,7 @@
+                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
+             if not isinstance(j, tuple):
+                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
+-                keep_capped(t, j, rec, body["messages"], reasoning_text, grid)
++                keep_capped(t, j, rec, body["messages"], reasoning_text, grid, content)
+         except Exception as e:  # noqa: BLE001
+             grid = None
+             rec.update(error=repr(e)[:300])
+@@ -1168,10 +1428,14 @@
+         return list(j) if isinstance(j, tuple) else [j]
+ 
+     def tail_budget():
+-        if not args.hard_deadline_seconds:
+-            return args.max_tokens
+-        remaining = args.hard_deadline_seconds - (time.time() - t0) - 30
+-        return min(args.max_tokens, int(remaining * 0.95 * args.tail_tokens_per_second))
++        return within_clock(args.max_tokens, args.tail_tokens_per_second)
++
++    fails = {}  # (t, j) -> tail tries that ran no reasoning (transport/server errors, no room, deadline refusals)
++
++    def can_try(k):
++        """Tail tries left: completed tries count against --tail-max-tries; failures that ran no reasoning do not, but
++        are bounded (max(3, --tail-max-tries) per output) so a permanent error is not retried forever."""
++        return tries.get(k, 0) < args.tail_max_tries and fails.get(k, 0) < max(3, args.tail_max_tries)
+ 
+     cands = collections.defaultdict(list)  # (t, j) -> [(grid json, source)] for tiered voting
+ 
+@@ -1206,9 +1470,6 @@
+     resumed_a1_try2 = {}  # (t, j) -> that resumed attempt 1's try 2
+     tail_hist = collections.defaultdict(list)  # (t, j) -> [[try 1, try 2], ...] for attempts 2, 3, ...
+ 
+-    def blank(g):
+-        return g in (None, [[0]])
+-
+     def finish_slots(k, info):
+         """Slot 1 = attempt 1's try 1, slot 2 = attempt 2's try 1; when those two agree (or one is missing), the next
+         distinct answer in the order attempt 1's try 2, attempt 2's try 2, then later attempts' tries."""
+@@ -1271,7 +1532,10 @@
+             return s1, s2
+ 
+         with lock:
+-            if resumed:
++            if rec.get("infra_failure"):  # no attempt ran: nothing to book in the attempt history
++                rec["tail_attempt"] = None
++                history = None
++            elif resumed:
+                 if answer is not None:
+                     resumed_a1[k] = answer
+                 rec["tail_attempt"] = 1
+@@ -1297,14 +1561,14 @@
+     def tiered_candidate():
+         info = first_info()
+         def ok(t, j):
+-            return (t, j) in main_done and (t, j) not in inflight and tries.get((t, j), 0) < args.tail_max_tries
++            return (t, j) in main_done and (t, j) not in inflight and can_try((t, j))
+         tiers = (
+-            lambda t, j, s, d: s["attempt_1"] in (None, [[0]]),
+-            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and d.get("tokens", 0) >= 60000,
+-            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and 0 < d.get("tokens", 0) < 15000,
+-            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and d.get("followup") is not None
++            lambda t, j, s, d: blank(s["attempt_1"]),
++            lambda t, j, s, d: not blank(s["attempt_1"]) and d.get("tokens", 0) >= 60000,
++            lambda t, j, s, d: not blank(s["attempt_1"]) and 0 < d.get("tokens", 0) < 15000,
++            lambda t, j, s, d: not blank(s["attempt_1"]) and d.get("followup") is not None
+                                and d.get("followup") != d.get("grid"),
+-            lambda t, j, s, d: s["attempt_1"] not in (None, [[0]]) and s["attempt_2"] in (None, [[0]]),
++            lambda t, j, s, d: not blank(s["attempt_1"]) and blank(s["attempt_2"]),
+         )
+         with lock:
+             for n, test in enumerate(tiers):
+@@ -1317,8 +1581,8 @@
+         info = first_info()
+         with lock:
+             ok = [(t, j) for t, j in order if (t, j) in main_done and (t, j) not in inflight
+-                  and tries.get((t, j), 0) < args.tail_max_tries]
+-            answered = [k for k in ok if sub[k[0]][k[1]]["attempt_1"] not in (None, [[0]])]
++                  and can_try((t, j))]
++            answered = [k for k in ok if not blank(sub[k[0]][k[1]]["attempt_1"])]
+             if answered:  # fewest reruns first, then shortest first answer
+                 t, j = min(answered, key=lambda k: (tries.get(k, 0), info.get(k, {}).get("tokens", 0)))
+                 return t, j, 2
+@@ -1340,7 +1604,7 @@
+         info = first_info()
+         with lock:
+             ok = [(t, j) for t, j in order if (t, j) in main_done and (t, j) not in inflight
+-                  and tries.get((t, j), 0) < args.tail_max_tries]
++                  and can_try((t, j))]
+             for t, j in ok:
+                 if blank(sub[t][j]["attempt_1"]) and not ((t, j) in capped and long_full()):
+                     return t, j, 1
+@@ -1371,12 +1635,12 @@
+         with lock:
+             for want in ("attempt_1", "attempt_2"):
+                 for t, j in order:
+-                    if (t, j) not in main_done or (t, j) in inflight or tries.get((t, j), 0) >= args.tail_max_tries:
++                    if (t, j) not in main_done or (t, j) in inflight or not can_try((t, j)):
+                         continue
+                     slot = sub[t][j]
+-                    if want == "attempt_1" and slot["attempt_1"] in (None, [[0]]):
++                    if want == "attempt_1" and blank(slot["attempt_1"]):
+                         return t, j, 1
+-                    if want == "attempt_2" and slot["attempt_1"] not in (None, [[0]]) and slot["attempt_2"] in (None, [[0]]):
++                    if want == "attempt_2" and not blank(slot["attempt_1"]) and blank(slot["attempt_2"]):
+                         top = gate_top.get((t, j))
+                         if top is not None and top != slot["attempt_1"]:  # the merge fills slot 2 with NVARC's top
+                             continue
+@@ -1395,8 +1659,8 @@
+                **frame.metadata(), "seed": body["seed"], "launched_seconds": round(time.time() - t0, 1)}
+         started, grid = time.time(), None
+         with lock:
+-            saved = capped.pop((t, j), None) if which == 1 and sub[t][j]["attempt_1"] in (None, [[0]]) else None
+-            branch = branchable.pop((t, j), None) if saved is None and sub[t][j]["attempt_1"] not in (None, [[0]]) else None
++            saved = capped.pop((t, j), None) if which == 1 and blank(sub[t][j]["attempt_1"]) else None
++            branch = branchable.pop((t, j), None) if saved is None and not blank(sub[t][j]["attempt_1"]) else None
+         long_held = False
+         if saved is not None and args.long_lanes:
+             long_held = long_enter()
+@@ -1425,10 +1689,24 @@
+                 grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+         except Exception as e:  # noqa: BLE001
+             rec.update(error=repr(e)[:300])
++            if isinstance(e, DeadlineRefused):
++                rec["deadline"] = True
+         finally:
+             if long_held:
+                 long_exit()
+         rec["seconds"] = round(time.time() - started, 1)
++        if "error" in rec or rec.get("finish") in ("no_room", "too_short"):
++            # an infrastructure failure (transport/server error, deadline refusal) or a resume/branch with no room ran
++            # no reasoning attempt: it hands its try back (bounded by fails) and keeps a capped output's reasoning
++            rec["infra_failure"] = True
++            with lock:
++                tries[(t, j)] = n
++                fails[(t, j)] = fails.get((t, j), 0) + 1
++                if "error" in rec and saved is not None:
++                    retry = saved.pop("retry", {})
++                    capped[(t, j)] = {**saved, **retry}
++                if "error" in rec and branch is not None:
++                    branchable[(t, j)] = branch
+         final_grid = frame.record(rec, grid, None)
+         if args.tail_priority == "finish":
+             history = None
+@@ -1446,13 +1724,13 @@
+             return
+         with lock:
+             slot = sub[t][j]
+-            if grid is not None and args.tail_priority in ("tiered", "short") and slot["attempt_1"] not in (None, [[0]]):
++            if grid is not None and args.tail_priority in ("tiered", "short") and not blank(slot["attempt_1"]):
+                 # vote among the first answer, the follow-up (slot 2 if filled) and every tail rerun; slot 1 ties keep
+                 # the first answer, slot 2 ties prefer independent reruns over the follow-up
+                 c = cands[(t, j)]
+                 if not c:
+                     c.append((json.dumps(slot["attempt_1"]), "first"))
+-                    if slot["attempt_2"] not in (None, [[0]]):
++                    if not blank(slot["attempt_2"]):
+                         c.append((json.dumps(slot["attempt_2"]), "followup"))
+                 c.append((json.dumps(final_grid), "rerun"))
+                 counts = collections.Counter(g for g, _ in c)
+@@ -1472,10 +1750,10 @@
+                 slot["attempt_1"], slot["attempt_2"] = new1, new2
+                 rec["votes"] = dict(counts.most_common(3)) if len(counts) <= 3 else len(counts)
+             elif grid is not None:
+-                if which == 1 and slot["attempt_1"] in (None, [[0]]):
++                if which == 1 and blank(slot["attempt_1"]):
+                     slot["attempt_1"] = final_grid; rec["filled"] = "attempt_1"
+-                elif slot["attempt_1"] not in (None, [[0]]) and final_grid != slot["attempt_1"] \
+-                        and slot["attempt_2"] in (None, [[0]]):
++                elif not blank(slot["attempt_1"]) and final_grid != slot["attempt_1"] \
++                        and blank(slot["attempt_2"]):
+                     slot["attempt_2"] = final_grid; rec["filled"] = "attempt_2"
+             publish()
+             with open(out / "records.jsonl", "a") as fh:
+@@ -1516,6 +1794,7 @@
+             kind, x = item
+             idx = threading.get_ident()
+             job_thread_busy[idx] = True
++            ctx.task = x[0]  # every request this lane makes until the next item is for this task (--dp-affinity)
+             try:
+                 if kind == "main":
+                     run(x)
+@@ -1532,6 +1811,7 @@
+                             inflight.discard((x[0], x[1]))
+             finally:
+                 job_thread_busy[idx] = False
++                ctx.task = None
+ 
+     job_thread_busy, errors = {}, []
+     threads = [threading.Thread(target=worker, daemon=True) for _ in range(args.concurrency)]
