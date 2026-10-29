@@ -118,3 +118,14 @@ The farm S1 arm command was run as fnx_acc builds it, on 3 eval tasks (4 outputs
   - e8686506 was forced. Its program passed 2/2 demonstrations and was correct.
   - 20270e3b test 0 was forced. Its program failed the demonstrations and its written grid was wrong (5x9 against a 5x10 truth).
 - **Combined:** 3/4 with resume against 1/4 without, at about 94k tokens per resumed output. farm_box_score parsed both runs, and the usage includes the resume calls.
+
+## Flash-Next follow-up (10-29): code line closed
+Lattice's farm c2 P06 run (Flash-Next r64 settings, temperature 0.6, `--program`): 62 of 127 outputs correct against 65 for temperature 0.6 alone, using 11.6M tokens against 8.9M.
+
+The offline check on the P06 records (`/media/jcole75/8T/arc2026-runs/farm_c2_20261029/b*/.../v_P06`):
+- **Verified programs:** 14 of 101 checked replies had a program that passed every demonstration. 13 matched the model's own grid (8 correct, 5 incorrect).
+- **One disagreement:** db695cfb, where the program was correct and the model's grid was not.
+- **Why so few pass:** about 40 of the 59 failing programs did not compile. 25 are IndentationErrors, where Flash-Next drops one indentation level inside a loop or `if`; the rest are pseudo-code lines.
+- **Indentation repair:** re-indenting and keeping only candidates that pass every demonstration fixed 5 programs. 4 were correct, but the model's grid was already correct in all 4, so the gain is 0.
+
+Unlike the stand-ins (Haiku, Luna), Flash-Next gets no accuracy from code, so select mode (S1/S2) stays unrun.
