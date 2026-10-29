@@ -55,6 +55,7 @@ def main():
     ap.add_argument("--solutions", default=str(Path(__file__).resolve().parents[1] / "data/arc-agi-2_training_solutions.json"))
     ap.add_argument("--seed", default="20261028")
     ap.add_argument("--json")
+    ap.add_argument("--baseline", default="baseline", help="arm the others are paired against")
     a = ap.parse_args()
     solutions = json.load(open(a.solutions))
     tfiles = a.targets or [str(JOB / f"h_farm_b{i + 1}_targets.json") for i in range(len(a.boxes))]
@@ -63,13 +64,13 @@ def main():
         r, u = box_rows(box, json.load(open(tf)), solutions, a.seed)
         rows += r
         usage.update(u)
-    rep = farm_scorer.score(rows, baseline="baseline", noop="000")
+    rep = farm_scorer.score(rows, baseline=a.baseline, noop="000")
     per_arm = collections.defaultdict(lambda: [0, 0])
     for r in rows:
         per_arm[r["arm"]][0] += r["correct"]
         per_arm[r["arm"]][1] += 1
     print(f"{'arm':10s} {'correct':>9s} {'tokens(M)':>9s} {'blocks':>6s} {'diff':>7s} {'W/T/L':>9s} {'pct':>6s} verdict")
-    for arm in sorted(per_arm, key=lambda x: (x != "baseline", -per_arm[x][0])):
+    for arm in sorted(per_arm, key=lambda x: (x != a.baseline, -per_arm[x][0])):
         c, n = per_arm[arm]
         s = rep["arms"].get(arm, {})
         wtl = f"{s.get('wins', '')}/{s.get('ties', '')}/{s.get('losses', '')}" if s else ""
