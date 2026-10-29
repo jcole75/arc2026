@@ -529,10 +529,18 @@ def level_prompts(name: str, d: Path, pruned: Path, n: int, workload: str, depth
     return json.loads(path.read_text())
 
 
+# The Kaggle s56 / r64 stacks' --reasoning-config (s56k_config.REASONING_CONFIG): when a request's thinking_token_budget
+# runs out, vLLM forces Qwen's stop sentence + </think>. Without it the budget closes thinking with a bare </think>
+# mid-sentence and Flash-Next stops with no grid (farm c2: 16 of T06's 28 no-answer outputs).
+THINK_END = "\n\nI must stop thinking now and give my final answer.\n</think>"
+REASONING_CONFIG = {"reasoning_parser": "qwen3", "reasoning_start_str": "<think>", "reasoning_end_str": THINK_END}
+
+
 def fnx_server_argv(model_dir, port, seqs, batch, mem, sizes, kv, extra_args=None, dp=1, max_len=98304,
-                    eager=False, max_logprobs=None):
+                    eager=False, max_logprobs=None, reasoning_config=False):
     """vLLM server argv for a Flash-Next checkpoint on 4x L4. seqs and sizes are box totals (per-engine share under
-    dp > 1); eager skips CUDA graphs (teacher-forced passes)."""
+    dp > 1); eager skips CUDA graphs (teacher-forced passes); reasoning_config adds the Kaggle stacks' forced stop
+    sentence (off by default, so existing jobs keep their argv)."""
     per = -(-seqs // dp)  # per-engine share of the box total
     # graph sizes are tokens per engine: lanes x SPEC_MULT (1 + draft tokens) under speculative decoding
     sizes = sorted({min(x, per * SPEC_MULT) for x in sizes}) if dp > 1 else sizes
@@ -550,6 +558,8 @@ def fnx_server_argv(model_dir, port, seqs, batch, mem, sizes, kv, extra_args=Non
     argv += ["--enforce-eager"] if eager else ["--compilation-config", json.dumps({"cudagraph_capture_sizes": sizes})]
     if max_logprobs:
         argv += ["--max-logprobs", max_logprobs]
+    if reasoning_config:
+        argv += ["--reasoning-config", json.dumps(REASONING_CONFIG)]
     return argv + list(extra_args or [])
 
 

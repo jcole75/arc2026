@@ -25,9 +25,17 @@ measures the client fix alone. Eval split as in farm c1:
     FNX_ACC_CHALLENGES=eval120_challenges.json FNX_ACC_TARGETS=h_farmc1_b<N>_targets.json
     FNX_ACC_VARIANTS=h_variants_budget_rescue.json
 
-The server-side fix (every arm, every later batch) is
-`FNX_ACC_SERVER_ARGS='["--reasoning-config", "{\"reasoning_parser\": \"qwen3\", \"reasoning_start_str\": \"<think>\", \"reasoning_end_str\": \"\\n\\nI must stop thinking now and give my final answer.\\n</think>\"}"]'`;
-it changes every arm on the box, so it does not pair with earlier batches.
+## Server reasoning config (opt-in, 10-29): `FNX_ACC_REASONING_CONFIG=1`
+
+The server-side fix, and the setting the Kaggle entry already runs: add `FNX_ACC_REASONING_CONFIG=1` to the env block.
+fnx_acc then passes `fnx_boot.REASONING_CONFIG` to vLLM (`--reasoning-config {"reasoning_parser": "qwen3",
+"reasoning_start_str": "<think>", "reasoning_end_str": "\n\nI must stop thinking now and give my final answer.\n</think>"}`),
+byte-identical to the server_start argv in Son's r64 bundle build log and to `s56k_config.REASONING_CONFIG`. The budget
+itself is the client's (`--adaptive-cap 65536 --adaptive-answer-tokens 4096`, as in the entry), so no arm args change.
+Off by default: queued and earlier jobs keep their argv. It changes every arm on the box, so a batch with it does not
+pair with batches without it (c1, c2); fnx_acc refuses it together with a `--reasoning-config` in `FNX_ACC_SERVER_ARGS`.
+Rebuild the bundle (`python3 flashnext_vllm/jobs/fnx_acc/make_job.py`) so `_job/fnx_boot.py` carries it. Tests:
+tests/test_fnx_reasoning_config.py.
 
 ## Select-mode arms (S1 / S2, 10-28)
 

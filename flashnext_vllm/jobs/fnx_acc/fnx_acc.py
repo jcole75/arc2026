@@ -162,8 +162,13 @@ def run_arm(arm):
     # FNX_ACC_SERVER_ARGS: JSON list of extra vLLM flags, e.g. the repair pilot's tool parser and a --reasoning-config
     # whose reasoning_end_str (Qwen's stop sentence + </think>) is forced when a request's thinking_token_budget runs out
     server_args = [str(x) for x in json.loads(os.environ.get("FNX_ACC_SERVER_ARGS", "[]"))]
+    # FNX_ACC_REASONING_CONFIG=1: the Kaggle stacks' config (fb.REASONING_CONFIG) on every arm of the box; off by default
+    reasoning = os.environ.get("FNX_ACC_REASONING_CONFIG") == "1"
+    if reasoning and "--reasoning-config" in arm_extra + server_args:
+        sys.exit("FNX_ACC_REASONING_CONFIG=1 and a --reasoning-config in FNX_ACC_SERVER_ARGS / the arm: pick one")
     argv = fb.fnx_server_argv(model_dir, d.PORT, LANES, batch, d.LANES_UTIL, sizes, kv,
-                              extra_args=extra + arm_extra + server_args, dp=dp, max_len=MAX_LEN)
+                              extra_args=extra + arm_extra + server_args, dp=dp, max_len=MAX_LEN,
+                              reasoning_config=reasoning)
     argv = [str(x) for x in argv]
     if "--moe-backend" in arm_extra:  # the arm's backend replaces fnx_server_argv's hardcoded marlin
         i = argv.index("--moe-backend")
