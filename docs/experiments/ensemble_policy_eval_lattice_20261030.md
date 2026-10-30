@@ -52,3 +52,12 @@ write-up is docs/experiments/ensemble_policy_eval_codex_20261030.md.
 - The global-budget replay ignores lane concurrency and the deadline cut mid-answer.
 - Pooled mains come from different scheduler arms; their first passes are independent draws from the same settings, but
   later tries were picked by each scheduler (a mild selection effect).
+
+## Correction (10-30 18:55 CT): the Kaggle budget is higher than assumed above
+
+The 45–86k-per-output estimate came from our box test arm: TP4, FP8 KV, INT8 dense, no MTP, about 350 tok/s late in a run.
+Son's entry stack (DP2xTP2 + EP4, INT4 KV, MTP-1) measured **1,317 tok/s** steady in the 10-30 Kaggle rehearsal on Mark's
+account (speed check: 64 lanes, KV 0.85, 0 preemptions, 6 min, early in the run with shallow contexts). Son measured
+660–760 tok/s for it at depth on 4x L4 boxes (10-22). Over about 11 h that is roughly 800–1,300 tok/s, or about 90–150k
+tokens per output on about 344 hidden outputs. Read the 120k column: policies are still within 0.2/172 there. At 170k,
+4 attempts + vote + stop-on-agree leads the entry policy by 2.2 (inside the intervals).
