@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Build the keep192 + RL Flash-Next-only entry (Lattice 30-Oct; Son: "test run the keep 192 notebook now").
+
+Base: today's FN-only entry as built by build_fnx_only_ensemble_entry.py --no-ensemble (Son's FN-only r64 notebook,
+0.6 + top_p 1.0, finish scheduler). Changes:
+  - the keep256 overlay-build input is dropped, so c27's prepare() takes its no-overlay path and materialize() builds
+    the model at load from the mounted Albucino hybrid;
+  - materialize() prunes to keep192_reapsum_tau.json (uneven) from jcole75/arc2fnx-k192-rl-overlay, merges the RL
+    LoRA adapter there (merge_lora_overlay.py), writes it over the pruned attention weights (apply_dense_overlay.py,
+    receipt must say 156 tensors) and only then requants the dense layers INT8, the order the dataset README gives;
+  - jcole75/arc2fnx-k192-rl-overlay is attached.
+Every edited inline source gets its INLINE_SOURCE_SHA256 entry; scripts/check_inline_checksums.py must pass.
+usage: build_fnx_k192rl_entry.py [--visible-skip] [--name SLUG]"""
+import argparse, hashlib, json, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import notebook_visible_skip  # noqa: E402
+
+BASE = ROOT / "kernels/arc2026_fnx_only_r64_t06p1_rehearsal_mark/arc2026-fnx-only-t06p1-rehearsal.ipynb"  # no skip header
+BASE_META = ROOT / "kernels/arc2026_fnx_only_r64_t06p1_20261030/kernel-metadata.json"
+OVERLAY_DS = "jcole75/arc2fnx-k192-rl-overlay"
+OVERLAY_KERNEL = "sonphamorg/arc2fnx-r64-overlay-build"
+
+OLD = '''        pruned, quant = fb.MODELS / "k340tau", fb.MODELS / "k340tau_q8lmhcd"
+'''
+NEW = '''        pruned, quant = fb.MODELS / "k192rl", fb.MODELS / "k192rl_q8lmhcd"
+        # Lattice, 30-Oct: keep192 + RL adapter from jcole75/arc2fnx-k192-rl-overlay (mask, adapter, merge + overlay scripts)
+        ovl = next(p.parent for p in Path("/kaggle/input").rglob("merge_lora_overlay.py"))
+        mask, merged = ovl / "keep192_reapsum_tau.json", fb.MODELS / "k192rl_merged.safetensors"
+'''
+OLD_PRUNE = '''                subprocess.run([sys.executable, str(bundle / "prune_experts.py"), str(hybrid), str(bundle / self.s48.MASK),
+                                str(pruned), "--allow-uneven"], check=True, stdout=open(log, "a"), stderr=subprocess.STDOUT)
+            self.event("pruned", seconds=round(time.time() - t))
+'''
+NEW_PRUNE = '''                subprocess.run([sys.executable, str(bundle / "prune_experts.py"), str(hybrid), str(mask),
+                                str(pruned), "--allow-uneven"], check=True, stdout=open(log, "a"), stderr=subprocess.STDOUT)
+            self.event("pruned", seconds=round(time.time() - t))
+            if not (pruned / "OVERLAY_RECEIPT.json").exists():  # merge + overlay after the prune, before the requant
+                if not merged.exists():
+                    subprocess.run([str(fb.PY), str(ovl / "merge_lora_overlay.py"), str(hybrid), str(ovl), str(merged)],
+                                   check=True, stdout=open(log, "a"), stderr=subprocess.STDOUT, env=env)
+                subprocess.run([str(fb.PY), str(ovl / "apply_dense_overlay.py"), str(pruned), str(merged)], check=True,
+                               stdout=open(log, "a"), stderr=subprocess.STDOUT, env=dict(env, PYTHONPATH=str(ovl)))
+            receipt = json.loads((pruned / "OVERLAY_RECEIPT.json").read_text())
+            if receipt.get("tensors") != 156:
+                raise RuntimeError(f"RL overlay wrote {receipt.get('tensors')} tensors, expected 156")
+            self.event("rl_overlay", seconds=round(time.time() - t), tensors=receipt.get("tensors"),
+                       adapter=json.loads((ovl / "adapter.json").read_text()).get("step"))
+'''
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--visible-skip", action="store_true")
+    ap.add_argument("--name", default="arc2026-fnx-k192rl27-t06p1-20261031")
+    a = ap.parse_args()
+    name = a.name
+    out_dir = ROOT / "kernels" / name.replace("-", "_")  # kernels/ is git-ignored
+    nb, meta = json.loads(BASE.read_text()), json.loads(BASE_META.read_text())
+    cells = nb["cells"]
+    src = lambda c: "".join(c["source"])
+    put = lambda c, s: c.__setitem__("source", s.splitlines(keepends=True))
+    table_cell = next(c for c in cells if "INLINE_SOURCE_SHA256 = " in src(c))
+    settings_cell = next(c for c in cells if src(c).lstrip().startswith("# Edit serving values") and "SETTINGS = {" in src(c))
+
+    def swap(c, old, new):
+        s = src(c)
+        assert s.count(old) == 1, old[:70]
+        put(c, s.replace(old, new))
+
+    c27 = next(c for c in cells if src(c).startswith("%%writefile") and src(c).split("\n", 1)[0].endswith("/c27_fnx_s48_runtime.py"))
+    head, body = src(c27).split("\n", 1)
+    new = body
+    for o, n in ((OLD, NEW), (OLD_PRUNE, NEW_PRUNE)):
+        assert new.count(o) == 1, o[:70]
+        new = new.replace(o, n)
+    swap(table_cell, hashlib.sha256(body.encode()).hexdigest(), hashlib.sha256(new.encode()).hexdigest())
+    put(c27, head + "\n" + new)
+    old_id = [l for l in src(settings_cell).splitlines() if "'run_id':" in l]
+    assert len(old_id) == 1
+    swap(settings_cell, old_id[0].strip(), f"'run_id': '{name}',")
+    # the no-overlay load reads all 121 GB of the hybrid, prunes, merges and requants (keep340 on 22-Oct: 65 min before the
+    # prefetch-join fix); room for it in setup and in the visible rehearsal's clock
+    swap(settings_cell, "'server_startup_seconds': 3000,", "'server_startup_seconds': 4800,  # Lattice 30-Oct: prune + RL merge at load")
+    swap(settings_cell, "'visible_max_seconds': 4200,", "'visible_max_seconds': 6000,  # Lattice 30-Oct: the load above")
+    if a.visible_skip:
+        first = next(c for c in cells if c["cell_type"] == "code")
+        h, sep, rest = src(first).partition("\n\n\ndef atomic_json")
+        assert sep and "def hidden_rerun():" in h
+        put(first, h + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
+    meta["kernel_sources"] = [k for k in meta["kernel_sources"] if k != OVERLAY_KERNEL]
+    meta["dataset_sources"] = meta["dataset_sources"] + [OVERLAY_DS]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
+    meta.update(id=f"jcole75/{name}", title=name, code_file=f"{name}.ipynb", keywords=["gpu"])
+    (out_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
+    subprocess.run([sys.executable, str(ROOT / "scripts/check_inline_checksums.py"), str(out_dir / f"{name}.ipynb")], check=True)
+    print("built", out_dir / f"{name}.ipynb", "(visible-skip)" if a.visible_skip else "", "sources:", meta["kernel_sources"],
+          meta["dataset_sources"])
+
+
+if __name__ == "__main__":
+    main()
