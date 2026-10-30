@@ -328,6 +328,110 @@ def nvarc_top_grids(path):
     return top
 
 
+class AdmissionGate:
+    """KV-aware admission (Lattice 29-Oct, port of scripts/patch_direct_admission.py for the FN entry; Son: "try it"):
+    every generation request passes one gate. Below --admission-floor in flight it is always admitted; above it only
+    while the server's mean vllm:kv_cache_usage_perc (averaged over DP engines) is under --admission-kv-high, nothing
+    is waiting, and no preemption happened in the last --admission-cooldown seconds; at most one admission above the
+    floor per poll. Unreadable /metrics for ~30 s fails open (static behavior). 27B depth check 10-27: 64 lanes,
+    0.85 / floor 32 held KV at 0.85-0.93 with 0 preemptions over 3 h."""
+
+    def __init__(self, base_url, kv_high, floor, cooldown, poll=2.0):
+        self.url, self.kv_high, self.floor, self.cooldown, self.poll = base_url + "/metrics", kv_high, floor, cooldown, poll
+        self.cond = threading.Condition()
+        self.active, self.kv, self.waiting, self.preempt = 0, 0.0, 0.0, None
+        self.last_preempt = self.last_admit = 0.0
+        self.ok, self.fails, self.log = None, 0, []
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    @staticmethod
+    def parse(text):
+        """(mean KV usage over engines, requests waiting, preemptions total) from a Prometheus text page."""
+        kv, waiting, preempt = [], 0.0, None
+        for line in text.splitlines():
+            if line.startswith("vllm:kv_cache_usage_perc{"):
+                kv.append(float(line.rsplit(" ", 1)[1]))
+            elif line.startswith("vllm:num_requests_waiting{"):
+                waiting += float(line.rsplit(" ", 1)[1])
+            elif line.startswith("vllm:num_preemptions_total{"):
+                preempt = (preempt or 0.0) + float(line.rsplit(" ", 1)[1])
+        return (sum(kv) / len(kv) if kv else 0.0), waiting, preempt
+
+    def _watch(self):
+        while True:
+            try:
+                with urllib.request.urlopen(self.url, timeout=5) as r:
+                    kv, waiting, p = self.parse(r.read().decode())
+                with self.cond:
+                    self.kv, self.waiting = kv, waiting
+                    if p is not None and self.preempt is not None and p > self.preempt:
+                        self.last_preempt = time.time()
+                    self.preempt = p if p is not None else self.preempt
+                    self.ok, self.fails = True, 0
+                    self.log.append((round(time.time()), self.active, round(kv, 3), int(waiting), self.preempt))
+                    self.cond.notify_all()
+            except Exception:  # noqa: BLE001 - fail open
+                with self.cond:
+                    self.fails += 1
+                    if self.fails >= 15:
+                        self.ok = False
+                    self.cond.notify_all()
+            time.sleep(self.poll)
+
+    def may_admit(self, now):
+        if self.active < self.floor or self.ok is False:
+            return True
+        if self.ok is None:
+            return False
+        return (self.kv < self.kv_high and self.waiting == 0 and now - self.last_preempt > self.cooldown
+                and now - self.last_admit > self.poll)
+
+    def acquire(self):
+        with self.cond:
+            while not self.may_admit(time.time()):
+                self.cond.wait(self.poll)
+            self.active += 1
+            self.last_admit = time.time()
+
+    def release(self):
+        with self.cond:
+            self.active -= 1
+            self.cond.notify_all()
+
+
+class _NoGate:
+    def acquire(self):
+        pass
+
+    def release(self):
+        pass
+
+
+class _Held:
+    """A response whose admission slot is released when its with-block ends."""
+
+    def __init__(self, resp, gate):
+        self.resp, self.gate = resp, gate
+
+    def __enter__(self):
+        return self.resp.__enter__()
+
+    def __exit__(self, *exc):
+        try:
+            return self.resp.__exit__(*exc)
+        finally:
+            self.gate.release()
+
+
+def gated_urlopen(gate, req, timeout):
+    gate.acquire()
+    try:
+        return _Held(urllib.request.urlopen(req, timeout=timeout), gate)
+    except BaseException:
+        gate.release()
+        raise
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--challenges", required=True)
@@ -446,11 +550,18 @@ def main():
     ap.add_argument("--top-p", type=float, default=None,
                     help="override the model's generation-config top_p (0.95) on every request; top_k stays 20 "
                          "(Lattice 29-Oct: 0.6 + top_p 1.0 scored 70 vs 59/172 for 0.6 alone in one sweep)")
+    ap.add_argument("--admission-kv-high", type=float, default=0.0,
+                    help="KV-aware admission: mean KV usage high-water mark (0 = off; 27B entry 10-27: 0.85)")
+    ap.add_argument("--admission-floor", type=int, default=32, help="KV-aware admission: always admit below this many in flight")
+    ap.add_argument("--admission-cooldown", type=float, default=90.0,
+                    help="KV-aware admission: seconds without a preemption before admitting above the floor")
     ap.add_argument("--followup-on-agree", action="store_true",
                     help="--tail-priority finish: ask an attempt's follow-up (try 2) only once two attempts' try-1 "
                          "answers agree, to fill slot 2; the first pass asks none (Lattice 29-Oct FN-only recipe)")
     args = ap.parse_args()
     SAMPLING = {k: v for k, v in (("temperature", args.temperature), ("top_p", args.top_p)) if v is not None}
+    GATE = (AdmissionGate(args.base_url, args.admission_kv_high, args.admission_floor, args.admission_cooldown)
+            if args.admission_kv_high > 0 else _NoGate())
     if (args.vote_slots or args.extra_on_disagree or args.followup_on_agree) and args.tail_priority != "finish":
         ap.error("--vote-slots/--extra-on-disagree/--followup-on-agree extend --tail-priority finish")
     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
@@ -621,7 +732,8 @@ def main():
     def post_path(path, body, timeout=86400):
         req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        gate = _NoGate() if path == "/tokenize" else GATE
+        with gated_urlopen(gate, req, timeout) as r:
             return json.load(r)
 
     def resume_capped(rec, saved, max_tokens, drop=0):
@@ -688,7 +800,7 @@ def main():
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
                                      headers={"Content-Type": "application/json"})
         content, reasoning, finish, usage, n, stop, todo = [], [], None, {}, 0, None, list(hedge_points)
-        with urllib.request.urlopen(req, timeout=86400) as r:
+        with gated_urlopen(GATE, req, 86400) as r:
             for raw in r:
                 line = raw.decode("utf-8", "replace").strip()
                 if not line.startswith("data:"):
@@ -780,7 +892,7 @@ def main():
                      thinking_token_budget=max(256, room - args.adaptive_answer_tokens))
             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
                                          headers={"Content-Type": "application/json"})
-            return b, room, urllib.request.urlopen(req, timeout=86400)
+            return b, room, gated_urlopen(GATE, req, 86400)
 
         n_in, resp, last = n_prompt, None, ""
         for _ in range(4):
@@ -856,7 +968,7 @@ def main():
             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json"})
             try:
-                with urllib.request.urlopen(req, timeout=86400) as r:
+                with gated_urlopen(GATE, req, 86400) as r:
                     resp = json.load(r)
                 if n_in:
                     resp["clamped_max_tokens"] = body["max_tokens"]
@@ -1596,6 +1708,8 @@ def main():
         th.join()
     if errors:
         raise errors[0]
+    if isinstance(GATE, AdmissionGate):
+        (out / "admission_log.json").write_text(json.dumps(GATE.log))
     print("done in", round(time.time() - t0), "s")
 
 

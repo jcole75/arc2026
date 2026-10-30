@@ -136,3 +136,37 @@ def test_single_answer_per_run_design(tmp_path, monkeypatch):
     assert not [r for r in srv.reqs if r.get("kind") == "second_guess"]
     assert sub["B"][0]["attempt_1"] == grid(Y) and sub["B"][0]["attempt_2"] == grid(X)  # X, Y, Y: Y voted first
     assert sub["A"][0]["attempt_1"] == grid(X) and sub["A"][0]["attempt_2"] == grid(Y)  # agreed X; a later attempt fills slot 2
+
+
+def test_admission_gate_averages_dp_engines_and_holds_above_floor():
+    G = H.M.AdmissionGate
+    page = ('vllm:kv_cache_usage_perc{engine="0"} 0.80\nvllm:kv_cache_usage_perc{engine="1"} 0.90\n'
+            'vllm:num_requests_waiting{engine="0"} 0.0\nvllm:num_requests_waiting{engine="1"} 1.0\n'
+            'vllm:num_preemptions_total{engine="0"} 3.0\nvllm:num_preemptions_total{engine="1"} 4.0\n')
+    kv, waiting, pre = G.parse(page)
+    assert abs(kv - 0.85) < 1e-9 and waiting == 1.0 and pre == 7.0  # mean KV over engines, not 1.7
+    g = object.__new__(G)  # no watcher thread
+    g.kv_high, g.floor, g.cooldown, g.poll = 0.85, 32, 90.0, 2.0
+    g.ok, g.kv, g.waiting, g.last_preempt, g.last_admit = True, 0.80, 0.0, 0.0, 0.0
+    g.active = 10
+    assert g.may_admit(1000.0)  # below the floor: always
+    g.active = 40
+    assert g.may_admit(1000.0)  # above the floor, KV 0.80 < 0.85, nothing waiting, no recent preemption
+    g.kv = 0.86
+    assert not g.may_admit(1000.0)  # KV at the high-water mark
+    g.kv, g.waiting = 0.80, 1.0
+    assert not g.may_admit(1000.0)  # a request is already waiting
+    g.waiting, g.last_preempt = 0.0, 950.0
+    assert not g.may_admit(1000.0)  # preemption 50 s ago (< 90 s cooldown)
+    g.ok = False
+    assert g.may_admit(1000.0)  # metrics unreadable: fail open
+
+
+def test_admission_gate_releases_slots(tmp_path, monkeypatch):
+    """Gate on with an unreadable /metrics (fail-open): every request still completes and every slot is released."""
+    clock = H.Clock()
+    srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + X})
+    extra = H.flags("--vote-slots", "--extra-on-disagree", hard_deadline_seconds=10 ** 6, tail_max_tries=2,
+                    admission_kv_high=0.85, admission_floor=4)
+    start, out, recs, sub = H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7)}, [["A", 0]], extra, clock)
+    assert sub["A"][0]["attempt_1"] == grid(X)
