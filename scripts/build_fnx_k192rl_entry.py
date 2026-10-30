@@ -55,7 +55,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--visible-skip", action="store_true")
     ap.add_argument("--name", default="arc2026-fnx-k192rl27-t06p1-20261031")
+    ap.add_argument("--k256", action="store_true",
+                    help="keep256 RL instead (10-30, Son: RL on keep256): prune to the bundle's own mask (s48_config.MASK = "
+                         "keep256_reap, the entry's experts) and take the adapter from --overlay-ds")
+    ap.add_argument("--overlay-ds", default=None, help=f"adapter dataset (default {OVERLAY_DS}; with --k256 jcole75/arc2fnx-k256-rl-overlay)")
     a = ap.parse_args()
+    overlay_ds = a.overlay_ds or ("jcole75/arc2fnx-k256-rl-overlay" if a.k256 else OVERLAY_DS)
+    new_head = NEW
+    if a.k256:
+        new_head = (NEW.replace('"k192rl"', '"k256rl"').replace('"k192rl_q8lmhcd"', '"k256rl_q8lmhcd"')
+                    .replace('# Lattice, 30-Oct: keep192 + RL adapter from jcole75/arc2fnx-k192-rl-overlay (mask, adapter, merge + overlay scripts)',
+                             f'# Lattice, 30-Oct: keep256 (the bundle mask) + RL adapter from {overlay_ds} (adapter, merge + overlay scripts)')
+                    .replace('mask, merged = ovl / "keep192_reapsum_tau.json", fb.MODELS / "k192rl_merged.safetensors"',
+                             'mask, merged = bundle / self.s48.MASK, fb.MODELS / "k256rl_merged.safetensors"'))
+        assert new_head != NEW and "self.s48.MASK" in new_head
     name = a.name
     out_dir = ROOT / "kernels" / name.replace("-", "_")  # kernels/ is git-ignored
     nb, meta = json.loads(BASE.read_text()), json.loads(BASE_META.read_text())
@@ -73,7 +86,7 @@ def main():
     c27 = next(c for c in cells if src(c).startswith("%%writefile") and src(c).split("\n", 1)[0].endswith("/c27_fnx_s48_runtime.py"))
     head, body = src(c27).split("\n", 1)
     new = body
-    for o, n in ((OLD, NEW), (OLD_PRUNE, NEW_PRUNE)):
+    for o, n in ((OLD, new_head), (OLD_PRUNE, NEW_PRUNE)):
         assert new.count(o) == 1, o[:70]
         new = new.replace(o, n)
     swap(table_cell, hashlib.sha256(body.encode()).hexdigest(), hashlib.sha256(new.encode()).hexdigest())
@@ -91,7 +104,7 @@ def main():
         assert sep and "def hidden_rerun():" in h
         put(first, h + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
     meta["kernel_sources"] = [k for k in meta["kernel_sources"] if k != OVERLAY_KERNEL]
-    meta["dataset_sources"] = meta["dataset_sources"] + [OVERLAY_DS]
+    meta["dataset_sources"] = meta["dataset_sources"] + [overlay_ds]
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
     meta.update(id=f"jcole75/{name}", title=name, code_file=f"{name}.ipynb", keywords=["gpu"])
