@@ -3,7 +3,7 @@
 # vLLM 0.30 + our plugins with sleep mode + the weight-sync extension; then (1) rl_check.py (sleep/wake, weight sync, HF vs vLLM
 # logprobs) and, if it passes, (2) fn_rl.py STEPS (default 1) on the RL pool with grad-throughput logging.  Stops at an ARC-3 claim.
 # MASKN=keep192_reapsum_tau (10-27, Jack: RL on FN pruned to 192) picks another mask from masks/; STOP_CT=19:40 stops training then.
-# Start: bash q71_fnrl_check.sh   (env: MASKN, STOP_CT, STEPS, SAVE, RLOUT (resume dir), SKIPCHECK, TPS, N, MAXTOK, PGTOK/PGMAX/PGHEAD, KERNELS, KPARITY/KCAND/PCAND (JSON)/KADOPT, SEGTOK, CHUNK, AUTOTUNE (candidates JSON)/ATSAMPLES, LENSOFT/LENPEN/CAPPEN, TRAINGROUPS, AWW, FULLCHECK)
+# Start: bash q71_fnrl_check.sh   (env: MASKN, STOP_CT, STEPS, SAVE, RLOUT (resume dir), SKIPCHECK, TPS, N, MAXTOK, PGTOK/PGMAX/PGHEAD, KERNELS, KPARITY/KCAND/PCAND (JSON)/KADOPT, SEGTOK, CHUNK, AUTOTUNE (candidates JSON)/ATSAMPLES, LENSOFT/LENPEN/CAPPEN, SERVE_ENV, TRAINGROUPS, AWW, FULLCHECK)
 set -u
 SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025
 NAME=fnrl_check_$(TZ=America/Chicago date +%Y%m%d_%H%M); OUT=$A/runs/$NAME; mkdir -p $OUT
@@ -29,11 +29,11 @@ fi
 if [ ! -f $PR/PRUNE_RECEIPT.json ]; then
   python3 $R/prune_experts.py $HY $R/masks/$MASKN.json $PR --allow-uneven > $OUT/prune.log 2>&1 || { echo "prune failed"; exit 1; }
 fi
-# 2. server
-cleanup
+# 2. server (SERVE_ENV, 10-30: extra server env as space-separated K=V, e.g. the entry's skip-4 "ARC2_FNX_SKIP_EXPERTS=4 ARC2_FNX_SKIP_MIN_ROWS=8")
+cleanup; SEA=""; for kv in ${SERVE_ENV:-}; do SEA="$SEA -e $kv"; done
 sudo -n docker run -d --name $CS --gpus all --ipc=host --network host -v $A:$A -v $R:$R:ro \
   -e VLLM_SERVER_DEV_MODE=1 -e VLLM_PLE_CPU_OFFLOAD=1 -e OMP_NUM_THREADS=4 -e ARC2_FNX_LOAD_DIAG=1 -e ARC2_FNX_QSA_FP8KV=1 \
-  -e ARC2_FNX_PER_LAYER_EXPERTS=1 -e VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128 -e HF_HUB_OFFLINE=1 \
+  -e ARC2_FNX_PER_LAYER_EXPERTS=1 -e VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128 -e HF_HUB_OFFLINE=1 $SEA \
   --entrypoint bash $IMG_S -c "pip install -q --no-deps $R/arc2_fnx_plugins-*.whl $R/arc2_fnx_dptp_entry-*.whl && \
   exec python3 -m vllm.entrypoints.openai.api_server --model $PR --tokenizer $PR --served-model-name fnx --host 127.0.0.1 --port $PORT \
   --dtype bfloat16 --tensor-parallel-size 1 --distributed-executor-backend mp --language-model-only --max-model-len 98304 \
