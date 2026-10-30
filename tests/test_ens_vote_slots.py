@@ -122,3 +122,17 @@ def test_no_top_p_unless_asked(tmp_path, monkeypatch):
     srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + X})
     H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7)}, [["A", 0]], H.flags(hard_deadline_seconds=10 ** 6), clock)
     assert all("top_p" not in r["body"] for r in srv.reqs if r["path"] == "/v1/chat/completions")
+
+
+def test_single_answer_per_run_design(tmp_path, monkeypatch):
+    """Head-to-head arm C: no follow-ups at all; agreed outputs get fresh attempts only to fill slot 2."""
+    clock = H.Clock()
+    first = {"A": [X, X, Y, Y], "B": [X, Y, Y, Z]}
+    srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + first[t][min(n, 4) - 1]})
+    extra = H.flags("--vote-slots", "--extra-on-disagree", drop=("--second-guess", "--second-guess-max-tokens"),
+                    hard_deadline_seconds=10 ** 6, tail_max_tries=3)
+    start, out, recs, sub = H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7), "B": H.task(8)},
+                                         [["A", 0], ["B", 0]], extra, clock)
+    assert not [r for r in srv.reqs if r.get("kind") == "second_guess"]
+    assert sub["B"][0]["attempt_1"] == grid(Y) and sub["B"][0]["attempt_2"] == grid(X)  # X, Y, Y: Y voted first
+    assert sub["A"][0]["attempt_1"] == grid(X) and sub["A"][0]["attempt_2"] == grid(Y)  # agreed X; a later attempt fills slot 2
