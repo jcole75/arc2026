@@ -555,6 +555,10 @@ def main():
     ap.add_argument("--admission-floor", type=int, default=32, help="KV-aware admission: always admit below this many in flight")
     ap.add_argument("--admission-cooldown", type=float, default=90.0,
                     help="KV-aware admission: seconds without a preemption before admitting above the floor")
+    ap.add_argument("--full-passes", type=int, default=2,
+                    help="--tail-priority finish: attempts every answered output gets before extra attempts are reserved for "
+                         "disagreements (--extra-on-disagree) or empty slot 2 (Son 29-Oct: 3 full passes, 4th conditional, "
+                         "for keep192's ~4.6-pass budget); 2 = the finish tail as before")
     ap.add_argument("--followup-on-agree", action="store_true",
                     help="--tail-priority finish: ask an attempt's follow-up (try 2) only once two attempts' try-1 "
                          "answers agree, to fill slot 2; the first pass asks none (Lattice 29-Oct FN-only recipe)")
@@ -1511,7 +1515,7 @@ def main():
                 top = gate_top.get(k)
                 if blank(slot["attempt_1"]) or (top is not None and top != slot["attempt_1"]):
                     return False
-                if not tail_hist.get(k):
+                if len(tail_hist.get(k, ())) < args.full_passes - 1:  # every answered output gets this many attempts
                     return True
                 if disagree:
                     return not agreed(k, info)

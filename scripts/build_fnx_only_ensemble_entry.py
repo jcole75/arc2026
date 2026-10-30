@@ -72,8 +72,8 @@ def main():
         new2 = old2[:-1] + " + SAMPLING_ARGS\n"
         old3 = '            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))]\n'
         new3 = ('            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))] \\\n'
-                '        + ([\"--vote-slots\", \"--extra-on-disagree\", \"--followup-on-agree\"] '
-                'if cfg.get("direct_ensemble_vote") else [])\n')
+                '        + ([\"--vote-slots\", \"--extra-on-disagree\", \"--followup-on-agree\", \"--full-passes\", '
+                'str(cfg.get("direct_full_passes\", 2))] if cfg.get("direct_ensemble_vote") else [])\n')
         for o, n in ((old, new), (old2, new2), (old3, new3)):
             assert body.count(o) == 1, o[:70]
             body = body.replace(o, n)
@@ -82,6 +82,7 @@ def main():
     rewrite("c27_fnx_s48_runtime.py", c27)
     swap(settings_cell, "'direct_tail_max_tries': 3,",
          "'direct_tail_max_tries': 8,  # Lattice 29-Oct ensemble: extra attempts on disagreement until time runs out")
+    swap(settings_cell, "    'direct_tail_max_tries': 8,", "    'direct_full_passes': 2,  # attempts for every output before extra attempts go to disagreements (3 for keep192)\n    'direct_tail_max_tries': 8,")
     swap(settings_cell, "'run_id': 'arc2026-fnx-only-r64-v030-20261025',", f"'run_id': '{NAME}',")
     swap(settings_cell, "    'visible_tail': False,\n",
          "    'visible_tail': False,\n    'direct_ensemble_vote': True,  # Lattice 29-Oct: vote slots, extra attempts on "

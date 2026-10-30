@@ -170,3 +170,16 @@ def test_admission_gate_releases_slots(tmp_path, monkeypatch):
                     admission_kv_high=0.85, admission_floor=4)
     start, out, recs, sub = H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7)}, [["A", 0]], extra, clock)
     assert sub["A"][0]["attempt_1"] == grid(X)
+
+
+def test_full_passes_three_then_conditional(tmp_path, monkeypatch):
+    """--full-passes 3: an output whose first two attempts agree still gets a third; a fourth only on disagreement."""
+    clock = H.Clock()
+    first = {"A": [X, X, X, X, X], "B": [X, Y, Z, W, W]}
+    srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + first[t][min(n, 5) - 1]})
+    extra = H.flags("--vote-slots", "--extra-on-disagree", "--full-passes", "3",
+                    drop=("--second-guess", "--second-guess-max-tokens"), hard_deadline_seconds=10 ** 6, tail_max_tries=6)
+    H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7), "B": H.task(8)}, [["A", 0], ["B", 0]], extra, clock)
+    firsts = [r["task"] for r in srv.reqs if r.get("kind") == "first"]
+    assert firsts[:6].count("A") == 3 and firsts[:6].count("B") == 3  # three full passes on both
+    assert firsts[6] == "B"  # the 4th goes to the output whose attempts disagree (X, Y, Z)
