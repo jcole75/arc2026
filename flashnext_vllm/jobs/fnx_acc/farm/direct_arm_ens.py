@@ -443,9 +443,12 @@ def main():
                     help="--tail-priority finish: a third (and later) attempt goes to an output whose attempts' try-1 "
                          "answers have no grid given twice (passes disagree), not to one whose slot 2 is empty "
                          "(offline model on four 0.6 passes: about the full 3-pass score at ~75%% of its tokens)")
+    ap.add_argument("--followup-on-agree", action="store_true",
+                    help="--tail-priority finish: ask an attempt's follow-up (try 2) only once two attempts' try-1 "
+                         "answers agree, to fill slot 2; the first pass asks none (Lattice 29-Oct FN-only recipe)")
     args = ap.parse_args()
-    if (args.vote_slots or args.extra_on_disagree) and args.tail_priority != "finish":
-        ap.error("--vote-slots/--extra-on-disagree extend --tail-priority finish")
+    if (args.vote_slots or args.extra_on_disagree or args.followup_on_agree) and args.tail_priority != "finish":
+        ap.error("--vote-slots/--extra-on-disagree/--followup-on-agree extend --tail-priority finish")
     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
         ap.error("--adaptive-cap supports single-output requests with --attempts 1")
     if args.resume and (args.attempts != 1 or args.augment != "none" or args.color_perm is not None
@@ -884,9 +887,11 @@ def main():
     def second_guess(t, j, a, history, first, hist_tokens):
         """Same-conversation follow-up asking for a different interpretation; its grid fills attempt_{a + 2}."""
         top = NVARC_TOP.get((t, j))
-        if top is not None and top != frame.inverse(first):
+        skip = "wait_for_agreement" if args.followup_on_agree else (
+            "nvarc_top_differs" if top is not None and top != frame.inverse(first) else None)
+        if skip:
             rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True,
-                   "followup_skipped": "nvarc_top_differs", **frame.metadata()}
+                   "followup_skipped": skip, **frame.metadata()}
             with lock:
                 if args.resume:
                     completed[f"{t}:{j}"]["second_done"] = True
@@ -1319,7 +1324,8 @@ def main():
                 rec["tail_attempt"] = len(tail_hist[k]) + 1
             s1, s2 = book(rec)
             top = gate_top.get(k)
-            need = history is not None and args.second_guess and (top is None or top == s1)
+            need = history is not None and args.second_guess and (top is None or top == s1) \
+                and (not args.followup_on_agree or agreed(k, first_info()))
         if need:
             a_n = rec["tail_attempt"]
             u = rec.get("usage") or {}

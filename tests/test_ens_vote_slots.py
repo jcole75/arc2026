@@ -85,3 +85,23 @@ def test_disagreements_get_extra_attempts_before_slot_2_fills(tmp_path, monkeypa
     firsts = [r["task"] for r in srv.reqs if r.get("kind") == "first"]
     assert firsts[:4].count("A") == 2 and firsts[:4].count("B") == 2  # every output gets its second attempt first
     assert firsts[4] == "B"  # then the disagreeing output, not the one with an empty slot 2
+
+
+def test_followup_only_after_two_attempts_agree(tmp_path, monkeypatch):
+    clock = H.Clock()
+    first = {"A": [X, X, X, X], "B": [X, Y, Z, W]}
+
+    def chat(t, kind, n, body):
+        if kind == "first":
+            return {"reasoning": 200, "content": "Answer:\n" + first[t][min(n, 4) - 1]}
+        return {"reasoning": 100, "content": "Answer:\n" + F[0]}
+
+    srv = H.Server(clock, chat)
+    extra = H.flags("--vote-slots", "--extra-on-disagree", "--followup-on-agree", hard_deadline_seconds=10 ** 6,
+                    tail_max_tries=3)
+    start, out, recs, sub = H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7), "B": H.task(8)},
+                                         [["A", 0], ["B", 0]], extra, clock)
+    follow_ups = [r["task"] for r in srv.reqs if r.get("kind") == "second_guess"]
+    assert follow_ups == ["A"]  # A's attempts 1 and 2 agree -> one follow-up; B never agrees -> none
+    assert sub["A"][0]["attempt_1"] == grid(X) and sub["A"][0]["attempt_2"] == grid(F[0])
+    assert any(r.get("followup_skipped") == "wait_for_agreement" for r in recs)
