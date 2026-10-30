@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import notebook_visible_skip  # noqa: E402
 
 NAME = "arc2026-fnx-only-r64-t06-ens-20261030"
-OUT = ROOT / "kernels" / NAME.replace("-", "_")  # kernels/ is git-ignored
 BASE_REF = "origin/son/fn-kv-levers-1029:notebooks/arc2026-fnx-only-r64-v030-20261025"
 CLIENT = ROOT / "flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py"
 
@@ -28,7 +27,12 @@ CLIENT = ROOT / "flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py"
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--visible-skip", action="store_true")
+    ap.add_argument("--no-ensemble", action="store_true",
+                    help="Son's finish scheduler unchanged (direct_ensemble_vote False, tail tries 3): only temperature 0.6 + "
+                         "top_p 1.0 differ from his FN-only r64 notebook (head-to-head box A, 10-30: 113/172 vs 104 for B)")
     a = ap.parse_args()
+    name = "arc2026-fnx-only-r64-t06p1-20261030" if a.no_ensemble else NAME
+    out_dir = ROOT / "kernels" / name.replace("-", "_")  # kernels/ is git-ignored
     show = lambda suffix: subprocess.run(["git", "-C", str(ROOT), "show", BASE_REF + suffix], check=True,
                                          capture_output=True, text=True).stdout
     nb, meta = json.loads(show(".ipynb")), json.loads(show(".kernel-metadata.json"))
@@ -80,24 +84,27 @@ def main():
         return body
 
     rewrite("c27_fnx_s48_runtime.py", c27)
-    swap(settings_cell, "'direct_tail_max_tries': 3,",
-         "'direct_tail_max_tries': 8,  # Lattice 29-Oct ensemble: extra attempts on disagreement until time runs out")
-    swap(settings_cell, "    'direct_tail_max_tries': 8,", "    'direct_full_passes': 2,  # attempts for every output before extra attempts go to disagreements (3 for keep192)\n    'direct_tail_max_tries': 8,")
-    swap(settings_cell, "'run_id': 'arc2026-fnx-only-r64-v030-20261025',", f"'run_id': '{NAME}',")
-    swap(settings_cell, "    'visible_tail': False,\n",
-         "    'visible_tail': False,\n    'direct_ensemble_vote': True,  # Lattice 29-Oct: vote slots, extra attempts on "
-         "disagreement, follow-up after agreement\n")
+    if not a.no_ensemble:
+        swap(settings_cell, "'direct_tail_max_tries': 3,",
+             "'direct_tail_max_tries': 8,  # Lattice 29-Oct ensemble: extra attempts on disagreement until time runs out")
+    if not a.no_ensemble:
+        swap(settings_cell, "    'direct_tail_max_tries': 8,", "    'direct_full_passes': 2,  # attempts for every output before extra attempts go to disagreements (3 for keep192)\n    'direct_tail_max_tries': 8,")
+    swap(settings_cell, "'run_id': 'arc2026-fnx-only-r64-v030-20261025',", f"'run_id': '{name}',")
+    if not a.no_ensemble:
+        swap(settings_cell, "    'visible_tail': False,\n",
+             "    'visible_tail': False,\n    'direct_ensemble_vote': True,  # Lattice 29-Oct: vote slots, extra attempts on "
+             "disagreement, follow-up after agreement\n")
     if a.visible_skip:
         first = next(c for c in cells if c["cell_type"] == "code")
         head, sep, rest = src(first).partition("\n\n\ndef atomic_json")
         assert sep and "def hidden_rerun():" in head
         put(first, head + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f"{NAME}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
-    meta.update(id=f"jcole75/{NAME}", title=NAME, code_file=f"{NAME}.ipynb", keywords=["gpu"])
-    (OUT / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
-    subprocess.run([sys.executable, str(ROOT / "scripts/check_inline_checksums.py"), str(OUT / f"{NAME}.ipynb")], check=True)
-    print("built", OUT / f"{NAME}.ipynb", "(visible-skip)" if a.visible_skip else "")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
+    meta.update(id=f"jcole75/{name}", title=name, code_file=f"{name}.ipynb", keywords=["gpu"])
+    (out_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
+    subprocess.run([sys.executable, str(ROOT / "scripts/check_inline_checksums.py"), str(out_dir / f"{name}.ipynb")], check=True)
+    print("built", out_dir / f"{name}.ipynb", "(visible-skip)" if a.visible_skip else "")
 
 
 if __name__ == "__main__":
