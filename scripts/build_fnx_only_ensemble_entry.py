@@ -81,7 +81,7 @@ def main():
 
     rewrite("c27_fnx_s48_runtime.py", c27)
     swap(settings_cell, "'direct_tail_max_tries': 3,",
-         "'direct_tail_max_tries': 5,  # Lattice 29-Oct ensemble: up to 4 fresh attempts after a resume")
+         "'direct_tail_max_tries': 8,  # Lattice 29-Oct ensemble: extra attempts on disagreement until time runs out")
     swap(settings_cell, "'run_id': 'arc2026-fnx-only-r64-v030-20261025',", f"'run_id': '{NAME}',")
     swap(settings_cell, "    'visible_tail': False,\n",
          "    'visible_tail': False,\n    'direct_ensemble_vote': True,  # Lattice 29-Oct: vote slots, extra attempts on "

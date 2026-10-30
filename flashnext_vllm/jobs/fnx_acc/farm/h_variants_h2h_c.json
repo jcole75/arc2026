@@ -35,13 +35,15 @@
    "--tail-force-tokens",
    "2048",
    "--tail-max-tries",
-   "5",
+   "8",
    "--hard-deadline-seconds",
    "25200",
    "--temperature",
    "0.6",
    "--vote-slots",
-   "--extra-on-disagree"
+   "--extra-on-disagree",
+   "--top-p",
+   "1.0"
   ]
  }
 ]
