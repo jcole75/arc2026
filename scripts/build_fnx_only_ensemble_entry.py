@@ -30,8 +30,12 @@ def main():
     ap.add_argument("--no-ensemble", action="store_true",
                     help="Son's finish scheduler unchanged (direct_ensemble_vote False, tail tries 3): only temperature 0.6 + "
                          "top_p 1.0 differ from his FN-only r64 notebook (head-to-head box A, 10-30: 113/172 vs 104 for B)")
+    ap.add_argument("--admission", action="store_true",
+                    help="KV admission guard on every request (--admission-kv-high 0.85 --admission-floor 32 --admission-cooldown 90, "
+                         "box kvgate-on vs kvgate-off, 10-30)")
+    ap.add_argument("--name", help="kernel slug/title (default by mode)")
     a = ap.parse_args()
-    name = "arc2026-fnx-only-r64-t06p1-20261030" if a.no_ensemble else NAME
+    name = a.name or ("arc2026-fnx-only-r64-t06p1-20261030" if a.no_ensemble else NAME)
     out_dir = ROOT / "kernels" / name.replace("-", "_")  # kernels/ is git-ignored
     show = lambda suffix: subprocess.run(["git", "-C", str(ROOT), "show", BASE_REF + suffix], check=True,
                                          capture_output=True, text=True).stdout
@@ -67,7 +71,10 @@ def main():
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg)\n")
         new = ("TEMPERATURE = 0.6  # Lattice, 29-Oct: 0.6 beat the generation_config default 1.0 in 3 of 3 public-eval farm runs\n"
                "TOP_P = 1.0  # Lattice, 29-Oct (Jack): 0.6 + top_p 1.0 scored 70 vs 59/172 for 0.6 alone in one sweep; top_k stays 20\n"
-               "SAMPLING_ARGS = [\"--temperature\", str(TEMPERATURE), \"--top-p\", str(TOP_P)]\n\n\n"
+               "SAMPLING_ARGS = [\"--temperature\", str(TEMPERATURE), \"--top-p\", str(TOP_P)]\n"
+               + ("# Lattice, 30-Oct: hold new requests while mean KV usage over the DP engines is above 85% (box kvgate A/B)\n"
+                  "SAMPLING_ARGS += [\"--admission-kv-high\", \"0.85\", \"--admission-floor\", \"32\", \"--admission-cooldown\", \"90\"]\n"
+                  if a.admission else "") + "\n\n"
                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg) \\\n"
                "        + SAMPLING_ARGS\n")
