@@ -44,6 +44,7 @@ FALLBACK_TEMPLATE = (
 
 
 GRID_FORMAT = "json"  # set from --grid-format; "digits" renders rows of digits, one row per line (1 token per cell vs 3)
+SERVER_LOST_EXIT = 3  # exit status with --server-lost-seconds when the server stopped answering
 
 AUGMENTS = ("none", "rot90", "rot180", "rot270", "flip_h", "flip_v", "transpose")
 INVERSE_AUGMENT = {name: name for name in AUGMENTS} | {"rot90": "rot270", "rot270": "rot90"}
@@ -528,6 +529,11 @@ def main():
     ap.add_argument("--tail-force-tokens", type=int, default=2048,
                     help="--tail-resume: a resumed output that reaches its limit still thinking gets FORCE_ANSWER and "
                          "up to this many answer tokens, so it ends with an answer; 0 = off")
+    ap.add_argument("--server-lost-seconds", type=float, default=0,
+                    help="after a request error, probe GET /health for up to this long; if it never answers 200, the "
+                         "server is lost: lanes take no more work, a failed tail try is handed back (not spent), and "
+                         "the client exits with status SERVER_LOST_EXIT so its controller can restart the server and "
+                         "resume it; 0 = off (every error counts as an attempt, as before)")
     args = ap.parse_args()
     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
         ap.error("--adaptive-cap supports single-output requests with --attempts 1")
@@ -694,6 +700,35 @@ def main():
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
+
+    lost, probe_lock, probe_ok = threading.Event(), threading.Lock(), [0.0]
+
+    def server_lost():
+        """--server-lost-seconds, after a request error: True once GET /health has not answered 200 for that long.
+        One lane probes at a time and the others take its verdict (27-Oct a8 box run: the engine died, and every lane,
+        then the whole tail, failed on refused connections within a second)."""
+        if not args.server_lost_seconds:
+            return False
+        with probe_lock:
+            if lost.is_set():
+                return True
+            if time.time() - probe_ok[0] < 5:
+                return False
+            end = time.time() + args.server_lost_seconds
+            while True:
+                try:
+                    with urllib.request.urlopen(args.base_url + "/health", timeout=10) as r:
+                        if r.status == 200:
+                            probe_ok[0] = time.time()
+                            return False
+                except Exception:  # noqa: BLE001
+                    pass
+                if time.time() >= end:
+                    lost.set()
+                    print(json.dumps({"server_lost": args.base_url, "after_seconds": args.server_lost_seconds,
+                                      "seconds": round(time.time() - t0, 1)}), flush=True)
+                    return True
+                time.sleep(min(5, max(0.1, end - time.time())))
 
     def resume_capped(rec, saved, max_tokens, drop=0):
         """Continue a request from its own reasoning: chat prompt + reasoning as a raw completion prompt. drop > 0
@@ -885,6 +920,8 @@ def main():
                     if data == "[DONE]":
                         break
                     chunk = json.loads(data)
+                    if chunk.get("error"):  # vLLM streams an engine failure as an error event, then [DONE]
+                        raise RuntimeError("stream error: " + json.dumps(chunk["error"])[:200])
                     if chunk.get("usage"):
                         usage = chunk["usage"]
                         n = usage.get("completion_tokens") or n
@@ -961,7 +998,7 @@ def main():
 
     def second_guess(t, j, a, history, first, hist_tokens):
         """Same-conversation follow-up asking for a different interpretation; its grid fills attempt_{a + 2}."""
-        if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+        if (args.deadline_seconds and time.time() - t0 > args.deadline_seconds) or lost.is_set():
             return
         max_tokens = args.second_guess_max_tokens
         if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
@@ -1002,6 +1039,8 @@ def main():
             rec["same_as_first"] = grid == first
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
+            if server_lost():
+                rec["server_lost"] = True
         rec["seconds"] = round(time.time() - started, 1)
         final_grid = frame.record(rec, grid)
         with lock:
@@ -1026,6 +1065,9 @@ def main():
                 messages, hist_tokens = saved["messages"], saved["hist_tokens"]
                 if args.second_guess and messages and not saved["second_done"]:
                     second_guess(t, j, a, messages, saved["grid"], hist_tokens)
+                continue
+            if (t, j) in first_done:  # --resume: its first pass finished without an answer (no history to carry)
+                messages, hist_tokens = [], 0
                 continue
             max_tokens = args.max_tokens
             if args.hard_deadline_seconds and args.stream_tokens_per_second > 0:
@@ -1108,6 +1150,8 @@ def main():
                             if grid is not None and rec.get("finish") == "stop" else [])
             except Exception as e:  # noqa: BLE001
                 rec.update(error=repr(e)[:300]); messages = []
+                if server_lost():
+                    rec["server_lost"] = True
             rec["seconds"] = round(time.time() - started, 1)
             final_grid = frame.record(rec, grid, grid2)
             with lock:
@@ -1120,6 +1164,8 @@ def main():
                 with open(out / "records.jsonl", "a") as fh:
                     fh.write(json.dumps(rec) + "\n")
                 print(json.dumps(rec), flush=True)
+            if lost.is_set():
+                return
             if args.second_guess and messages:  # history is kept only for a stopped turn with a grid
                 second_guess(t, j, a, messages, grid, hist_tokens)
 
@@ -1131,6 +1177,8 @@ def main():
         if saved is not None:
             if args.second_guess and saved["messages"] and not saved["second_done"]:
                 second_guess(t, j, a, saved["messages"], saved["grid"], saved["hist_tokens"])
+            return
+        if (t, j) in first_done:  # --resume: its first pass finished without an answer
             return
         if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
             return
@@ -1212,6 +1260,8 @@ def main():
         except Exception as e:  # noqa: BLE001
             grid = None
             rec.update(error=repr(e)[:300])
+            if server_lost():
+                rec["server_lost"] = True
         rec["seconds"] = round(time.time() - started, 1)
         final_grid = frame.record(rec, grid, grid2)
         with lock:
@@ -1326,6 +1376,9 @@ def main():
                        same_as_first=(grid == first))
         except Exception as e:  # noqa: BLE001
             rec.update(error=repr(e)[:300])
+            if server_lost():  # not a try: nothing is booked
+                print(json.dumps({"tail_followup_lost": t, "test_index": j, "tail_attempt": a_n}), flush=True)
+                return None
         rec["seconds"] = round(time.time() - started, 1)
         final_grid = frame.record(rec, grid)
         return rec, (final_grid if grid is not None else None)
@@ -1560,6 +1613,16 @@ def main():
         finally:
             if long_held:
                 long_exit()
+        if "error" in rec and server_lost():
+            # the server died, not this try: hand it back (and a capped output its reasoning) for the resumed client
+            with lock:
+                if saved is not None:
+                    capped[(t, j)] = saved
+                if branch is not None:
+                    branchable[(t, j)] = branch
+                tries[(t, j)] = n
+            print(json.dumps({"tail_handed_back": t, "test_index": j, "error": rec["error"]}), flush=True)
+            return
         rec["seconds"] = round(time.time() - started, 1)
         final_grid = frame.record(rec, grid, None)
         if args.tail_priority == "finish":
@@ -1616,7 +1679,7 @@ def main():
 
     def next_item():
         with qlock:
-            if errors:  # a lane failed: take no new work (ThreadPoolExecutor.map semantics)
+            if errors or lost.is_set():  # a lane failed, or the server is gone: take no new work
                 return None
             if queue:
                 return "main", queue.pop(0)
@@ -1641,7 +1704,8 @@ def main():
             item = next_item()
             if item is None:
                 # with --tail-pass, wait while other lanes still run: their outputs can become tail work
-                if args.tail_pass and any(job_thread_busy.values()) and tail_budget() >= args.tail_min_tokens:
+                if (args.tail_pass and not lost.is_set() and any(job_thread_busy.values())
+                        and tail_budget() >= args.tail_min_tokens):
                     time.sleep(15)
                     continue
                 return
@@ -1665,6 +1729,61 @@ def main():
             finally:
                 job_thread_busy[idx] = False
 
+    # --resume (a respawned client after a server restart): what the journal says the previous client did. First passes
+    # that finished (answered or not) are not asked again, and the tail goes on from its attempts so far: their
+    # answers and follow-ups, and a capped first pass's reasoning from its trace when it was not resumed yet. Otherwise
+    # unanswered first passes ran again from scratch, a later main answer could replace a tail-resumed one in slot 1,
+    # and reruns replayed the tail and reordered slot 2. Errored requests (a dead server's) are not attempts.
+    first_done = set()
+    if args.resume:
+        rows = []
+        for line in (out / "records.jsonl").read_text().splitlines() if (out / "records.jsonl").is_file() else ():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+        firsts, resumed_before = {}, set()
+        index = collections.defaultdict(dict)  # (t, j) -> journal tail_attempt -> 0 (attempt 1) or tail_hist index + 1
+        for r in rows:
+            if r.get("error") or isinstance(r.get("test_index"), list) or not r.get("finish"):
+                continue
+            k = (r.get("task"), r.get("test_index"))
+            if not r.get("tail"):
+                if r.get("attempt") == 1 and not r.get("second_guess"):
+                    first_done.add(k)
+                    firsts[k] = r
+                continue
+            if r.get("tail_followup"):
+                pos = index[k].get(r.get("tail_attempt"))
+                if pos == 0:
+                    resumed_a1_try2[k] = r.get("grid")
+                elif pos is not None:
+                    tail_hist[k][pos - 1][1] = r.get("grid")
+                continue
+            tries[k] = tries.get(k, 0) + 1
+            if r.get("resumed"):
+                resumed_before.add(k)
+                if r.get("grid") is not None:
+                    resumed_a1[k] = r["grid"]
+                index[k][r.get("tail_attempt")] = 0
+            else:
+                tail_hist[k].append([r.get("grid"), None])
+                index[k][r.get("tail_attempt")] = len(tail_hist[k])
+        if args.tail_pass and args.tail_resume and args.save_traces:
+            for k, r in firsts.items():
+                if r.get("finish") != "length" or r.get("grid") is not None or k in resumed_before:
+                    continue
+                try:
+                    with gzip.open(out / "traces" / f"{k[0]}_{k[1]}_a1.json.gz", "rt") as fh:
+                        trace = json.load(fh)
+                except (OSError, ValueError):
+                    continue
+                if trace.get("finish") == "length" and trace.get("reasoning"):
+                    capped[k] = {"messages": trace["messages"], "reasoning": trace["reasoning"], "seed": r.get("seed"),
+                                 "tokens": (r.get("usage") or {}).get("completion_tokens") or 0}
+        print(json.dumps({"resumed_journal": len(rows), "first_passes_done": len(first_done),
+                          "tail_tries": sum(tries.values()), "capped_restored": len(capped)}), flush=True)
+
     job_thread_busy, errors = {}, []
     threads = [threading.Thread(target=worker, daemon=True) for _ in range(args.concurrency)]
     for th in threads:
@@ -1674,6 +1793,8 @@ def main():
     if errors:
         raise errors[0]
     print("done in", round(time.time() - t0), "s")
+    if lost.is_set():
+        raise SystemExit(SERVER_LOST_EXIT)
 
 
 if __name__ == "__main__":

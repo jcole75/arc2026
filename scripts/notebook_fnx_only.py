@@ -19,13 +19,21 @@ Inputs: <owner>/arc2fnx-s56h-bundle, the public hybrid, kernel outputs arc2fnx-v
 and arc2fnx-s56k-cache (s56h launches s56k's argv). No NVARC model or Unsloth patch kernel.
 Writes notebooks/<SLUG>.ipynb (+ .kernel-metadata.json) and the push dir (default jobs/fnx_s48_kaggle/_kaggle/entryfnx
 in arc2-vllm-fnx).
-Usage: python scripts/notebook_fnx_only.py [--owner sonphamorg] [--push-dir DIR]
+--stack r64 (Son, 25-Oct: "package REAP-256 + MTP-1 at 64 lanes with the hadacore pad and QSA table as the next Kaggle
+entry (FN-only, baseline prompt)"): the same cells on the r64 stack (r64_config.py in <owner>/arc2fnx-r64-bundle),
+its overlay build, cache kernel and the MTP drafter notebook as inputs, 64 lanes, and the ARC Prize prompt the eval
+boxes ran (Jack's 60-output panel: v12_minimal 18 vs baseline 19 solved, no token saving). Its first cell points
+kaggle_fast at the r64 cache (FNX_CACHE_HINT): the overlay build's output carries a cache pack too.
+The s56h base notebook that this builds from is regenerated in a temp dir's shadow: notebooks/<BASE_SLUG>.ipynb is put
+back as it was.
+Usage: python scripts/notebook_fnx_only.py [--stack s56h|r64] [--owner sonphamorg] [--push-dir DIR]
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import hashlib
+import importlib.util
 import json
 import re
 import shutil
@@ -43,7 +51,9 @@ import build_notebook as api  # noqa: E402
 import notebook_flashnext_vllm as nfv  # noqa: E402
 
 SLUG = "arc2026-fnx-only-s56h-v030-20261024"
+SLUG_R64 = "arc2026-fnx-only-r64-v030-20261025"
 BASE_SLUG = "arc2026-nvarc38-fnx-s56h-v030-20261024"
+R64_CONFIG = Path(r"D:\codex-work\arc2-vllm-fnx\jobs\fnx_s48_kaggle\r64_config.py")
 KEEP = ("scripts/direct_arm.py", "scripts/arcprize_system_prompt.txt", "scripts/c23c_flashnext_budget.py",
         "scripts/c24_sglang_canary.py", "scripts/c24_sglang_prune.py", "scripts/c25_flashnext_runtime.py",
         "scripts/c26_flashnext_vllm_runtime.py", "scripts/c27_fnx_s48_runtime.py", "scripts/fnx_s48_speedcheck.py")
@@ -68,6 +78,32 @@ then attempt 2's; when they agree, a follow-up answer ("suppose it is wrong").
 Prompt: the minimal one ("Find the transformation that maps each input grid to its
 output grid, and apply it to the test input. Answer with the output grid only."), which
 used 15-19% fewer thinking tokens than the ARC Prize prompt at equal or better solves.
+
+A complete zero-grid submission is written in the first cell, before any install or
+model. Public runs: four public evaluation tasks with no-thinking requests, then a
+full-lane speed check on the public eval tasks (written under the run directory only).
+"""
+
+DESCRIPTION_R64 = """# Flash-Next only (no NVARC) / stock vLLM 0.30 (C27 stack r64: REAP-256 + MTP-1, 64 lanes)
+
+Flash-Next gets all four L4s for the whole clock (about 11.6 h of serving) and both
+answer slots. Serving: REAP-256 (each layer keeps 156-336 of 512 experts, re-ranked by
+REAP), INT8 dense / lm_head / HC, the model's own MTP drafter proposing one token per
+lane per step, 64 lanes, skip-4 fused refill, host embedding, Triton W8A16, DP2 x TP2 +
+EP4, INT4 KV with 1,248-token blocks and the hadacore row-padding fix
+(vllm-project/vllm#63514), the QSA sparse launch table, top-64 logits, P2P collectives,
+2048-token chunks, decode-only graphs, host PLE. On the 120 public evaluation tasks it
+decoded 1,009-1,064 tok/s and solved 28-35 outputs per 90 minutes, against 945 tok/s
+and 22 for the stack56h entry.
+
+Scheduler: smallest tasks first; a first answer is cut at 65,536 tokens only while
+fresh puzzles wait, otherwise it thinks on in place (up to 24 long lanes) with the
+answer forced before the 98,304 context limit. Then unanswered puzzles play on (a cut
+one continues its own reasoning, answer forced at the limit), then answered puzzles get
+a second attempt, fewest first-pass thinking tokens first. Slots: attempt 1's answer,
+then attempt 2's; when they agree, a follow-up answer ("suppose it is wrong").
+
+Prompt: the ARC Prize prompt.
 
 A complete zero-grid submission is written in the first cell, before any install or
 model. Public runs: four public evaluation tasks with no-thinking requests, then a
@@ -170,14 +206,25 @@ def code(text: str) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--stack", choices=["s56h", "r64"], default="s56h")
     ap.add_argument("--owner", default="sonphamorg")
-    ap.add_argument("--push-dir", type=Path,
-                    default=Path(r"D:\codex-work\arc2-vllm-fnx\jobs\fnx_s48_kaggle\_kaggle\entryfnx"))
+    ap.add_argument("--push-dir", type=Path, default=None,
+                    help=r"default D:\codex-work\arc2-vllm-fnx\jobs\fnx_s48_kaggle\_kaggle\entryfnx (r64: entryfnxr64)")
     a = ap.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:  # the s56h entry, built fresh: its inline sources and settings
-        subprocess.run([sys.executable, str(HERE / "notebook_fnx_s48.py"), "--stack", "s56h", "--owner", a.owner,
-                        "--push-dir", str(Path(tmp) / "push")], check=True, capture_output=True)
-    base = json.loads((ROOT / "notebooks" / f"{BASE_SLUG}.ipynb").read_text(encoding="utf-8"))
+    r64 = a.stack == "r64"
+    slug = SLUG_R64 if r64 else SLUG
+    push_dir = a.push_dir or Path(r"D:\codex-work\arc2-vllm-fnx\jobs\fnx_s48_kaggle\_kaggle") / (
+        "entryfnxr64" if r64 else "entryfnx")
+    base_files = [ROOT / "notebooks" / f"{BASE_SLUG}{ext}" for ext in (".ipynb", ".kernel-metadata.json")]
+    saved = {p: p.read_bytes() for p in base_files if p.exists()}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:  # the s56h entry, built fresh: its inline sources and settings
+            subprocess.run([sys.executable, str(HERE / "notebook_fnx_s48.py"), "--stack", "s56h", "--owner", a.owner,
+                            "--push-dir", str(Path(tmp) / "push")], check=True, capture_output=True)
+        base = json.loads(base_files[0].read_text(encoding="utf-8"))
+    finally:  # the committed s56h notebook stays as it was (it matches what is on Kaggle)
+        for p, data in saved.items():
+            p.write_bytes(data)
     cells = base["cells"]
     sha_cell = next(c for c in cells if source(c).startswith("# Exact checksums of the readable source cells."))
     sha_all = ast.literal_eval(source(sha_cell).split("INLINE_SOURCE_SHA256 = ", 1)[1].strip())
@@ -192,49 +239,68 @@ def main() -> int:
     if missing:
         raise SystemExit(f"s56h entry lacks inline sources {sorted(missing)}")
     cfg = api.literal(base, "SETTINGS")
-    prompt = (HERE / "fnx_prompt_minimal.txt").read_text(encoding="utf-8")
-    prompt_rel = "scripts/fnx_prompt_minimal.txt"
     # visible_tail False + a 5-minute speed check (Son, 24-Oct: shorter rehearsals); the hidden run is unchanged
-    cfg.update(run_id=SLUG, fnx_only=True, direct_followup_gate=False, direct_template=prompt_rel,
+    cfg.update(run_id=slug, fnx_only=True, direct_followup_gate=False,
                visible_tail=False, visible_speed_minutes=5,  # fnx_s48_speedcheck.py skips windows under 5 min
                fnx_config="stack56h, Flash-Next only (s48_config.py in the bundle dataset)")
+    sha = {rel: sha_all[rel] for rel in KEEP}
+    extra_cells, setup = [], SETUP
+    if r64:  # the r64 stack's lanes, scheduler and inputs; the ARC Prize prompt (the client's default --template)
+        spec = importlib.util.spec_from_file_location("r64_config", R64_CONFIG)
+        stack = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(stack)
+        bundle, overlay = f"{a.owner}/arc2fnx-r64-bundle", f"{a.owner}/arc2fnx-r64-overlay-build"
+        cfg.pop("direct_template", None)
+        cfg.update(stack.SCHEDULER)
+        cfg.update(llm_streams=stack.LANES, max_context=stack.MAX_LEN, batched_tokens=stack.BATCH,
+                   bundle_dataset=bundle, overlay_dataset=overlay, overlay_dataset_name=overlay,
+                   fnx_config="stack r64 (REAP-256 + MTP-1, 64 lanes), Flash-Next only (s48_config.py in the bundle dataset)")
+        hint = "STARTED = time.time()\n"
+        assert setup.count(hint) == 1
+        setup = setup.replace(hint, hint + "os.environ['FNX_CACHE_HINT'] = 'arc2fnx-r64-cache'  # not the overlay build's "
+                              "cache pack: the r64 cache kernel's (kaggle_fast.locate)\n")
+        kernels = [f"{a.owner}/arc2fnx-venv-vllm030", overlay, f"{a.owner}/arc2fnx-r64-cache", f"{a.owner}/arc2fnx-mtp-drafter"]
+    else:  # Jack's minimal prompt, inline
+        prompt = (HERE / "fnx_prompt_minimal.txt").read_text(encoding="utf-8")
+        prompt_rel = "scripts/fnx_prompt_minimal.txt"
+        cfg.update(direct_template=prompt_rel)
+        sha[prompt_rel] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        extra_cells = [code(f"%%writefile {INLINE}/{prompt_rel}\n" + prompt)]
+        bundle = f"{a.owner}/arc2fnx-s56h-bundle"
+        kernels = [f"{a.owner}/arc2fnx-venv-vllm030", f"{a.owner}/arc2fnx-s48-overlay-build", f"{a.owner}/arc2fnx-s56k-cache"]
     settings_cell = next(c for c in cells if "SETTINGS = {" in source(c) and "flashnext-vllm" in source(c))
     settings_text = nfv.settings_source(cfg)
     assert "'fnx_only': True" in settings_text and "'direct_followup_gate': False" in settings_text
-    sha = {rel: sha_all[rel] for rel in KEEP}
-    sha[prompt_rel] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-    prompt_cell = code(f"%%writefile {INLINE}/{prompt_rel}\n" + prompt)
     inline_cell = (f"from pathlib import Path\nINLINE_ROOT = Path({INLINE!r})\n"
                    f"INLINE_SOURCE_SHA256 = {json.dumps(sha, indent=1)}\n"
                    "for relative_name in INLINE_SOURCE_SHA256:\n"
                    "    (INLINE_ROOT / relative_name).parent.mkdir(parents=True, exist_ok=True)\n")
-    nb = {"cells": [{"cell_type": "markdown", "metadata": {}, "source": DESCRIPTION.splitlines(keepends=True)},
-                    code(SETUP), dict(settings_cell, source=settings_text.splitlines(keepends=True), outputs=[],
+    nb = {"cells": [{"cell_type": "markdown", "metadata": {},
+                     "source": (DESCRIPTION_R64 if r64 else DESCRIPTION).splitlines(keepends=True)},
+                    code(setup), dict(settings_cell, source=settings_text.splitlines(keepends=True), outputs=[],
                                       execution_count=None),
                     code(inline_cell)] + [dict(files[rel], outputs=[], execution_count=None) for rel in KEEP]
-                   + [prompt_cell, code(FINAL)],
+                   + extra_cells + [code(FINAL)],
           "metadata": base["metadata"], "nbformat": base["nbformat"], "nbformat_minor": base["nbformat_minor"]}
     nb["metadata"] = {k: v for k, v in base["metadata"].items() if k in ("kernelspec", "language_info")}
-    meta = dict(id=f"{a.owner}/{SLUG}", title=SLUG, code_file=SLUG + ".ipynb", language="python",
+    meta = dict(id=f"{a.owner}/{slug}", title=slug, code_file=slug + ".ipynb", language="python",
                 kernel_type="notebook", is_private=True, enable_gpu=True, enable_tpu=False, enable_internet=False,
-                machine_shape="NvidiaL4", docker_image=json.loads((ROOT / "notebooks" / f"{BASE_SLUG}.kernel-metadata.json")
-                                                                    .read_text())["docker_image"],
-                dataset_sources=[f"{a.owner}/arc2fnx-s56h-bundle", nfv.HYBRID], model_sources=[],
-                kernel_sources=[f"{a.owner}/arc2fnx-venv-vllm030", f"{a.owner}/arc2fnx-s48-overlay-build",
-                                f"{a.owner}/arc2fnx-s56k-cache"],
+                machine_shape="NvidiaL4",
+                docker_image=json.loads(saved.get(base_files[1]) or base_files[1].read_bytes())["docker_image"],
+                dataset_sources=[bundle, nfv.HYBRID], model_sources=[], kernel_sources=kernels,
                 competition_sources=["arc-prize-2026-arc-agi-2"])
-    out = ROOT / "notebooks" / f"{SLUG}.ipynb"
+    out = ROOT / "notebooks" / f"{slug}.ipynb"
     out.write_bytes(api.notebook_bytes(nb))
     out.with_suffix(".kernel-metadata.json").write_text(json.dumps(meta, indent=2) + "\n")
-    shutil.rmtree(a.push_dir, ignore_errors=True)
-    a.push_dir.mkdir(parents=True)
-    shutil.copy2(out, a.push_dir / out.name)
-    (a.push_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2) + "\n")
-    print(json.dumps({"notebook": str(out), "push_dir": str(a.push_dir), "cells": len(nb["cells"]),
-                      "inline_sources": list(sha), "settings": {k: cfg[k] for k in (
+    shutil.rmtree(push_dir, ignore_errors=True)
+    push_dir.mkdir(parents=True)
+    shutil.copy2(out, push_dir / out.name)
+    (push_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(json.dumps({"notebook": str(out), "push_dir": str(push_dir), "cells": len(nb["cells"]),
+                      "inline_sources": list(sha), "settings": {k: cfg.get(k) for k in (
                           "fnx_only", "direct_followup_gate", "llm_streams", "hidden_max_seconds",
                           "hidden_archive_reserve_seconds", "direct_tail_priority", "direct_tail_max_tries",
-                          "direct_template", "visible_tail", "visible_speed_minutes")},
+                          "direct_long_lanes", "direct_template", "visible_tail", "visible_speed_minutes")},
                       "kernel_metadata": meta}, indent=1))
     return 0
 

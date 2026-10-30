@@ -65,11 +65,90 @@ Two bugs found on boxes are fixed in this sync:
 Gotcha: Git Bash rewrites `--env X=/kaggle/...` into `C:/Program Files/Git/kaggle/...`. Submit with
 `MSYS_NO_PATHCONV=1` or from a Python subprocess.
 
-Running tonight (29 Oct, L4 eval60, same client):
-- **v2:** base v1 + GDN replay + gdn_spec_private + state slots.
-- **v1 + host tier:** 12 GiB per engine.
-- **v2 + keep192:** `masks/repair/keep192_reap.json`, a strict subset of keep256_reap, cut by REAP rank within each
-  layer.
+Queued tonight (29 Oct, L4 eval60, same client; no results yet):
+- **v2** (`arc2fnx-e60h-v2od-1029`, on-demand): base v1 + GDN replay + gdn_spec_private + state slots.
+- **v1 + host tier** (`arc2fnx-e60h-v1host-1029`, Spot): 12 GiB per engine.
+- **v2 + keep192** (`arc2fnx-e60h-v2k192-1029`, Spot): `masks/repair/keep192_reap.json`, a strict subset of
+  keep256_reap, cut by REAP rank within each layer.
+
+## Earlier results, 23–28 Oct (not pushed before)
+
+**NVARC augmentation vs FN time** (6-h timed eval120 builds, `notebook_fnx_s48.py --stack r64d3 --timed-nvarc-seconds
+21600 --nvarc-aug N`; notebooks `arc2026-fnx-r64d3-nvarc-a{4,6,8}-timed6h-20261027`). The 6-h / 120-task clock is the
+per-puzzle analog of Kaggle's 12 h / 240.
+
+| NVARC alone | Score | Outputs | NVARC time |
+|---|---|---|---|
+| aug 4 | 17.92 | 29/172 | 1.25 h |
+| aug 6 | 20.42 / 21.25 | 33–34/172 | 1.77 h |
+| aug 8 | 22.08 (22.92 on a rerun) | 35–36/172 | 2.07 h |
+
+- **aug 6 + FN D3: 46.81** (76/172). FN alone in its 3.9 h window scored 41.25 (65/172) and overlapped NVARC on 23
+  outputs. 0 restarts.
+- aug 4 + FN and aug 8 + FN were never measured: Spot preempted them 10–17 times.
+- The aug-8 Spot run's FN server died 35 min in with "CUDA error: unknown error" in the DP-EP MoE combine, the only such
+  error in 151 saved server logs. Its client burned its retries and exited, so C25 never used its one server restart
+  and 3 h of FN clock were lost. The same controller is in the r64 entry; `c25_flashnext_runtime.py` now has
+  `--server-lost-seconds` (exit status 3) so the runtime restarts the server instead.
+
+**Where FN's tok/s goes over a run** (the aug-6 box, 3.89 h FN window, 64 lanes): 10.51M generated = 750 tok/s
+average, with 10.04M prompt tokens prefilled.
+
+| Phase | tok/s | What happens |
+|---|---|---|
+| 0–45 min | 1,107 | KV fills 58% → 93%; 1,284 at KV < 70%, 841 at ≥ 95% |
+| 45–65 min | 758 | KV ~97%, 11 preemptions |
+| 65–100 min | 1,041 | first passes finish and free KV |
+| 100–220 min | 517 | tail pass: 45 resumes re-read 5.13M tokens (median 74k) for 0.84M generated; 31 second guesses re-read 1.60M; 42 preemptions |
+
+Each prefill token/s costs ~0.2–0.34 generated tok/s. Prefix caching is off on every FN server, so resumes, second
+guesses and preemptions all re-prefill. Removing those re-reads is worth an estimated +15–26% tokens.
+
+**Thinking past the cap.**
+- Continuing the 75 outputs that capped at 65,536 in a 3-h eval120 head-to-head, up to 98,304 tokens: 17 of 75 right
+  (23%). Outputs that stopped on their own were right 15/32 (47%); those forced at the limit 2/43 (5%). The
+  head-to-head goes from 30 to 47 solved. Most of the cost is re-reading 5.35M tokens for 1.47M new.
+- Rolling at the 98k overflow (keep prompt + first 8k + last 16k of the reasoning, keep thinking;
+  `rolling_window_test.py --arms fullroll`) on 49 capped outputs: 12 right vs 10 for forcing, and all 25 rolled
+  outputs finished on their own. Paired 3 gained / 1 lost, p ~0.3, so suggestive only. ~580k tokens per extra solve.
+  An earlier one-shot roll at the 64k cap (first 2k + last 10k) lost, 4 vs 7 of 35.
+
+**Lossy levers that lost solves** (eval120 gates on REAP-256 + MTP-1, 64 lanes, 90-min window; same-config boxes vary
+about ±4% tok/s and ±5 solves):
+
+| Lever | tok/s | Solved |
+|---|---|---|
+| control | 1,009.5 | 30 |
+| RTN INT4 GDN / QSA (HC and lm_head INT8) | 1,065 | 2 (60 of 65 capped; MTP acceptance unchanged) |
+| int8-row GDN recurrent state (`gdn_int8.py`) | 1,082 | 19 vs 31 (MTP acceptance 0.605 vs 0.634) |
+| QSA sparse table (exact) | within noise | kept |
+
+Token-level checks (kernel equality, greedy drift, MTP acceptance) can look fine while small per-step error compounds
+over ~98k tokens into outputs that never answer. A lossy lever passes only on eval solves against a same-day control.
+
+**Lanes and the KV pool.**
+- Offline lane replay: max eviction-free lanes ≈ total KV tokens over both engines / ~69k (65,536 cap, 98k context).
+- On eval60 at 48 lanes: first pass only, 12 preemptions; with the tail pass, 44; tail pass + adaptive cap, 62. The
+  tail phase and long outputs are what fill KV.
+- r64: 1,782 blocks of 1,248 tokens per engine. Each lane pins 15 state blocks (6 GDN groups × 2 MTP columns, PLE × 2,
+  indexer ring × 1), 27% of the pool at 32 lanes per engine. With all 64 lanes resident, a lane gets ~50k tokens.
+- KV block 1152 loses: an MTP GDN state is 827 KB, so only 5 states fit a block and state blocks per lane go up
+  (18.77 lanes at 98k vs 18.96). 1,248 fits 6; 1,184 would gain ~2%, untested.
+
+**r64 packaging** (`arc2026-fnx-only-r64-v030-20261025`, `arc2026-nvarc38-fnx-r64-v030-20261026`):
+- Kaggle private rehearsals: FN-only 5/5, server ready 444 s, host peak 162.5 GB of the 185.8 GB limit, 1,238.9 tok/s
+  at 64 lanes. NVARC + FN 8/8, host peak 174.4 GB, 1,259.6 tok/s, 0 restarts.
+- Gotchas, all handled in the builders:
+  - The MTP drafter dir carries its own `model.safetensors.index.json`. It now has a `fnx_mtp_draft.json` marker so
+    `kaggle_fast.locate` skips it.
+  - The overlay build's output also holds a cache pack. `FNX_CACHE_HINT` in the entry's first cell points `locate` at
+    the r64 cache.
+  - `locate` takes the first `model.safetensors.index.json` within 5 levels. NVARC's legacy model path (depth 4) gets
+    picked; Kaggle's current path (depth 6) does not.
+  - NVARC's guard cell checks `expected_runtime_hashes` and `expected_primary_settings`, aug counts included. Timed
+    TEST builds and box rehearsals must update both.
+- state_slots crashed Kaggle's V2 warm-up (r64k, 28-Oct): fake warm-up requests carried pool block ids into the private
+  tensors. Fixed in this sync, see the table above.
 
 ## Where things are
 
@@ -81,8 +160,13 @@ Running tonight (29 Oct, L4 eval60, same client):
   - `jobs/fnx_tail_ab/`: `direct_arm_cv.py` (`--code-verify`), `code_verify.py`, `score_harness.py` (scores plus
     cross-arm unions), `make_bundle.py`.
 - **Kaggle stacks:** `jobs/fnx_s48_kaggle/` (r64 / r64d3 / r64r / r64k / r64fly configs, rehearse_r64.py).
-- **Notebook builders:** `scripts/build_r64cv.py`, `build_r64cv_timed.py` and `build_r64d3t.py` patch proven notebooks
-  cell by cell instead of rebuilding them.
+- **Notebook builders:**
+  - `scripts/notebook_fnx_s48.py --stack r64|r64d3|r64k|r64fly` (NVARC + FN) and `scripts/notebook_fnx_only.py --stack
+    r64` (FN only) build the entries from the stack configs.
+  - `scripts/build_r64cv.py`, `build_r64cv_timed.py` and `build_r64d3t.py` patch proven notebooks cell by cell instead
+    of rebuilding them.
+  - `c25_flashnext_runtime.py` / `direct_arm.py`: `--server-lost-seconds` makes the client exit with status 3 when the
+    server stops answering, so the runtime can spend its one restart.
 - **Research:** `research_reports/`, in this folder:
   - "ARC AGI 2 harness strategies": a literature scan plus a ranked experiment list;
   - "FN harness prompts and guardrails": the current harness verbatim, known defects and ranked changes.

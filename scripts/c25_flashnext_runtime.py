@@ -24,6 +24,10 @@ import time
 import c24_sglang_canary as c24
 import c24_sglang_prune as prune
 
+# direct_arm --server-lost-seconds: the client exits with this status once a request error is followed by that long
+# without a /health answer (it then hands its tail try back instead of spending it on a dead server)
+SERVER_LOST_SECONDS, SERVER_LOST_EXIT = 30, 3
+
 
 def atomic_json(path, value):
     c24.save(path, value)
@@ -224,7 +228,7 @@ def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
         "--min-useful-tokens", str(cfg["direct_min_useful_tokens"] if hidden else 1024),
         "--chain-tests", "--context-tokens", str(cfg["max_context"]),
         "--second-guess", "--second-guess-max-tokens", "16384", "--save-traces", "--resume",
-        *([] if hidden else ["--no-think"])]
+        "--server-lost-seconds", str(SERVER_LOST_SECONDS), *([] if hidden else ["--no-think"])]
 
 
 def worker_prepare(config, directory, deadline):
@@ -293,6 +297,7 @@ class Controller:
         self.state = dict(schema="c25-nvarc38-flashnext-sglang-v1", status="starting", phases={},
                           query_labels_read=False, started_unix=self.started, deadline=self.deadline)
         self.watch = TokenWatchdog(time.time(), cfg["token_stall_minutes"])
+        self.client_respawns = 0
 
     def event(self, kind, **values):
         c24.append(self.work / "WATCHDOG.jsonl", dict(kind=kind, unix=time.time(),
@@ -408,6 +413,26 @@ class Controller:
         self.watch.tokens = c24.metrics()[0]["tokens"]
         self.event("server_ready", restarts=self.watch.restarts)
 
+    def restart_reserve(self):
+        return self.cfg["direct_launch_reserve_seconds"] if self.hidden else 180
+
+    def can_restart(self):
+        return self.watch.restarts < 1 and self.deadline - time.time() > self.restart_reserve()
+
+    def server_healthy(self):
+        """The server process lives and /health answers 200 within SERVER_LOST_SECONDS (vLLM answers 503 once its
+        engine is dead and closes the port soon after); a single slow answer is not read as a death."""
+        end = time.time() + SERVER_LOST_SECONDS
+        while self.server is not None and self.server.poll() is None:
+            try:
+                c24.request("/health", timeout=10)
+                return True
+            except Exception:
+                if time.time() >= end:
+                    return False
+                self.stop.wait(min(5, max(.01, end - time.time())))
+        return False
+
     def restart_server(self, reason):
         self.event("restart_requested", reason=reason, completed_records=len(load_records(self.direct / "records.jsonl")),
                    previous_restarts=self.watch.restarts)
@@ -419,8 +444,7 @@ class Controller:
         self.runner = self.server = None
         if self.watch.restarts >= 1:
             raise RuntimeError("server failed after its one permitted restart")
-        minimum = self.cfg["direct_launch_reserve_seconds"] if self.hidden else 180
-        if self.deadline - time.time() <= minimum:
+        if self.deadline - time.time() <= self.restart_reserve():
             raise TimeoutError("insufficient residual clock for a server restart")
         self.watch.restart(time.time())
         self.start_server(min(self.deadline - 60, time.time() + self.cfg["server_startup_seconds"]))
@@ -492,6 +516,23 @@ class Controller:
                     self.restart_server(reason)
                     continue
                 if self.runner.poll() is not None:
+                    code = self.runner.returncode
+                    retry_client = code == SERVER_LOST_EXIT and self.client_respawns < 1
+                    healthy = self.server_healthy() if self.can_restart() or retry_client else None
+                    if healthy is False and self.can_restart():
+                        # 27-Oct a8 box run: a GPU fault killed the engine while the API process lingered, the client
+                        # failed every request (its whole tail on refused connections) and exited 0 within seconds,
+                        # before the decode-stall check could fire: 3 h of clock unused. The one restart applies here
+                        # too; the respawned client resumes from its checkpoint and journal.
+                        self.event("client_exit_server_unhealthy", returncode=code)
+                        self.restart_server("client_exit_server_unhealthy")
+                        continue
+                    if healthy and retry_client:
+                        # the client lost the server, which answers again: the same server, a resumed client
+                        self.client_respawns += 1
+                        self.event("client_respawn", returncode=code, respawns=self.client_respawns)
+                        self.runner = None
+                        continue
                     self.state["phases"]["competition"] = dict(returncode=self.runner.returncode, restarts=self.watch.restarts)
                     self.state["status"] = "competition_predictions_banked" if self.runner.returncode == 0 else "competition_phase_incomplete"
                     break
