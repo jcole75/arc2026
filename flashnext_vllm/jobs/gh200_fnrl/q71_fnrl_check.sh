@@ -3,7 +3,7 @@
 # vLLM 0.30 + our plugins with sleep mode + the weight-sync extension; then (1) rl_check.py (sleep/wake, weight sync, HF vs vLLM
 # logprobs) and, if it passes, (2) fn_rl.py STEPS (default 1) on the RL pool with grad-throughput logging.  Stops at an ARC-3 claim.
 # MASKN=keep192_reapsum_tau (10-27, Jack: RL on FN pruned to 192) picks another mask from masks/; STOP_CT=19:40 stops training then.
-# Start: bash q71_fnrl_check.sh   (env: MASKN, STOP_CT, STEPS, SAVE, RLOUT (resume dir), SKIPCHECK, TPS, N, MAXTOK, PGTOK/PGMAX/PGHEAD, KERNELS, KPARITY/KCAND/PCAND (JSON)/KADOPT, SEGTOK, CHUNK, AUTOTUNE (candidates JSON)/ATSAMPLES, LENSOFT/LENPEN, TRAINGROUPS, AWW, FULLCHECK)
+# Start: bash q71_fnrl_check.sh   (env: MASKN, STOP_CT, STEPS, SAVE, RLOUT (resume dir), SKIPCHECK, TPS, N, MAXTOK, PGTOK/PGMAX/PGHEAD, KERNELS, KPARITY/KCAND/PCAND (JSON)/KADOPT, SEGTOK, CHUNK, AUTOTUNE (candidates JSON)/ATSAMPLES, LENSOFT/LENPEN/CAPPEN, TRAINGROUPS, AWW, FULLCHECK)
 set -u
 SCHED=/home/ubuntu/GH200_SCHEDULE.md; A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025
 NAME=fnrl_check_$(TZ=America/Chicago date +%Y%m%d_%H%M); OUT=$A/runs/$NAME; mkdir -p $OUT
@@ -70,7 +70,7 @@ $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHON
   --outputs $R/pool.json --extra-challenges $R/synth_pool_20261025_challenges.json --extra-solutions $R/synth_pool_20261025_solutions.json \
   --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
   --out ${RLOUT:-$OUT/rl} --steps ${STEPS:-1} --save-every ${SAVE:-5} --tasks-per-step ${TPS:-8} --n ${N:-8} --max-tokens ${MAXTOK:-65536} --pg-tokens ${PGTOK:-all} --pg-max-tokens ${PGMAX:-32768} \
-  --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} --train-groups ${TRAINGROUPS:-any} --allwrong-weight ${AWW:-1.0} --reward-mode ${REWARD:-legacy} \
+  --len-soft-start ${LENSOFT:-49152} --len-penalty ${LENPEN:-0.5} --cap-penalty ${CAPPEN:-0} --train-groups ${TRAINGROUPS:-any} --allwrong-weight ${AWW:-1.0} --reward-mode ${REWARD:-legacy} \
   --early-stop-step ${ESTOP:-8} --paired-stop-step ${PAIREDSTOP:-0} --sampler ${SAMPLER:-uniform} --zero-var-cooldown ${COOLDOWN:-0} \
   ${BASERATES:+--base-rates $BASERATES} ${PGHEAD:+--pg-head-tokens $PGHEAD} ${KPARITY:+--kernel-parity $KPARITY --kernel-candidate ${KCAND:-native}} ${PCAND:+--parity-candidate @$OUT/parity_candidate.json} ${SEGTOK:+--segment-tokens $SEGTOK} ${CHUNK:+--chunk $CHUNK} ${AUTOTUNE:+--autotune $AUTOTUNE --autotune-samples ${ATSAMPLES:-2}} ${KADOPT:+--kernel-adopt} \
   --max-window ${WIN:-16384} --lr ${LR:-1e-5} --sync-path $OUT/sync/merged.safetensors" > $OUT/fn_rl.log 2>&1 &

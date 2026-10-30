@@ -312,6 +312,8 @@ def main(argv=None) -> int:
                    help="legacy: correctness + soft length penalty on every sample, truncated = -len_penalty; correct_len (10-26 04:50 dive): "
                         "soft length penalty on correct samples only, wrong-committed and capped 0, a stop with no parsable grid -len_penalty")
     p.add_argument("--len-penalty", type=float, default=0.5, help="penalty at --max-tokens (truncated samples: reward 0 - this)")
+    p.add_argument("--cap-penalty", type=float, default=0.0,
+                   help="correct_len only: reward of a capped sample is -this (10-30 Jack: stop the length drift; 0 = capped scores like wrong)")
     p.add_argument("--train-groups", default="any", choices=("any", "mixed"),
                    help="any: every group whose shaped rewards vary; mixed: only groups with both correct and wrong samples")
     p.add_argument("--allwrong-weight", type=float, default=1.0,
@@ -555,7 +557,8 @@ def main(argv=None) -> int:
             if a.len_soft_start and L > a.len_soft_start:
                 soft = -a.len_penalty * min(1.0, (L - a.len_soft_start) / max(1, a.max_tokens - a.len_soft_start))
             if a.reward_mode == "correct_len":
-                pen = soft if s["outcome"] == "solved" else (-a.len_penalty if s["outcome"] == "no_grid_stop" else 0.0)
+                pen = (soft if s["outcome"] == "solved" else -a.len_penalty if s["outcome"] == "no_grid_stop" else
+                       -a.cap_penalty if capped else 0.0)
             else:
                 pen = -a.len_penalty if capped else soft
             s["len_pen"], s["r"] = pen, s["reward"] + pen
