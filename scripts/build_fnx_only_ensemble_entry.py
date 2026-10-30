@@ -34,10 +34,14 @@ def main():
                     help="KV admission guard on every request (--admission-kv-high 0.85 --admission-floor 32 --admission-cooldown 90, "
                          "box kvgate-on vs kvgate-off, 10-30)")
     ap.add_argument("--name", help="kernel slug/title (default by mode)")
+    ap.add_argument("--nvarc", action="store_true",
+                    help="base on Son's 46.39 NVARC + FN r64 notebook (same branch, arc2026-nvarc38-fnx-r64-v030-20261026) instead of "
+                         "the FN-only one: the other half of the 10-30 NVARC A/B (10-30 entry = FN-only)")
     a = ap.parse_args()
     name = a.name or ("arc2026-fnx-only-r64-t06p1-20261030" if a.no_ensemble else NAME)
+    base_ref = BASE_REF.replace("arc2026-fnx-only-r64-v030-20261025", "arc2026-nvarc38-fnx-r64-v030-20261026") if a.nvarc else BASE_REF
     out_dir = ROOT / "kernels" / name.replace("-", "_")  # kernels/ is git-ignored
-    show = lambda suffix: subprocess.run(["git", "-C", str(ROOT), "show", BASE_REF + suffix], check=True,
+    show = lambda suffix: subprocess.run(["git", "-C", str(ROOT), "show", base_ref + suffix], check=True,
                                          capture_output=True, text=True).stdout
     nb, meta = json.loads(show(".ipynb")), json.loads(show(".kernel-metadata.json"))
     cells = nb["cells"]
@@ -96,15 +100,20 @@ def main():
              "'direct_tail_max_tries': 8,  # Lattice 29-Oct ensemble: extra attempts on disagreement until time runs out")
     if not a.no_ensemble:
         swap(settings_cell, "    'direct_tail_max_tries': 8,", "    'direct_full_passes': 2,  # attempts for every output before extra attempts go to disagreements (3 for keep192)\n    'direct_tail_max_tries': 8,")
-    swap(settings_cell, "'run_id': 'arc2026-fnx-only-r64-v030-20261025',", f"'run_id': '{name}',")
+    old_id = [l.strip() for l in src(settings_cell).splitlines() if "'run_id':" in l]
+    assert len(old_id) == 1
+    swap(settings_cell, old_id[0], f"'run_id': '{name}',")
     if not a.no_ensemble:
         swap(settings_cell, "    'visible_tail': False,\n",
              "    'visible_tail': False,\n    'direct_ensemble_vote': True,  # Lattice 29-Oct: vote slots, extra attempts on "
              "disagreement, follow-up after agreement\n")
     if a.visible_skip:
         first = next(c for c in cells if c["cell_type"] == "code")
-        head, sep, rest = src(first).partition("\n\n\ndef atomic_json")
-        assert sep and "def hidden_rerun():" in head
+        for anchor in ("\n\n\ndef atomic_json", "\n\n\ndef prepare_inline_acceptance"):  # FN-only / NVARC + FN first cell
+            head, sep, rest = src(first).partition(anchor)
+            if sep:
+                break
+        assert sep and "def hidden_rerun():" in head and "import os" in head
         put(first, head + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
