@@ -30,7 +30,7 @@ for f in $P/*.py; do [ -e "$f" ] && cp $f $R/src/scripts/router_kd/; done
 for f in $P/q71_fnrl_check.sh $P/q90_stop1810.sh $P/*.json; do [ -e "$f" ] && cp $f $R/; done
 # attempts: a q71 that ends before 16:50 without a STOP_CT stop or an ARC-3 claim crashed: relaunch (up to 3 times; the 2nd and 3rd without
 # RUNENV) instead of releasing the GPU (10-28 10:07: a crash released it and ARC-3's waiter claimed the rest of the day)
-for KP in 1 0 0; do
+for KP in 1 $(seq 2 ${ATTEMPTS:-3} | sed "s/.*/0/"); do   # ATTEMPTS (10-30 open-ended hold): total q71 launches
   KS=$(latest); echo "$(ct) launching q71 from step $KS (attempt env: $([ $KP = 1 ] && echo "$RUNENV" || echo none))" >> $LOG
   tmux kill-session -t arc2-fnrl-stop1810b 2>/dev/null; tmux new-session -d -s arc2-fnrl-stop1810b "WAITSESS=${WAITSESS:-arc2-fnrl-q93} ENDSPEC='${ENDSPEC:-today 18:10}' STEPMIN=${STEPMIN:-80} bash $R/q90_stop1810.sh"
   cd $R && env NOSCHED=1 RLOUT=$RL SKIPCHECK=1 MASKN=keep192_reapsum_tau STOP_CT="${STOP_CT:-19:40}" STEPS=${STEPS:-40} SAVE=1 LANES=64 TPS=8 \
