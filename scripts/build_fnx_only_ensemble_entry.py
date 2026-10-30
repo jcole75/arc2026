@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Build the Flash-Next-only ensemble entry (Lattice 29-Oct, Jack: "the FN only that you gave this recipe for").
+
+Base: Son's Kaggle-rehearsed FN-only r64 notebook (origin/son/fn-kv-levers-1029:
+notebooks/arc2026-fnx-only-r64-v030-20261025.ipynb; same c25-c27 runtime as the 46.39 entry, no NVARC, zero-grid bank).
+Changes:
+  - the client (direct_arm.py) is flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py: the 46.39 entry's client (newer
+    than this notebook's: logit bias, 400 clamp) + --vote-slots / --extra-on-disagree / --followup-on-agree;
+  - c27 sends --temperature 0.6 on every request (main and speed-check) and, with direct_ensemble_vote, the three flags;
+  - settings: direct_tail_max_tries 5, direct_ensemble_vote, run_id;
+  - --visible-skip: the 10-18 quota saver (placeholder on the visible run; the hidden rerun runs everything).
+Every edited inline source gets its INLINE_SOURCE_SHA256 entry; scripts/check_inline_checksums.py must pass.
+usage: build_fnx_only_ensemble_entry.py [--visible-skip]"""
+import argparse, hashlib, json, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import notebook_visible_skip  # noqa: E402
+
+NAME = "arc2026-fnx-only-r64-t06-ens-20261030"
+OUT = ROOT / "kernels" / NAME.replace("-", "_")  # kernels/ is git-ignored
+BASE_REF = "origin/son/fn-kv-levers-1029:notebooks/arc2026-fnx-only-r64-v030-20261025"
+CLIENT = ROOT / "flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--visible-skip", action="store_true")
+    a = ap.parse_args()
+    show = lambda suffix: subprocess.run(["git", "-C", str(ROOT), "show", BASE_REF + suffix], check=True,
+                                         capture_output=True, text=True).stdout
+    nb, meta = json.loads(show(".ipynb")), json.loads(show(".kernel-metadata.json"))
+    cells = nb["cells"]
+    src = lambda c: "".join(c["source"])
+
+    def put(c, s):
+        c["source"] = s.splitlines(keepends=True)
+
+    def swap(c, old, new):
+        s = src(c)
+        assert s.count(old) == 1, old[:70]
+        put(c, s.replace(old, new))
+
+    def inline(name):
+        return next(c for c in cells if src(c).startswith("%%writefile") and src(c).split("\n", 1)[0].endswith("/" + name))
+
+    table_cell = next(c for c in cells if "INLINE_SOURCE_SHA256 = " in src(c))
+    settings_cell = next(c for c in cells if src(c).lstrip().startswith("# Edit serving values") and "SETTINGS = {" in src(c))
+
+    def rewrite(name, fn):
+        c = inline(name)
+        head, body = src(c).split("\n", 1)
+        new = fn(body)
+        swap(table_cell, hashlib.sha256(body.encode()).hexdigest(), hashlib.sha256(new.encode()).hexdigest())
+        put(c, head + "\n" + new)
+
+    rewrite("direct_arm.py", lambda body: CLIENT.read_text())
+
+    def c27(body):
+        old = ("def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
+               "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg)\n")
+        new = ("TEMPERATURE = 0.6  # Lattice, 29-Oct: 0.6 beat the generation_config default 1.0 in 3 of 3 public-eval farm "
+               "runs; top_p/top_k stay at their defaults\n\n\n"
+               "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
+               "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg) \\\n"
+               "        + [\"--temperature\", str(TEMPERATURE)]\n")
+        old2 = ("    speed = with_template(_C26_CLIENT(py, bundle, speed_panel, speed_dir, cfg, True, now, deadline), bundle, cfg) \\\n"
+                "        + scheduler_args(cfg)\n")
+        new2 = old2[:-1] + " + [\"--temperature\", str(TEMPERATURE)]\n"
+        old3 = '            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))]\n'
+        new3 = ('            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))] \\\n'
+                '        + ([\"--vote-slots\", \"--extra-on-disagree\", \"--followup-on-agree\"] '
+                'if cfg.get("direct_ensemble_vote") else [])\n')
+        for o, n in ((old, new), (old2, new2), (old3, new3)):
+            assert body.count(o) == 1, o[:70]
+            body = body.replace(o, n)
+        return body
+
+    rewrite("c27_fnx_s48_runtime.py", c27)
+    swap(settings_cell, "'direct_tail_max_tries': 3,",
+         "'direct_tail_max_tries': 5,  # Lattice 29-Oct ensemble: up to 4 fresh attempts after a resume")
+    swap(settings_cell, "'run_id': 'arc2026-fnx-only-r64-v030-20261025',", f"'run_id': '{NAME}',")
+    swap(settings_cell, "    'visible_tail': False,\n",
+         "    'visible_tail': False,\n    'direct_ensemble_vote': True,  # Lattice 29-Oct: vote slots, extra attempts on "
+         "disagreement, follow-up after agreement\n")
+    if a.visible_skip:
+        first = next(c for c in cells if c["cell_type"] == "code")
+        head, sep, rest = src(first).partition("\n\n\ndef atomic_json")
+        assert sep and "def hidden_rerun():" in head
+        put(first, head + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{NAME}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
+    meta.update(id=f"jcole75/{NAME}", title=NAME, code_file=f"{NAME}.ipynb", keywords=["gpu"])
+    (OUT / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
+    subprocess.run([sys.executable, str(ROOT / "scripts/check_inline_checksums.py"), str(OUT / f"{NAME}.ipynb")], check=True)
+    print("built", OUT / f"{NAME}.ipynb", "(visible-skip)" if a.visible_skip else "")
+
+
+if __name__ == "__main__":
+    main()

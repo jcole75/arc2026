@@ -7,8 +7,15 @@ import ast, hashlib, json, sys
 
 def check(path):
     cells = json.load(open(path))["cells"]
-    table = next(ast.literal_eval("".join(c["source"]).split("INLINE_SOURCE_SHA256 = ", 1)[1].strip())
-                 for c in cells if "INLINE_SOURCE_SHA256 = " in "".join(c["source"]))
+    src = next("".join(c["source"]) for c in cells if "INLINE_SOURCE_SHA256 = " in "".join(c["source"]))
+    tail = src.split("INLINE_SOURCE_SHA256 = ", 1)[1]
+    depth, end = 0, 0
+    for end, ch in enumerate(tail):  # the dict literal alone (code may follow it in the same cell)
+        depth += ch == "{"
+        depth -= ch == "}"
+        if depth == 0 and ch == "}":
+            break
+    table = ast.literal_eval(tail[:end + 1])
     seen, bad = set(), []
     for c in cells:
         s = "".join(c["source"])
