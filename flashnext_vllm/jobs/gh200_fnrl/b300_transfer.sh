@@ -12,7 +12,7 @@
 # need A= and R= changed.
 set -eu
 MODE=${1:?serve|pre|final}; DST=${2:?user@host}; D=${3:-/home/ubuntu}
-A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025; RUN=fnrl_check_20261027_0750
+A=/lambda/nfs/east-3/arc2026-drm; R=/home/ubuntu/arc2026-staged/fnrl_20261025; RUN=${RUN:-fnrl_k192_from33_20261030}
 SSH="ssh -i $HOME/.ssh/id_ed25519_b300 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30"
 RS="rsync -a --partial --inplace --info=progress2,stats1 -e"
 $SSH $DST "mkdir -p $D/arc2026-drm/models $D/arc2026-drm/runs/$RUN/rl $D/arc2026-staged" </dev/null

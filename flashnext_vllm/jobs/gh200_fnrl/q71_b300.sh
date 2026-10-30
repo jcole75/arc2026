@@ -12,7 +12,7 @@
 set -u
 MODE=${1:?smoke|run|stop}
 A=${A:-/home/ubuntu/arc2026-drm}; R=${R:-/home/ubuntu/arc2026-staged/fnrl_20261025}; GPU=${GPU:-0}
-RLOUT=${RLOUT:-$A/runs/fnrl_check_20261027_0750/rl}; STOPF=$RLOUT/STOP_B300; LOG=${LOG:-$A/runs/q71_b300.txt}
+RLOUT=${RLOUT:-$A/runs/fnrl_k192_from33_20261030/rl}; STOPF=$RLOUT/STOP_B300; LOG=${LOG:-$A/runs/q71_b300.txt}
 HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; MASKN=keep192_reapsum_tau; PR=$A/models/albucino-${MASKN//_/-}
 PORT=18100; CS=arc2-fnrl-serve; CT=arc2-fnrl-train; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
