@@ -443,10 +443,14 @@ def main():
                     help="--tail-priority finish: a third (and later) attempt goes to an output whose attempts' try-1 "
                          "answers have no grid given twice (passes disagree), not to one whose slot 2 is empty "
                          "(offline model on four 0.6 passes: about the full 3-pass score at ~75%% of its tokens)")
+    ap.add_argument("--top-p", type=float, default=None,
+                    help="override the model's generation-config top_p (0.95) on every request; top_k stays 20 "
+                         "(Lattice 29-Oct: 0.6 + top_p 1.0 scored 70 vs 59/172 for 0.6 alone in one sweep)")
     ap.add_argument("--followup-on-agree", action="store_true",
                     help="--tail-priority finish: ask an attempt's follow-up (try 2) only once two attempts' try-1 "
                          "answers agree, to fill slot 2; the first pass asks none (Lattice 29-Oct FN-only recipe)")
     args = ap.parse_args()
+    SAMPLING = {k: v for k, v in (("temperature", args.temperature), ("top_p", args.top_p)) if v is not None}
     if (args.vote_slots or args.extra_on_disagree or args.followup_on_agree) and args.tail_priority != "finish":
         ap.error("--vote-slots/--extra-on-disagree/--followup-on-agree extend --tail-priority finish")
     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
@@ -648,7 +652,7 @@ def main():
             rec.update(finish="no_room", parsed=False)
             return None
         body = with_bias({**kw, "prompt": prompt + reasoning, "max_tokens": extra, "skip_special_tokens": False,
-                          "seed": rec["seed"], **({"temperature": args.temperature} if args.temperature is not None else {})})
+                          "seed": rec["seed"], **SAMPLING})
         c = post_path("/v1/completions", body)
         out_text = c["choices"][0].get("text") or ""
         usage = c.get("usage") or {}
@@ -728,7 +732,7 @@ def main():
                              120)["tokens"]
             f = post_path("/v1/completions", {**kw, "prompt": prompt + rest, "max_tokens": args.hedge_force_tokens,
                                               "skip_special_tokens": False, "seed": body.get("seed"),
-                                              **({"temperature": body["temperature"]} if "temperature" in body else {})})
+                                              **{k: body[k] for k in SAMPLING if k in body}})
             ans = (f["choices"][0].get("text") or "").split("<|im_end|>", 1)[0]
             fu = f.get("usage") or {}
             out["usage"] = dict(usage, completion_tokens=(usage.get("completion_tokens") or 0) + (fu.get("completion_tokens") or 0))
@@ -920,7 +924,7 @@ def main():
         msgs = history + [{"role": "user", "content": followup}]
         body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                "seed": args.seed_base + a + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
+                "seed": args.seed_base + a + 500, **SAMPLING}
         rec = {"task": t, "test_index": j, "attempt": a + 2, "second_guess": True, "max_tokens": max_tokens,
                **frame.metadata(), "seed": body["seed"], **({"self_check": True} if args.self_check else {}),
                **({"slim_history": True} if slim else {})}
@@ -997,7 +1001,7 @@ def main():
 
             body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                     "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                    "seed": args.seed_base + a, **({"temperature": args.temperature} if args.temperature is not None else {})}
+                    "seed": args.seed_base + a, **SAMPLING}
             if args.top_logprobs:
                 body["logprobs"] = True
                 body["top_logprobs"] = args.top_logprobs
@@ -1086,7 +1090,7 @@ def main():
                                                                 else build_prompt(template, ch[t], j))}],
                 "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                "seed": args.seed_base + a, **({"temperature": args.temperature} if args.temperature is not None else {})}
+                "seed": args.seed_base + a, **SAMPLING}
         if args.hint_file:
             body["messages"][0]["content"] = hinted_prompt(body["messages"][0]["content"], hints[t])
         if args.thinking_budget:
@@ -1278,7 +1282,7 @@ def main():
         msgs = messages + [{"role": "user", "content": followup}]
         body = {"model": args.model, "messages": msgs, "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
-                "seed": args.seed_base + 1000 * a_n + 500, **({"temperature": args.temperature} if args.temperature is not None else {})}
+                "seed": args.seed_base + 1000 * a_n + 500, **SAMPLING}
         rec = {"task": t, "test_index": j, "attempt": 2, "tail": True, "tail_attempt": a_n, "tail_followup": True,
                "second_guess": True, "max_tokens": max_tokens, **frame.metadata(), "seed": body["seed"],
                **({"slim_history": True} if slim else {})}
@@ -1441,7 +1445,7 @@ def main():
                 "max_tokens": max_tokens,
                 "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort}),
                 "seed": args.seed_base + 1000 * (n + 1) + 100 * which,
-                **({"temperature": args.temperature} if args.temperature is not None else {})}
+                **SAMPLING}
         rec = {"task": t, "test_index": j, "attempt": which, "tail": True, "tail_try": n + 1, "max_tokens": max_tokens,
                **frame.metadata(), "seed": body["seed"], "launched_seconds": round(time.time() - t0, 1)}
         started, grid = time.time(), None

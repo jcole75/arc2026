@@ -105,3 +105,20 @@ def test_followup_only_after_two_attempts_agree(tmp_path, monkeypatch):
     assert follow_ups == ["A"]  # A's attempts 1 and 2 agree -> one follow-up; B never agrees -> none
     assert sub["A"][0]["attempt_1"] == grid(X) and sub["A"][0]["attempt_2"] == grid(F[0])
     assert any(r.get("followup_skipped") == "wait_for_agreement" for r in recs)
+
+
+def test_top_p_rides_on_every_request_kind(tmp_path, monkeypatch):
+    clock = H.Clock()
+    srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + (X if kind == "first" else Y)})
+    extra = H.flags("--vote-slots", "--extra-on-disagree", hard_deadline_seconds=10 ** 6, tail_max_tries=3,
+                    temperature=0.6, top_p=1.0)
+    H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7)}, [["A", 0]], extra, clock)
+    chats = [r for r in srv.reqs if r["path"] == "/v1/chat/completions"]
+    assert chats and all(r["body"].get("top_p") == 1.0 and r["body"].get("temperature") == 0.6 for r in chats)
+
+
+def test_no_top_p_unless_asked(tmp_path, monkeypatch):
+    clock = H.Clock()
+    srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + X})
+    H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7)}, [["A", 0]], H.flags(hard_deadline_seconds=10 ** 6), clock)
+    assert all("top_p" not in r["body"] for r in srv.reqs if r["path"] == "/v1/chat/completions")

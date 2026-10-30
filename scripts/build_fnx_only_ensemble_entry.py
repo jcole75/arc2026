@@ -6,7 +6,8 @@ notebooks/arc2026-fnx-only-r64-v030-20261025.ipynb; same c25-c27 runtime as the 
 Changes:
   - the client (direct_arm.py) is flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py: the 46.39 entry's client (newer
     than this notebook's: logit bias, 400 clamp) + --vote-slots / --extra-on-disagree / --followup-on-agree;
-  - c27 sends --temperature 0.6 on every request (main and speed-check) and, with direct_ensemble_vote, the three flags;
+  - c27 sends --temperature 0.6 --top-p 1.0 on every request (main and speed-check) and, with direct_ensemble_vote,
+    the three flags;
   - settings: direct_tail_max_tries 5, direct_ensemble_vote, run_id;
   - --visible-skip: the 10-18 quota saver (placeholder on the visible run; the hidden rerun runs everything).
 Every edited inline source gets its INLINE_SOURCE_SHA256 entry; scripts/check_inline_checksums.py must pass.
@@ -60,14 +61,15 @@ def main():
     def c27(body):
         old = ("def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg)\n")
-        new = ("TEMPERATURE = 0.6  # Lattice, 29-Oct: 0.6 beat the generation_config default 1.0 in 3 of 3 public-eval farm "
-               "runs; top_p/top_k stay at their defaults\n\n\n"
+        new = ("TEMPERATURE = 0.6  # Lattice, 29-Oct: 0.6 beat the generation_config default 1.0 in 3 of 3 public-eval farm runs\n"
+               "TOP_P = 1.0  # Lattice, 29-Oct (Jack): 0.6 + top_p 1.0 scored 70 vs 59/172 for 0.6 alone in one sweep; top_k stays 20\n"
+               "SAMPLING_ARGS = [\"--temperature\", str(TEMPERATURE), \"--top-p\", str(TOP_P)]\n\n\n"
                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg) \\\n"
-               "        + [\"--temperature\", str(TEMPERATURE)]\n")
+               "        + SAMPLING_ARGS\n")
         old2 = ("    speed = with_template(_C26_CLIENT(py, bundle, speed_panel, speed_dir, cfg, True, now, deadline), bundle, cfg) \\\n"
                 "        + scheduler_args(cfg)\n")
-        new2 = old2[:-1] + " + [\"--temperature\", str(TEMPERATURE)]\n"
+        new2 = old2[:-1] + " + SAMPLING_ARGS\n"
         old3 = '            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))]\n'
         new3 = ('            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))] \\\n'
                 '        + ([\"--vote-slots\", \"--extra-on-disagree\", \"--followup-on-agree\"] '
