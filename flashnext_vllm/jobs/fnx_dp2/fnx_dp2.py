@@ -100,7 +100,10 @@ def set_dense_overlay(fname: str) -> None:
     import hashlib  # noqa: PLC0415
 
     DENSE_OVERLAY = fname
-    tag = "_d" + hashlib.sha256((fb.JOB / fname).read_bytes()).hexdigest()[:8]
+    src = fb.JOB / fname
+    if src.is_dir():  # an RL LoRA adapter dir (adapter.json + adapter.safetensors): merged on the box at prep (Lattice 10-30, GB300 adapters)
+        src = src / "adapter.safetensors"
+    tag = "_d" + hashlib.sha256(src.read_bytes()).hexdigest()[:8]
     PRUNED, QUANT = PRUNED + tag, QUANT.replace("_q4", "") + tag + "_q4"
 
 
@@ -186,7 +189,14 @@ def phase_prep():
         if ROUTERS:
             fb.event("routers", **apply_routers(fb.MODELS / PRUNED))
         if DENSE_OVERLAY:  # fails the prep unless every overlay tensor replaces one of the same name, dtype and shape
-            fb.run([sys.executable, fb.JOB / "apply_dense_overlay.py", fb.MODELS / PRUNED, fb.JOB / DENSE_OVERLAY],
+            overlay = fb.JOB / DENSE_OVERLAY
+            if overlay.is_dir():  # LoRA adapter dir: merge W + B·A·alpha/r from the pruned copy's own bf16 attention tensors first
+                merged = Path("/tmp/arc2_merged_overlay.safetensors")
+                fb.run([sys.executable, fb.JOB / "merge_lora_overlay.py", fb.MODELS / PRUNED, overlay, merged],
+                       log=d / f"merge_{PRUNED}.log")
+                fb.event("lora_merged", adapter=str(overlay), step=json.loads((overlay / "adapter.json").read_text()).get("step"))
+                overlay = merged
+            fb.run([sys.executable, fb.JOB / "apply_dense_overlay.py", fb.MODELS / PRUNED, overlay],
                    log=d / f"overlay_{PRUNED}.log")
             fb.event("dense_overlay", overlay=DENSE_OVERLAY, receipt=json.loads((fb.MODELS / PRUNED / "OVERLAY_RECEIPT.json").read_text()))
         fb.event("prune", keep=KEEP, seconds=round(time.time() - t))
