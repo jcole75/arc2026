@@ -55,10 +55,12 @@ def main():
     ch = json.load(open(a.challenges))
     tpl = open(a.template).read()
     pool = []
-    for o in json.load(open(a.pool)):
+    raw = json.load(open(a.pool))
+    for o in (raw.get("outputs", []) if isinstance(raw, dict) else raw):   # fn_rl pool.json: {"outputs": ["task:i", ...], ...}
         t, _, i = str(o).partition(":")
         if t in ch:
             pool.append((t, int(i or 0)))
+    assert pool, f"no pool outputs found in {a.pool} that are in {a.challenges}"
     rng = random.Random(20261031)
     res = []
     for L in a.levels:
