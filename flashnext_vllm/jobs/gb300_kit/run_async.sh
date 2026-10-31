@@ -4,10 +4,10 @@
 # trainer ranks D0..D(NTRAIN-1) on the next NTRAIN GPUs train ONE adapter data-parallel on AG groups per update in total (split across
 # ranks), rank 0 publishes merged weights to work/queue/weights after each update and every generator loads them in flight.
 # All ranks start from the bundled step (or resume from their own last step).  Extra K=V go to every trainer rank.
-#   usage: bash run_async.sh [NGEN=3] [NTRAIN=5] [LANES=320] [MAXTOK=65536] [AG=8] [STALE=4] [K=V ...]
+#   usage: bash run_async.sh [NGEN=2] [NTRAIN=6] [LANES=320] [MAXTOK=65536] [AG=8] [STALE=4] [K=V ...]
 #   stop:  bash kit.sh stop all; touch work/queue/STOP_GEN        logs: work/runs/{G*,D*}/kit.txt, gen.log, fn_rl.log; work/runs/run_async.txt
 KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; mkdir -p $A/runs $A/dp $A/queue
-NGEN=3 NTRAIN=5 LANES=320 MAXTOK=65536 AG=8 STALE=4; TR=()
+NGEN=2 NTRAIN=6 LANES=320 MAXTOK=65536 AG=8 STALE=4; TR=()
 for kv in "$@"; do case $kv in NGEN=*|NTRAIN=*|LANES=*|MAXTOK=*|AG=*|STALE=*) eval "${kv%%=*}=${kv#*=}";; *) TR+=("$kv");; esac; done
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 # trainers first: rank 0 publishes the starting weights, which every generator loads before its first request

@@ -54,7 +54,7 @@ sees 8 x TPS x 8 answers (TPS=24: 1,536).
 ## Asynchronous RL (`run_async.sh`, 10-31)
 
 ```
-bash run_async.sh NGEN=3 NTRAIN=5 LANES=320 MAXTOK=65536 AG=8 STALE=4     # G0..G2 generate on GPUs 0-2, D0..D4 train on GPUs 3-7
+bash run_async.sh NGEN=2 NTRAIN=6 LANES=320 MAXTOK=65536 AG=8 STALE=4     # G0,G1 generate on GPUs 0-1, D0..D5 train on GPUs 2-7
 nohup python3 monitor.py --work work > work/monitor.out 2>&1 &            # dashboard: ssh -L 8090:127.0.0.1:8090 HOST, open /dashboard.html
 bash kit.sh stop all; touch work/queue/STOP_GEN                          # stop: trainers after their next update, generators after in-flight
 ```
