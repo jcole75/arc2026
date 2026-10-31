@@ -19,10 +19,12 @@ run() {   # run() NAME DIR STEPS...  ("all" = every complete adapter_step)
   [ -n "$last" ] && mkdir -p $B/$n/adapter_step$last && cp $d/adapter_step$last/{adapter.safetensors,adapter.json,groups.jsonl,optimizer.pt} $B/$n/adapter_step$last/
   cp $d/rl_log.jsonl $d/autotune_state.json $B/$n/ 2>/dev/null; }
 run k192_old_fnrl_check_20261027_0750 $A/fnrl_check_20261027_0750/rl 23 27 30 33 36 39 40
-run k192_from33_20261030 $A/fnrl_k192_from33_20261030/rl 34 35 36 37 38 39 40
+run k192_from33_20261030 $A/fnrl_k192_from33_20261030/rl $(seq 34 47)   # 47 = the 10-31 entry
 run k256_reap_20261030 $A/fnrl_k256_20261030/rl all   # every step rl_log.jsonl records
 [ -d $A/fnrl_k192_passk_20261031/rl ] && run k192_passk_20261031 $A/fnrl_k192_passk_20261031/rl $(seq 41 300)   # overnight lines (10-31)
 [ -d $A/fnrl_k256p_20261031/rl ] && run k256p_20261031 $A/fnrl_k256p_20261031/rl all
+[ -d $A/../evals ] && { mkdir -p $B/evals; rsync -a --exclude "merged.safetensors*" --exclude traces $A/../evals/ $B/evals/; }   # GH200 judge runs
+[ -d $A/soup_20261031 ] && { mkdir -p $B/soup; cp -r $A/soup_20261031/return_1031_0757 $B/soup/; cp $A/soup_20261031/up/merged_soup4.safetensors $B/soup/ 2>/dev/null; }   # soup inputs + the averaged overlay
 [ -d $A/b300_20261031 ] && { mkdir -p $B/b300; cp -r $A/b300_20261031/. $B/b300/; }   # B300 lease returns (pack tars, judge summaries)
 [ -d /home/ubuntu/rl_screen_20261030/pool_out ] && { mkdir -p $B/screen; cp /home/ubuntu/rl_screen_20261030/{pool_out/*.json,base_rates_screen2.json,stage1_records.jsonl,stage2_records.jsonl,q100.txt} $B/screen/ 2>/dev/null; }
 mkdir -p $B/launch_dirs; for d in $A/fnrl_check_2026102[5-9]_* $A/fnrl_check_20261030_*; do n=$(basename $d); mkdir -p $B/launch_dirs/$n
