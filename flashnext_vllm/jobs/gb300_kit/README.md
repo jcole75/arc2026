@@ -43,7 +43,7 @@ selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `PGHEAD`/`PGMAX`, `EXTRA` 
 | line | change from the step-39 recipe | why |
 |---|---|---|
 | A1, A2, A3 | seeds 1001-1003 | same recipe, independent draws: pick the best checkpoint of three |
-| B1 | 16 tasks/step, 128 lanes, seed 2001 | lower-variance updates, same LR (loss is token-mean); half the updates per hour |
+| B1 | 16 tasks/step, 96 lanes, seed 2001 | lower-variance updates, same LR (loss is token-mean); half the updates per hour |
 | W | PG tokens 8k head + 24k tail (`PGHEAD=8192 PGMAX=32768`), seed 6001 | supervise more of the reasoning (see "PG tokens" below) |
 | C | LR 1e-5 | faster movement for the short time left |
 | D | cap penalty 1.0 | stronger push against 64k-capped samples |
@@ -101,7 +101,7 @@ The recipe is fixed in `kit.sh` and matches the run that produced step 39.
 - **Pool:** 122 ARC-AGI-2 eval outputs plus synthetic tasks. `holdout.json` is excluded: fn_rl refuses to start if any pool task is in it. Never train on it.
 - **No expert skipping** on the RL server. This keep192 line never used it.
 
-### Line B1: `bash run.sh B1 <GPU> TPS=16 LANES=128`
+### Line B1: `bash run.sh B1 <GPU> TPS=16 LANES=96`
 
 The policy-gradient loss is normalized by the total number of trained tokens, so 16 tasks per step gives the same expected gradient scale with lower variance. **The effective LR does not change.**
 

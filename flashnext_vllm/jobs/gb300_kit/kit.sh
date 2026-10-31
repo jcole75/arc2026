@@ -158,6 +158,9 @@ EOF" 2>&1 | tail -6 | tee -a $LOG
   if [ ! -f $PR/PRUNE_RECEIPT.json ]; then
     echo "$(ct) SMOKE PARTIAL: GDN OK; keep192 prune not at $PR yet, copy it (31 GB) and rerun smoke for the serve test" | tee -a $LOG; exit 0; fi
   serve || { echo "$(ct) SMOKE FAIL: serve" | tee -a $LOG; exit 1; }
+  # usable KV tokens on this GPU (vLLM's own figure) vs what the lanes need at the 64k cap; the GH200 (96 GB) had 3.32M tokens
+  kv=$($DOCKER logs $CS 2>&1 | grep -o "GPU KV cache size: [0-9,]* tokens" | tail -1 | grep -o "[0-9,]*" | tr -d ,)
+  for ln in 64 96 128; do echo "$(ct) KV: ${kv:-?} tokens; $ln lanes x 64k = $((ln * 65536)) -> $( [ -n "$kv" ] && [ $kv -ge $((ln * 65536)) ] && echo fits || echo "preempts near the cap" )"; done | tee -a $LOG
   out=$(curl -s http://127.0.0.1:$PORT/v1/chat/completions -H 'Content-Type: application/json' \
     -d '{"model":"fnx","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],"max_tokens":8192,"temperature":0}')
   echo "$out" | python3 -c "import json,sys; r=json.load(sys.stdin); c=r['choices'][0]['message']; print('reply:', (c.get('content') or '').strip()[:80], '| tokens', r['usage']['completion_tokens'])" 2>&1 | tee -a $LOG
