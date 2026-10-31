@@ -1,4 +1,4 @@
-# Son's Flash-Next progress, 28–29 Oct 2026
+# Son's Flash-Next progress, 28–31 Oct 2026
 
 This branch syncs the local Flash-Next tree (fnx, after 2052877) into `flashnext_vllm/`, adds the notebook builders and
 entries, and records results. Everything in this note was measured on arc2-jobs boxes or offline from their outputs.
@@ -9,7 +9,11 @@ entries, and records results. Everything in this note was measured on arc2-jobs 
 |---|---|---|
 | 27 Oct | `arc2026-nvarc38-fnx-r64-v030-20261026`: NVARC38 + FN r64 (REAP-256 + MTP-1, 64 lanes) | **46.39** |
 | 28 Oct | `arc2026-nvarc38-fnx-r64r-v030-20261028`: r64 + in-server roll + compact rejection | 39.03 |
-| 29 Oct | 46.39 notebook + temperature 0.6 on every client request | pending |
+| 29 Oct | 46.39 notebook + temperature 0.6 on every client request | 25.28 |
+| 30 Oct | FN-only r64 notebook + temperature 0.6 + top_p 1.0 on every request | pending (31 Oct) |
+
+25.28 is about what NVARC alone scores, so FN's half probably produced little on the hidden run. The cause has not
+been looked into.
 
 r64r shipped a roll bug: every roll raised before installing the position offset. Rolled requests went on at the
 wrong positions. It was fixed the same night; see "Roll" below.
@@ -65,11 +69,87 @@ Two bugs found on boxes are fixed in this sync:
 Gotcha: Git Bash rewrites `--env X=/kaggle/...` into `C:/Program Files/Git/kaggle/...`. Submit with
 `MSYS_NO_PATHCONV=1` or from a Python subprocess.
 
-Queued tonight (29 Oct, L4 eval60, same client; no results yet):
-- **v2** (`arc2fnx-e60h-v2od-1029`, on-demand): base v1 + GDN replay + gdn_spec_private + state slots.
-- **v1 + host tier** (`arc2fnx-e60h-v1host-1029`, Spot): 12 GiB per engine.
-- **v2 + keep192** (`arc2fnx-e60h-v2k192-1029`, Spot): `masks/repair/keep192_reap.json`, a strict subset of
-  keep256_reap, cut by REAP rank within each layer.
+Speed arms, 29 Oct (L4 eval60, entry client, T 0.6, 125-min window, scored 30 Oct):
+
+| Arm | Score | Outputs | tok/s (steady) | Preemptions | KV / engine |
+|---|---|---|---|---|---|
+| base v1 (FP8 indexer + 1280 + compact rejection) | 40.83 | 33 | 854 (798) | 5 | 1,963,008 |
+| compact rejection only | 43.33 | 37 | 818 (752) | 21 | 1,856,272 |
+| **v2** = v1 + GDN replay + gdn_spec_private + state slots (`arc2fnx-e60h-v2od-1029`) | **50.0** | **40** | 884.5 (823.1) | **0** | 2,168,470 (22.06x, +16.8%) |
+| v1 + host tier 12 GiB (`arc2fnx-e60h-v1host-1029`) | 40.83 | 35 | 882 (830) | 12, swapped | 1,963,008 |
+| v2 + my keep192_reap (`arc2fnx-e60h-v2k192-1029`) | 0.83 | 1 | crashed at 13 min | — | 2,624,138 (26.7x) |
+
+- v2k192 died on a Triton "CUDA out of memory" loading a w8a16 kernel at util 0.96, with KV only 35% used. Its
+  memory profile matched v2's, so keep192 arms since run at util 0.95. MTP-1 works with a keep192 mask (acceptance
+  0.772 vs 0.768).
+- Where v2's 5.70M prompt tokens came from:
+
+| Source | Requests | Mean history | Tokens | Share |
+|---|---|---|---|---|
+| Follow-up second guesses | 69 | 53.5k | 3.69M | 65% |
+| Chained test inputs | 14 | 50.8k | 0.71M | 12% |
+| Tail resumes | 4 | 92.5k | 0.37M | 6% |
+| Fresh prompts | | | 0.92M | 16% |
+
+  The follow-ups found 2 new right outputs. In minutes 40–100, prefill ran at 800–1,500 tok/s and per-lane decode fell
+  from 20.8 to 9–13. Chained inputs pay their way: 8 of 14 right on ~17k tokens each, against 28 of 60 on ~61k for
+  first inputs.
+
+## 30–31 Oct: keep192 RL, state reload, stop-token bias
+
+**Jack's keep192 RL step 39** (`jcole75/arc2fnx-k192-rl-overlay`, mask keep192_reapsum_tau.json). The overlay is
+built on the box after the prune, then requanted. The receipt says 156 tensors.
+
+| eval120, 90-min window, entry settings (T 0.6, top_p 1.0) | r64 control | keep192 RL |
+|---|---|---|
+| Score / right after 2 tries | 23.75 / 38 of 172 | 22.22 / 33 of 172 |
+| First answers reached / right | 61 / 37 | 90 / 29 |
+| Right on the 58 both reached | **36** | **23** |
+| Stopped with no grid / capped | 0 / 4 | 28 (31%) / 0 |
+| Steady / whole tok/s | 888.3 / 963.3 | **980.6 / 1029.0** |
+| KV / engine, preemptions | 1.86M, 6 | 2.19M, 0 |
+| MTP acceptance | 0.747 | 0.796 |
+
+- On the v2 stack (eval60): 41.67 vs 50.0. First answers were right on 22 of the 74 both runs reached, against 36. Steady
+  tok/s was 846.7 vs 823.1 (+2.9%), and 21% of replies had no grid.
+- Of the 20 eval120 outputs only r64 got right, 7 were no-grid stops and 13 were wrong grids. With a grid, RL was right
+  29/62 vs 37/57. Verdict: faster, but it fails the solve gate; REAP-256 stays.
+- Lane rule (total KV / 69k): RL 4.38M gives 63.5, so 64 lanes fit; r64 3.71M gives 54, so 64 lanes preempt.
+
+**Stop-token bias** (Jack: -3 on `<|im_end|>` 248046 and `<|endoftext|>` 248044).
+- `ARC2_FNX_LOGIT_BIAS=248046:-3;248044:-3` in `logits_topk.py` adds the bias on each rank's vocab shard before the
+  top-64 gather. That makes it an exact logit bias on target and drafter rows alike.
+- It keeps compact rejection on: a per-request `logit_bias` sends a batch to the stock rejection path, costing ~6%
+  tok/s.
+- Run: `arc2fnx-e60h-v2k192bias-1031`.
+
+**State reload** (`state_reload.py` + `direct_arm_reload.py --state-reload`). A finished turn's KV and GDN state are
+saved to the host tier's pinned slots and restored for the request that continues it: a second guess, a chained test
+input, or a tail follow-up. The continuation then prefills only its new turn.
+- Server, on host_tier's machinery with no new worker code:
+  - Save: in `_free_request` of a FINISHED_STOPPED request carrying `vllm_xargs.arc2_save`. With the next step in
+    flight (async) the computed point is num_tokens, MTP column 0; with none in flight it is num_tokens - 1, column
+    (kept tokens - 1).
+  - Load: `arc2_load` plus an exact prefix match sets `num_computed_tokens` on the waiting request (the KV-connector
+    resume branch). After admission the state is copied in and canonicalised.
+  - Saves hold at most 75% of the slots, with LRU eviction, a uses count and a 900 s TTL.
+- Client: saves use `return_token_ids`; continuations go to `/v1/completions` as the exact saved ids + the new turn.
+  Each lane item stays on one DP engine via `X-data-parallel-rank`.
+- Tests:
+  - `fnx/plugins/tests/test_stub_state_reload.py`: bit-exact restores (in-flight and settled, MTP canonicalisation),
+    misses, two uses, eviction, TTL.
+  - `jobs/fnx_tail_ab/test_state_reload_client.py`: a mock server checks every continuation's exact ids and engine.
+- `fnx_acc.py` runs a reload smoke at server start: the same continuation reloaded vs fully prefilled at T 0, comparing
+  the greedy token match and logprobs. It also writes `summary["state_reload"]`.
+- First box arm `arc2fnx-e60h-v1reload-1031`: base v1 + host tier 16 GiB, second guesses on.
+- Not yet with v2: host_tier refuses state slots, gdn_spec_private and GDN replay, so the port comes after this arm.
+
+Running 31 Oct (L4 eval60, against v2's 50.0 / 884):
+- `arc2fnx-e60h-v2nosg-1031`: v2 without the follow-up second guess (`FNX_ACC_SECOND_GUESS=0`).
+- `arc2fnx-e60h-v2nosg72-1031`: the same at 72 lanes.
+- `arc2fnx-e60h-v2nosg120-1031`: the same at a 122,880 context (`-ctx122880`, tail resumes to it).
+- `arc2fnx-e60h-v2k192bias-1031`: v2 + keep192 RL + the stop-token bias.
+- `arc2fnx-e60h-v1reload-1031`: state reload.
 
 ## Earlier results, 23–28 Oct (not pushed before)
 
@@ -157,8 +237,18 @@ over ~98k tokens into outputs that never answer. A lossy lever passes only on ev
   torch).
 - **Eval harness:**
   - `jobs/fnx_acc_k340/fnx_acc.py`: arms, `FNX_ACC_GPUS=1` for RTX, roll/slots modifiers, the KPROF profiler branch.
-  - `jobs/fnx_tail_ab/`: `direct_arm_cv.py` (`--code-verify`), `code_verify.py`, `score_harness.py` (scores plus
-    cross-arm unions), `make_bundle.py`.
+    Added 30–31 Oct:
+    - `FNX_ACC_RL_OVERLAY` (merge + apply a LoRA overlay after the prune, receipt checked);
+    - `FNX_ACC_GEN_OVERRIDE` (`--override-generation-config`, e.g. `{"top_p": 1.0}`; the client only sends the
+      temperature);
+    - `FNX_ACC_SECOND_GUESS=0`;
+    - the host-tier log and the reload smoke.
+  - `jobs/fnx_tail_ab/`:
+    - `direct_arm_cv.py` (`--code-verify`) and `code_verify.py`;
+    - `direct_arm_reload.py` (`--state-reload`);
+    - `score_harness.py` (eval60 scores plus cross-arm unions) and `score_e120.py` (eval120, no-grid, and a
+      first-pass comparison on common outputs);
+    - `make_bundle.py`, and `rewheel_bundle.py` (copies a box bundle and rebuilds its plugin wheel from the tree).
 - **Kaggle stacks:** `jobs/fnx_s48_kaggle/` (r64 / r64d3 / r64r / r64k / r64fly configs, rehearse_r64.py).
 - **Notebook builders:**
   - `scripts/notebook_fnx_s48.py --stack r64|r64d3|r64k|r64fly` (NVARC + FN) and `scripts/notebook_fnx_only.py --stack

@@ -10,6 +10,10 @@ logits are the same values at the same ids as with the full gather.
 Exact only while no request reads logits outside the top K: no top_k above K or -1, no penalties, logprobs or logit
 processors (Jack's client sends none). The 27B's ARC2_LOGITS_TOPK (arc2-vllm plugins) is the same idea for TP4.
 ARC2_FNX_LOGITS_TOPK_CHECK=N: the first N gathers also run the full gather and log whether the top-20 values match.
+ARC2_FNX_LOGIT_BIAS=<id>:<bias>[;<id>:<bias>...] (Jack, 30-Oct: keep192 RL ends its turn mid-thinking with no grid;
+-3 on <|im_end|> 248046 and <|endoftext|> 248044): added on each rank's own vocab shard before its top-K, so it is an
+exact logit bias on every row, target and MTP drafter alike. Server-wide, unlike a request's logit_bias, which sends
+its batches off compact_reject.py's candidate path.
 """
 from __future__ import annotations
 
@@ -21,6 +25,23 @@ import os
 log = logging.getLogger("vllm.arc2_fnx_plugins")
 SAMPLED_TOP_K = 20
 STASH: dict = {}  # the last gather's candidates: ptr / rows of the full-width output, vals [rows, K*tp], ids (global)
+
+
+def parse_bias(text: str) -> list[tuple[int, float]]:
+    """"248046:-3;248044:-3" -> [(248046, -3.0), (248044, -3.0)]."""
+    out = []
+    for part in filter(None, (p.strip() for p in (text or "").split(";"))):
+        tid, b = part.split(":")
+        out.append((int(tid), float(b)))
+    return out
+
+
+def add_bias(logits, bias, rank: int, width: int) -> None:
+    """In place: each (global id, bias) that falls in this rank's [rank * width, (rank + 1) * width) shard."""
+    for tid, b in bias:
+        local = tid - rank * width
+        if 0 <= local < logits.shape[-1]:
+            logits[:, local] += b
 
 
 def install(k: int) -> None:
@@ -35,9 +56,12 @@ def install(k: int) -> None:
         return
     full_gather = LogitsProcessor._gather_logits
     state = {"left": int(os.environ.get("ARC2_FNX_LOGITS_TOPK_CHECK", "0")), "bad": 0, "done": 0}
+    bias = parse_bias(os.environ.get("ARC2_FNX_LOGIT_BIAS", ""))
 
     def _gather_logits(self, logits):
         tp = get_tensor_model_parallel_world_size()
+        if bias and logits.dim() == 2:
+            add_bias(logits, bias, get_tensor_model_parallel_rank() if tp > 1 else 0, logits.shape[-1])
         if not self.use_all_gather or tp == 1 or logits.dim() != 2 or logits.shape[-1] <= k:
             return full_gather(self, logits)
         rank, width = get_tensor_model_parallel_rank(), logits.shape[-1]
@@ -64,4 +88,5 @@ def install(k: int) -> None:
 
     LogitsProcessor._gather_logits = _gather_logits
     LogitsProcessor._arc2_fnx_topk = True
-    log.warning("arc2_fnx_plugins: logits top-%d gather instead of the full vocab (pid %d)", k, os.getpid())
+    log.warning("arc2_fnx_plugins: logits top-%d gather instead of the full vocab (pid %d)%s", k, os.getpid(),
+                f", logit bias {bias}" if bias else "")

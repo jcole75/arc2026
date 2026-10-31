@@ -153,6 +153,18 @@ CLIENT_EXTRA = os.environ.get("FNX_ACC_CLIENT_EXTRA", "").split()
 # then the bundled repair patch (router rows + shared experts, BF16) written into it, then the usual dense requant
 REPAIR_MASK = os.environ.get("FNX_ACC_REPAIR_MASK")
 REPAIR_PATCH = os.environ.get("FNX_ACC_REPAIR_PATCH")
+# -rep with an RL adapter (Son, 30-Oct: Jack's keep192 RL checkpoint, jcole75/arc2fnx-k192-rl-overlay): this bundled
+# dir holds the dataset's adapter.json / adapter.safetensors / merge_lora_overlay.py / apply_dense_overlay.py; its
+# LoRA is merged into the pruned attention weights after the prune and before the dense requant (the dataset README's
+# order; requanting first would silently serve the base weights)
+RL_OVERLAY = os.environ.get("FNX_ACC_RL_OVERLAY")
+RL_TENSORS = 156  # the README's receipt count: 36 GDN x 3 + 12 attention x 4
+# FNX_ACC_GEN_OVERRIDE: JSON for vLLM's --override-generation-config over the checkpoint's {temperature 1.0, top_k 20,
+# top_p 0.95} (30-Oct entry settings: {"top_p": 1.0}); top_k must stay 20 for -ltk's top-64 logits to be exact
+GEN_OVERRIDE = os.environ.get("FNX_ACC_GEN_OVERRIDE")
+# FNX_ACC_SECOND_GUESS=0: the entry client without its follow-up second guess, so slot 2 comes from the tail pass's
+# fresh reruns (31-Oct: on the v2 eval60 run the follow-ups re-read 3.69M of 5.70M prefill tokens for 2 new outputs)
+SECOND_GUESS = os.environ.get("FNX_ACC_SECOND_GUESS", "1") != "0"
 KV_DTYPE = {"int4kv": dp.KV, "fp8kv": "fp8_e4m3", "bf16kv": "auto"}
 KV_LANES = {"int4kv": LANES, "fp8kv": 16, "bf16kv": 10}   # box total; the pool shrinks ~2x (FP8) / ~4x (bf16)
 
@@ -263,6 +275,30 @@ def apply_repair() -> None:
     fb.event("repair_patch", mask=REPAIR_MASK, patch=REPAIR_PATCH, pruned=dp.PRUNED)
 
 
+def apply_rl_overlay() -> dict:
+    """merge_lora_overlay.py from the pruned dir's own BF16 attention weights, then apply_dense_overlay.py into it, once;
+    OVERLAY_RECEIPT.json must count RL_TENSORS."""
+    pruned, ovl = fb.MODELS / dp.PRUNED, fb.JOB / RL_OVERLAY
+    receipt = pruned / "OVERLAY_RECEIPT.json"
+    if not receipt.exists():
+        for q in pruned.parent.glob(dp.PRUNED + "_q8*"):  # built from the base attention weights: stale
+            shutil.rmtree(q, ignore_errors=True)
+        merged, log, t = fb.MODELS / "rl_merged.safetensors", fb.OUT / "prep" / "rl_overlay.log", time.time()
+        fb.run([fb.PY, ovl / "merge_lora_overlay.py", pruned, ovl, merged], log=log)
+        fb.run([fb.PY, ovl / "apply_dense_overlay.py", pruned, merged], log=log)
+        merged.unlink()
+        fb.event("rl_overlay_built", seconds=round(time.time() - t))
+    r = json.loads(receipt.read_text())
+    shutil.copy(receipt, fb.OUT / "prep" / "OVERLAY_RECEIPT.json")
+    if r.get("tensors") != RL_TENSORS:
+        raise RuntimeError(f"RL overlay wrote {r.get('tensors')} tensors, expected {RL_TENSORS}")
+    out = {"dir": RL_OVERLAY, "tensors": r["tensors"], "overlay_sha256": r.get("overlay_sha256"),
+           "files_rewritten": len(r.get("files_rewritten", [])), "metadata": r.get("metadata"),
+           "adapter": {k: v for k, v in json.loads((ovl / "adapter.json").read_text()).items() if k != "modules"}}
+    fb.event("rl_overlay", **out)
+    return out
+
+
 def quant_dir(bits: int, hcd: bool = False, lmh8: bool = False, d4: bool = False) -> str:
     """_q8, _q8lm (+ lm_head), _q8hcd (+ HC down), _q8lmhcd (both): fnx_int8k's names for the same checkpoints;
     a d4 suffix for GDN/QSA at INT4."""
@@ -277,6 +313,8 @@ def prep(bits: int, hcd: bool = False, lmh8: bool = False, rep: bool = False, d4
         dp.phase_prep()
     if rep and REPAIR_PATCH:  # a mask-only -rep arm (e.g. a REAP re-rank) has no patch
         apply_repair()
+    if rep and RL_OVERLAY:
+        apply_rl_overlay()
     out = quant_dir(bits, hcd, lmh8, d4)
     if bits != 4 and not (fb.MODELS / out / "REQUANT_RECEIPT.json").exists():
         d = fb.OUT / "prep"
@@ -328,6 +366,10 @@ def arm(name: str) -> None:
     if DECODE_GRAPHS:
         graphs = ["--compilation-config", json.dumps({"cudagraph_capture_sizes": sizes,
                                                       "cudagraph_mode": "FULL_DECODE_ONLY"})]
+    if GEN_OVERRIDE:
+        if spec["ltk"] and "top_k" in json.loads(GEN_OVERRIDE):
+            raise ValueError(f"-ltk: FNX_ACC_GEN_OVERRIDE {GEN_OVERRIDE} changes top_k")
+        mtp = mtp + ["--override-generation-config", GEN_OVERRIDE]
     fb.SPEC_MULT = spec["mtp"] + 1  # fnx_server_argv caps graph sizes at lanes per engine x this
     argv = fb.fnx_server_argv(fb.MODELS / model, dp.PORT, lanes, BATCHED or dp.batch_of("dp2_dp"), UTIL or dp.LANES_UTIL,
                               sizes, KV_DTYPE[spec["kv"]], extra_args=extra + (REASONING or (REASONING_ON if spec["acap"] else [])) + graphs + mtp, dp=2,
@@ -389,6 +431,10 @@ def arm(name: str) -> None:
             server_env[k.strip()] = v
         else:
             server_env.pop(k.strip(), None)
+    if server_env.get("ARC2_FNX_HOST_TIER") and not server_env.get("ARC2_FNX_HOST_TIER_LOG"):
+        # host_tier.py / state_reload.py event log, summarised into summary["host_tier"] / ["state_reload"]
+        (d / "host_tier.jsonl").unlink(missing_ok=True)
+        server_env["ARC2_FNX_HOST_TIER_LOG"] = str(d / "host_tier.jsonl")
     if os.environ.get("FNX_ACC_EAGER") == "1":  # probes whose Python hooks must run every decode step (no graphs)
         argv.append("--enforce-eager")
     if spec["ssm32"]:
@@ -441,8 +487,11 @@ def arm(name: str) -> None:
                "max_model_len": spec["max_len"], "max_tokens": MAX_TOKENS, "indexer": "fp8" if dp.attn_args() else "bf16", "server_ready_seconds": ready,
                "argv": " ".join(map(str, argv[1:])),
                "extra_env": {k: v for k, v in server_env.items() if k.startswith(("VLLM_", "ARC2_"))}}
+    summary.update(gen_override=GEN_OVERRIDE, second_guess=SECOND_GUESS)
     if spec["rep"]:
         summary["repair"] = {"mask": REPAIR_MASK, "patch": REPAIR_PATCH, "pruned": dp.PRUNED}
+        if RL_OVERLAY:
+            summary["rl_overlay"] = json.loads((fb.OUT / "prep" / "OVERLAY_RECEIPT.json").read_text())
     summary.update(fb.server_facts(d / "server.log", d / "server_facts.txt"))
     if not ready:
         fb.stop_server()
@@ -450,6 +499,8 @@ def arm(name: str) -> None:
         fb.mark(f"acc_{name}", ok=False, reason="server")
         return
     fb.smoke(dp.BASE, d / "smoke.json")
+    if server_env.get("ARC2_FNX_STATE_RELOAD"):
+        summary["reload_smoke"] = reload_smoke()
     if KPROF:
         kprof(name, d, model, summary, argv, server_env)
         return
@@ -503,7 +554,8 @@ def arm(name: str) -> None:
         if timed:
             cmd[cmd.index("--deadline-seconds") + 1] = max(60, secs - 1500)
             cmd[cmd.index("--hard-deadline-seconds") + 1] = max(60, secs - 60)
-        cmd += ["--second-guess", "--second-guess-max-tokens", 16384]
+        if SECOND_GUESS:
+            cmd += ["--second-guess", "--second-guess-max-tokens", 16384]
     cmd += CLIENT_EXTRA + (["--adaptive-cap", 65536] if spec["acap"] and "--adaptive-cap" not in CLIENT_EXTRA else [])
     sampler = fb.vllm_metrics.Sampler(dp.BASE, d / "metrics.jsonl")
     sampler.start()
@@ -532,10 +584,86 @@ def arm(name: str) -> None:
                    parsed=sum(1 for r in rows if r.get("parsed")))
     if spec["pause"]:
         summary["pause"] = pause_stats(d / "pause.jsonl")
+    if (d / "host_tier.jsonl").exists():
+        summary.update(host_tier_stats(d / "host_tier.jsonl"))
     (d / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     fb.event("arm_done", arm=name, records=len(rows), parsed=summary["parsed"], finish=summary["finish_counts"],
              gen_tok_s=summary["whole_run"].get("gen_tok_s"), steady_tok_s=summary["steady"].get("gen_tok_s"), rc=rc)
     fb.mark(f"acc_{name}", ok=bool(rows))
+
+
+def reload_smoke() -> dict:
+    """ARC2_FNX_STATE_RELOAD arms (state_reload.py, 31-Oct): a short no-think turn saved on engine 0, then one
+    continuation twice at temperature 0 on that engine, once reloading the save and once prefilled in full. A good
+    reload gives the same greedy tokens (prefill and decode kernels may differ in the last bits, so a late split is
+    possible) and near-equal logprobs; a broken one diverges at once."""
+    import urllib.request
+
+    def post(path, body):
+        req = urllib.request.Request(dp.BASE + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-data-parallel-rank": "0"})
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return json.load(r)
+
+    out = {}
+    try:
+        kw = {"model": "fnx", "chat_template_kwargs": {"enable_thinking": False}}
+        msgs = [{"role": "user", "content": "List the first ten prime numbers, separated by commas."}]
+        a = post("/v1/chat/completions", {**kw, "messages": msgs, "max_tokens": 128, "temperature": 0,
+                                          "return_token_ids": True,
+                                          "vllm_xargs": {"arc2_save": "smoke-a", "arc2_save_uses": 1}})
+        c = a["choices"][0]
+        ids = list(a.get("prompt_token_ids") or []) + list(c.get("token_ids") or [])
+        tok = lambda text: post("/tokenize", {"model": "fnx", "prompt": text, "add_special_tokens": False})["tokens"]  # noqa: E731
+        im_end = tok("<|im_end|>")
+        if ids[-len(im_end):] != im_end:
+            ids += im_end
+        with_gen = post("/tokenize", {**kw, "messages": msgs, "add_generation_prompt": True})["tokens"]
+        without = post("/tokenize", {**kw, "messages": msgs, "add_generation_prompt": False})["tokens"]
+        prompt = ids + tok("\n<|im_start|>user\nNow give their sum, then their product.<|im_end|>\n") + \
+            with_gen[len(without):]
+        body = {"model": "fnx", "prompt": prompt, "max_tokens": 48, "temperature": 0, "logprobs": 1,
+                "return_token_ids": True, "skip_special_tokens": False}
+        r1 = post("/v1/completions", {**body, "vllm_xargs": {"arc2_load": "smoke-a"}})["choices"][0]
+        r2 = post("/v1/completions", body)["choices"][0]
+        t1, t2 = r1.get("token_ids") or [], r2.get("token_ids") or []
+        n = min(len(t1), len(t2))
+        match = next((i for i in range(n) if t1[i] != t2[i]), n)
+        lp1 = (r1.get("logprobs") or {}).get("token_logprobs") or []
+        lp2 = (r2.get("logprobs") or {}).get("token_logprobs") or []
+        diffs = [abs(x - y) for x, y in zip(lp1[:match], lp2[:match]) if x is not None and y is not None]
+        out = {"turn_finish": c.get("finish_reason"), "saved_ids": len(ids), "prompt": len(prompt),
+               "match_tokens": match, "of": n, "max_logprob_diff": round(max(diffs), 5) if diffs else None,
+               "text_reload": (r1.get("text") or "")[:160], "text_fresh": (r2.get("text") or "")[:160]}
+    except Exception as exc:  # noqa: BLE001 - diagnosis only: the arm runs either way
+        out["error"] = repr(exc)[:400]
+    fb.event("reload_smoke", **out)
+    return out
+
+
+def host_tier_stats(path) -> dict:
+    """host_tier.py / state_reload.py log totals: swaps, saves, loads, misses and skips by reason, per-engine last
+    reload summaries."""
+    with open(path) as fh:
+        ev = [json.loads(l) for l in fh if l.strip()]
+    count = lambda k: sum(1 for e in ev if e.get("event") == k)  # noqa: E731
+
+    def why(k):
+        c = {}
+        for e in ev:
+            if e.get("event") == k:
+                c[e.get("why")] = c.get(e.get("why"), 0) + 1
+        return dict(sorted(c.items(), key=lambda x: -x[1])[:8])
+
+    last = {}
+    for e in ev:
+        if e.get("event") == "reload_summary":
+            last[e.get("dp")] = e
+    return {"host_tier": {k: count(k) for k in ("out", "commit", "in", "stock", "fallback", "in_error")},
+            "state_reload": {"saves": count("save"), "loads": count("load_in"), "commits": count("load"),
+                             "load_tokens": sum(e.get("c", 0) for e in ev if e.get("event") == "load_in"),
+                             "misses": why("load_miss"), "save_skips": why("save_skip"), "in_errors": count("in_error"),
+                             "evicted": count("evict"), "expired": count("expire"), "last_summary": last}}
 
 
 def kprof(name: str, d, model: str, summary: dict, argv: list, server_env: dict) -> None:

@@ -297,10 +297,30 @@ class Scheduler:
         return out
 
     def _update_request_with_output(self, request, new_token_ids, is_stale=False):
-        for t in new_token_ids:
+        stopped = False
+        for i, t in enumerate(new_token_ids, 1):
             request._all_token_ids.append(t)
             request._output_token_ids.append(t)
-        return new_token_ids, False
+            if t in getattr(request, "stop_ids", ()):  # check_stop: trim after the stop token (state_reload stubs)
+                del new_token_ids[i:]
+                stopped = True
+                break
+        return new_token_ids, stopped
+
+    def add_request(self, request):  # vLLM 0.30: a new request waits (state_reload stubs)
+        request.status = RequestStatus.WAITING
+        self.waiting.append(request)
+        self.requests[request.request_id] = request
+
+    def update_from_output(self, scheduler_output, outputs):
+        """outputs {rid: sampled ids}: append, and a stopped request is freed (stock update_from_output's order)."""
+        for rid, toks in outputs.items():
+            req = self.requests[rid]
+            _, stopped = self._update_request_with_output(req, list(toks))
+            if stopped:
+                req.status = RequestStatus.FINISHED_STOPPED
+                self.running.remove(req)
+                self._free_request(req)
 
     def _free_request(self, request, delay_free_blocks=False):
         assert request.is_finished()

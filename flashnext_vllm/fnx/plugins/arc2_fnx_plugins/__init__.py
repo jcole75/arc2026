@@ -49,6 +49,8 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
   ARC2_FNX_ROLL=<keep>,<head>      at the context window a request keeps prompt + first <head> + latest reasoning (~<keep>
                                    tokens) and goes on, reusing its KV and GDN state (kv_roll.py; _ROLL_LOG, _ROLL_MAXPOS)
   ARC2_FNX_QSA_PROBE=<dir>[,p,b]  probe: QSA selected groups for b consecutive calls every p, per layer (eager only)
+  ARC2_FNX_STATE_RELOAD=1          with ARC2_FNX_HOST_TIER: a finished turn's KV + state saved to host slots and restored
+                                   for the request that continues it (vllm_xargs arc2_save / arc2_load; state_reload.py)
   ARC2_FNX_STATE_SLOTS=<lanes>     PLE + indexer-ring states in private [slots, ...] tensors, not pool blocks: 3 more
                                    blocks of context per lane (state_slots.py; <lanes> ~ 3 x max-num-seqs)
 """
@@ -238,3 +240,7 @@ def register() -> None:
         from .host_tier import install as install_host_tier  # _ENGINES, _LOG, _CHECK, _TEXT; not with _ROLL / _STATE_SLOTS)
 
         install_host_tier()
+    if os.environ.get("ARC2_FNX_STATE_RELOAD"):  # after the host tier: a finished turn's KV + state for its continuation
+        from .state_reload import install as install_state_reload  # (state_reload.py; _FRAC, _TTL; client --state-reload)
+
+        install_state_reload()
