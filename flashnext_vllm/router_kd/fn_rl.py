@@ -361,6 +361,9 @@ def main(argv=None) -> int:
                    help="weighted: draw outputs in proportion to base p(1-p) x max(cap, --cap-floor), without replacement")
     p.add_argument("--cap-floor", type=float, default=0.05)
     p.add_argument("--zero-var-cooldown", type=int, default=0, help="skip an output for N steps after it gave a zero-variance group")
+    p.add_argument("--cooldown-on", default="shaped", choices=("shaped", "correct"),
+                   help="what 'zero variance' means for the cooldown: shaped = identical shaped rewards (with correct_len, all-correct "
+                        "groups of different lengths still vary, so they keep coming back); correct = all right or all wrong (10-31)")
     p.add_argument("--paired-stop-step", type=int, default=0,
                    help="at this step, pool the paired per-output deltas of steps (N-3)..N: stop if mean d_cap >= 0 and mean - 1 SE > -0.05 "
                         "(coordinator 10-26: replaces the unpaired --early-stop-step rule)")
@@ -432,6 +435,11 @@ def main(argv=None) -> int:
     if (a.sampler == "weighted" or a.paired_stop_step) and not base:
         raise SystemExit("--sampler weighted / --paired-stop-step need --base-rates")
     cooldown: dict = {}   # "task:test" -> first step it may be drawn again
+
+    def zero_var(g):
+        if a.cooldown_on == "correct":
+            return len({bool(x["reward"]) for x in g}) == 1
+        return len({round(x["r"], 9) for x in g}) == 1
 
     def weight(o):
         b = base.get(f"{o[0]}:{o[1]}")
@@ -588,7 +596,7 @@ def main(argv=None) -> int:
                 continue
             for line in gf.read_text().splitlines():
                 g = json.loads(line)
-                if len({round(s["r"], 9) for s in g}) == 1:
+                if zero_var(g):
                     cooldown[g[0]["output"]] = k + a.zero_var_cooldown
         if start:
             log(json.dumps({"cooldown_restored": sorted(o for o, u in cooldown.items() if u > start)}))
@@ -706,7 +714,7 @@ def main(argv=None) -> int:
         rec["train_groups_cap_rate"] = sum(s["finish"] == "length" for s in tr_s) / max(1, len(tr_s))
         if a.zero_var_cooldown:
             for g in groups:
-                if len({round(s["r"], 9) for s in g}) == 1:
+                if zero_var(g):
                     cooldown[g[0]["output"]] = step + 1 + a.zero_var_cooldown
             rec["cooldown"] = sorted(o for o, until in cooldown.items() if until > step + 1)
         if base:   # paired readout: each sampled output against its own base screen (coordinator 10-26)
