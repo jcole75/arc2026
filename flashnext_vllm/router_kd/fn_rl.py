@@ -263,7 +263,7 @@ def pg_backward(model, prompt_ids, ids, *, scale, max_window, margin, chunk, tok
 def train_cfg(a, over: dict | None = None) -> dict:
     """The training-pass settings parity compares: GDN kernel profile, torch_segmented segment, prefill chunk, experts per dequant block,
     decoder-layer gradient checkpointing.  ``over`` (e.g. --parity-candidate) replaces some of them."""
-    c = {"kernels": a.kernels, "segment": a.segment_tokens, "chunk": a.chunk, "block": w4.default_expert_path()["block"], "ckpt": True,
+    c = {"kernels": a.kernels, "segment": a.segment_tokens, "chunk": a.chunk, "block": w4.default_expert_path()["block"], "ckpt": not getattr(a, "no_ckpt", False),
          "gdn_chunk": 64}
     c.update(over or {})
     return c
@@ -415,6 +415,7 @@ def main(argv=None) -> int:
     p.add_argument("--max-window", type=int, default=16384)
     p.add_argument("--margin", type=int, default=1024)
     p.add_argument("--chunk", type=int, default=8192)
+    p.add_argument("--no-ckpt", action="store_true", help="no decoder-layer gradient checkpointing (more memory, less recompute; 10-31 sizing)")
     p.add_argument("--save-every", type=int, default=1)
     p.add_argument("--keep-adapters", type=int, default=0,
                    help="keep adapter + optimizer files of only the last N steps (groups.jsonl kept for all); 0 keeps everything")
@@ -579,7 +580,7 @@ def main(argv=None) -> int:
     kept = rm.kept_from_mask(a.mask)[0] if a.mask else None
     t0 = time.time()
     model = rm.load_from_args(a, kept=kept, log=log)
-    if a.segment_tokens != 2048:
+    if a.segment_tokens != 2048 or a.no_ckpt:
         log(json.dumps({"train_cfg": train_cfg(a), "bound": apply_cfg(model, train_cfg(a))}))
     torch.manual_seed(a.seed if a.dp_world == 1 else a.dp_init_seed)   # the fresh LoRA A init is a function of the seed, not of process
     # RNG state (10-30 resume audit); in DP mode every rank uses --dp-init-seed so the ranks start from one adapter

@@ -7,7 +7,7 @@ SRC=${1:-/home/ubuntu/gb300_kit_src}; R=/home/ubuntu/arc2026-staged/fnrl_2026102
 RUN=$A/runs/fnrl_k192_from33_20261030/rl; OUT=/home/ubuntu/gb300_kit_out
 K=${KSTEP:-$(tail -1 $RUN/rl_log.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["step"])')}   # KSTEP: bundle that step
 B=$OUT/gb300_kit; rm -rf $B; mkdir -p $B/staged/masks $B/staged/src $B/work/runs/fnrl_k192_from33_20261030/rl $B/out
-cp $SRC/kit.sh $SRC/setup.sh $SRC/run.sh $SRC/run_all.sh $SRC/run_dp.sh $SRC/eval.sh $SRC/stop.sh $SRC/pack.sh $SRC/README.md $B/
+cp $SRC/kit.sh $SRC/setup.sh $SRC/run.sh $SRC/run_all.sh $SRC/run_dp.sh $SRC/lane_sweep.py $SRC/eval.sh $SRC/stop.sh $SRC/pack.sh $SRC/README.md $B/
 cd $R; cp arc-agi-2_evaluation_challenges.json arc-agi-2_evaluation_solutions.json pool.json synth_pool_20261025_challenges.json \
   synth_pool_20261025_solutions.json holdout.json base_rates.json arcprize_system_prompt.txt direct_arm.py rl_check.py prune_experts.py \
   safetensors_raw.py arc2_fnx_plugins-*.whl arc2_fnx_dptp_entry-*.whl autotune_candidates_20261028b.json $B/staged/

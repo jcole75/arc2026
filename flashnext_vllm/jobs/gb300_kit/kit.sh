@@ -8,6 +8,7 @@
 #                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT PGHEAD PGMAX PASSK RTEMP COOLDOWN COOLDOWN_ON CHUNK SEGTOK MODEL EXTRA
 #   bash kit.sh stop [LINE|all]          # stop cleanly after the next saved step
 #   bash kit.sh eval LINE STEP [GPU] [MODEL=k256]  # x3 holdout judge on one saved step (STEP 0 = the base model; GPU default 7)
+#   bash kit.sh serve LINE GPU [LANES=320] [MODEL=k256]  # a bare RL server for lane_sweep.py (no trainer); docker rm -f to stop
 #   bash kit.sh pack    # out/return_<time>.tar: every line's new adapter_stepK (no optimizers) + each line's latest optimizer + rl_log
 #                       # + logs, and summary.tsv (line, step, solved, capped, mean_len, t_rollout, t_train)
 # Derived from flashnext_vllm/jobs/gh200_fnrl/q71_b300.sh (the GH200 launcher minus scheduling); env: GPU (default 0), DOCKER
@@ -18,7 +19,10 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*|CKPT=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+elif [ "$MODE" = serve ]; then   # serve LINE GPU [LANES=n] [MODEL=k192|k256] [UTIL=x]: a bare RL server (no trainer), e.g. for lane_sweep.py
+  LINE=${2:?serve LINE GPU}; GPU=${3:?serve LINE GPU}; shift 3
+  for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = eval ]; then   # eval LINE STEP [GPU] [MODEL=k192|k256]: the x3 holdout judge on one saved step (STEP 0 = the base model)
   LINE=${2:?eval LINE STEP [GPU]}; STEP=${3:?eval LINE STEP [GPU]}; GPU=${4:-7}; shift $(( $# < 4 ? $# : 4 ))
   for kv in "$@"; do case $kv in MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
@@ -32,7 +36,7 @@ if [ -f $RLOUT/LINE_ENV ] && grep -q MODEL= $RLOUT/LINE_ENV && ! grep -q "MODEL=
 case $MODEL in k192) MASKN=keep192_reapsum_tau; SKIPENV="";; k256) MASKN=keep256_reap; SKIPENV="-e ARC2_FNX_SKIP_EXPERTS=4 -e ARC2_FNX_SKIP_MIN_ROWS=8";;
   *) echo "MODEL must be k192 or k256"; exit 2;; esac
 HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-${MASKN//_/-}
-PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; [ "$MODE" = eval ] && { CS=arc2-eval-serve-$GPU; CT=arc2-eval-none-$GPU; }   # eval never touches a line's trainer
+PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; [ "$MODE" = eval ] && { CS=arc2-eval-serve-$GPU; CT=arc2-eval-none-$GPU; }; [ "$MODE" = serve ] && CT=arc2-serve-none-$GPU   # eval never touches a line's trainer
 IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 cleanup() { $DOCKER rm -f $CS $CT >/dev/null 2>&1; }
@@ -192,6 +196,13 @@ EOF" 2>&1 | tail -6 | tee -a $LOG
   echo "$(ct) SMOKE FAIL: serve reply wrong or missing" | tee -a $LOG; exit 1
 fi
 
+if [ "$MODE" = serve ]; then
+  [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$PR is not pruned (run setup.sh)"; exit 1; }
+  serve || exit 1
+  kv=$($DOCKER logs $CS 2>&1 | grep -o "GPU KV cache size: [0-9,]* tokens" | tail -1)
+  echo "$(ct) $MODEL server up on GPU $GPU, port $PORT, ${LANES:-64} lanes, $kv; stop with: $DOCKER rm -f $CS" | tee -a $LOG; exit 0
+fi
+
 if [ "$MODE" = eval ]; then
   # x3 holdout judge (10-30, the box's x3h28): the 47 holdout outputs, Son's finish scheduler (h_variants_h2h_a.json), T 0.6, top_p 1.0,
   # 64k cap, 98k context, seed 20261030, on the RL server stack with this line's MODEL settings; the adapter is merged into a dense
@@ -270,7 +281,7 @@ if [ -z "$(latest)" ] && [ $MODEL = k256 ]; then mkdir -p $RLOUT; echo 0 > $RLOU
 EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA   # EXTRA=x uses pool$EXP.json, synth_pool$EXP_*.json, base_rates$EXP.json (the extended pool line)
 POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
 for f in $POOL $XC $XS $BR; do [ -f $f ] || { echo "$(ct) $LINE: missing $f" | tee -a $LOG; exit 1; }; done
-echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} COOLDOWN=${COOLDOWN:-1000} COOLDOWN_ON=${COOLDOWN_ON:-correct} CHUNK=${CHUNK:-8192} SEGTOK=${SEGTOK:-8192} DP=${DP:-1} DPRANK=${DPRANK:-$GPU} AUTOTUNE=${AUTOTUNE:-1} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
+echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} COOLDOWN=${COOLDOWN:-1000} COOLDOWN_ON=${COOLDOWN_ON:-correct} CHUNK=${CHUNK:-8192} SEGTOK=${SEGTOK:-8192} DP=${DP:-1} DPRANK=${DPRANK:-$GPU} AUTOTUNE=${AUTOTUNE:-1} CKPT=${CKPT:-1} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
 cat $RLOUT/LINE_ENV >> $LOG
 # data parallel (10-31, Jack: one adapter on all GPUs): DP=N ranks D0..D(N-1), rank = DPRANK (default the GPU); every rank keeps its own
 # server and task draws and writes its token-weighted LoRA grads to $A/dp/stepK/; all ranks apply the same summed update (fn_rl
@@ -296,7 +307,7 @@ for i in $(seq ${ATTEMPTS:-1000}); do
   $TR "python3 -u -m scripts.router_kd.fn_rl \
     --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens ${SEGTOK:-8192} --chunk ${CHUNK:-8192} --mask $R/masks/$MASKN.json \
     $([ "${AUTOTUNE:-1}" = 1 ] && echo --autotune $R/autotune_candidates_20261028b.json --autotune-samples 2) \
-    $DPARGS \
+    $DPARGS $([ "${CKPT:-1}" = 0 ] && echo --no-ckpt) \
     --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
     --outputs $POOL --extra-challenges $XC --extra-solutions $XS \
     --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py --seed ${SEED:-20261026} \
