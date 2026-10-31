@@ -59,6 +59,9 @@ def main():
                     help="keep256 RL instead (10-30, Son: RL on keep256): prune to the bundle's own mask (s48_config.MASK = "
                          "keep256_reap, the entry's experts) and take the adapter from --overlay-ds")
     ap.add_argument("--overlay-ds", default=None, help=f"adapter dataset (default {OVERLAY_DS}; with --k256 jcole75/arc2fnx-k256-rl-overlay)")
+    ap.add_argument("--no-skip", action="store_true",
+                    help="serve without the bundle's skip-experts refill (ARC2_FNX_SKIP_*): Lattice 31-Oct x3 holdout28, keep192 RL "
+                         "step 40 scored 16-21 without it vs 11-15 with it at matched budgets")
     a = ap.parse_args()
     overlay_ds = a.overlay_ds or ("jcole75/arc2fnx-k256-rl-overlay" if a.k256 else OVERLAY_DS)
     new_head = NEW
@@ -86,7 +89,11 @@ def main():
     c27 = next(c for c in cells if src(c).startswith("%%writefile") and src(c).split("\n", 1)[0].endswith("/c27_fnx_s48_runtime.py"))
     head, body = src(c27).split("\n", 1)
     new = body
-    for o, n in ((OLD, new_head), (OLD_PRUNE, NEW_PRUNE)):
+    swaps = [(OLD, new_head), (OLD_PRUNE, NEW_PRUNE)]
+    if a.no_skip:
+        swaps.append(("**LOAD_ENV, **s48_config.server_env(bundle))",
+                      "**LOAD_ENV, **{k: v for k, v in s48_config.server_env(bundle).items() if not k.startswith(\"ARC2_FNX_SKIP\")})"))
+    for o, n in swaps:
         assert new.count(o) == 1, o[:70]
         new = new.replace(o, n)
     swap(table_cell, hashlib.sha256(body.encode()).hexdigest(), hashlib.sha256(new.encode()).hexdigest())
