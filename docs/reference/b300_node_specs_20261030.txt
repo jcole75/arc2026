@@ -111,3 +111,19 @@ Notes:
 - K4 (keep256, RTEMP 1.2) runs to the cap 78-80% of the time with pass2 of only .2-.3, so drop RTEMP>1 for keep256.
 - Autotune adopted no candidate on any line.
 - Judge (x3 holdout28): keep256_reap + skip-4 = 23/47; keep192 base (no skip) = 19/47, the same as the box RL27/33/39. So the keep192 gap comes from the prune, not RL.
+
+Vast B300 lane sweep (10-31 06:42-08:23 CT): one B300 SXM6 AC (275 GB, sm_103), keep192, RL server stack (no skip-4, FP8 KV,
+13.9M KV tokens at util 0.88). Real RL prompts (122 eval-pool outputs), n=8 per request, 64k cap, T 1.0. Fresh server per level,
+second half of an 8-min window:
+lanes  gen_tok_s  running_mean  kv_mean  preemptions
+64     2642       42            0.12     0
+128    5179       133           0.34     0
+192    5856       151           0.33     0
+256    6919       209           0.43     0
+320    7533       289           0.56     0
+512    8725       466           0.81     0
+768    9208       618           1.00     94 (144 waiting)
+Caveat: in an 8-min window an answer reaches only about 10-15k tokens, so the KV use here is for short contexts. In a real step
+answers grow to 30-64k, so KV per answer is 2-4x higher. 512 lanes would overflow the cache late in a real step (preemptions),
+so about 384-448 lanes per GPU is the safe range for full-length rollouts. Check KV in the first real step and adjust.
+Results: /media/jcole75/8T/arc2026-runs/runs_20261031/vast_b300_sweep/sweep_results.tgz. Instance destroyed 08:23; vast credit 3.93 left.
