@@ -37,7 +37,7 @@ sudo -n docker run -d --name $CT --gpus all $IMG -c "python3 -u -m scripts.route
   --no-vision --kernels torch_segmented --segment-tokens 8192 --chunk 8192 --mask $R/masks/keep192_reapsum_tau.json --server http://127.0.0.1:$PORT \
   $POOL --out $RL --steps $STEPS --save-every 1000 --tasks-per-step 8 --n 8 --max-tokens $MAXTOK --pg-tokens headtail --pg-max-tokens 12288 \
   --pg-head-tokens 4096 --len-soft-start 32768 --len-penalty 0.5 --cap-penalty 0.5 --train-groups mixed --reward-mode correct_len \
-  --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 1000 --cooldown-on correct --max-window 16384 --lr 5e-6 \
+  --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 1000 --cooldown-on correct --max-window ${MAXWIN:-16384} --lr 5e-6 \
   --sync-path $OUT/sync/merged.safetensors --async-queue $Q --async-groups ${AGROUPS:-4} --async-max-stale ${ASTALE:-3} > $OUT/fn_rl.log 2>&1" > /dev/null
 echo "$(ct) trainer started" >> $LOG
 until [ -f $Q/weights/latest.json ] || ! sudo -n docker ps -q -f name=$CT | grep -q .; do sleep 10; done
