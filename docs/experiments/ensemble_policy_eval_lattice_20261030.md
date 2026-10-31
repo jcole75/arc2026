@@ -91,3 +91,24 @@ All levels are up about 2–3, and the reading is unchanged.
   policy within about 1–2/172 of the entry's. **Recommendation for the final entry: keep Son's finish scheduler (arm A)
   unchanged.** The only candidate change is Codex's follow-up usefulness gate (+0.9 [0, +3] at 120k). It's a code change in
   the final entry and would need a rehearsal, so it's not worth the risk unless it's tested tonight.
+
+## Official score equivalents (Jack, 19:20 CT)
+
+ARC Prize scoring: each task scores the fraction of its test outputs that are correct with two attempts, averaged over
+tasks. Public eval: 120 tasks / 172 outputs. Replay as above, 150 draws, [5–95 %]
+(scripts/ensemble_official_scores_20261030.py; chart ensemble_official_scores_20261030.png).
+
+| Policy | 45k | 60k | 85k | 100k | 120k | 150k |
+|---|---|---|---|---|---|---|
+| Current entry (A) | 36.7 [31–42] | 46.4 [42–51] | 52.1 [47–56] | 57.0 [53–61] | 59.6 [55–63] | 62.4 [59–66] |
+| 4 attempts, vote, stop on agree, no follow-ups | 37.7 | 46.5 | 53.0 | 57.6 | 60.0 | 63.5 |
+| 1 attempt + follow-up | 36.6 | 44.9 | 44.6 | 45.0 | 44.7 | 44.7 |
+| Cap 56k, no resume | 33.2 | 38.4 | 44.6 | 46.6 | 49.8 | 52.7 |
+
+Codex, per-output % (outputs/172): entry A 33.0 / 44.4 / 53.0 / 61.0 at 45 / 60 / 85 / 120k; follow-ups after first
+answers, only if useful: 34.5 / 46.4 / 52.7 / 61.5.
+
+Calibration warning: at the likely Kaggle budget (90–150k per output) this predicts about 56–62 % on the public eval for
+the current entry. Our best LB is 46.39, with NVARC + FN. The gap means some mix of a harder hidden set, a budget lower
+than estimated, and stack differences (INT4 KV on Kaggle vs FP8 KV in these RTX runs). The 10-30 FN-only entry's score
+and tonight's 90-min Kaggle speed check will calibrate it.

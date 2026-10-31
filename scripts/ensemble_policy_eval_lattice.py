@@ -103,6 +103,7 @@ def simulate(mains, budget_per_output, policy, rng):
             if policy.get('followup') and m['grid'] and used + m['sg_tok'] <= G:
                 used += m['sg_tok']; sg[k].append(m)
     score = 0
+    per = {}
     for k in keys:
         truth_ok = [m for m in drawn[k]]
         grids = [m['grid'] for m in drawn[k] if m['grid']]
@@ -116,8 +117,13 @@ def simulate(mains, budget_per_output, policy, rng):
             for m in sg[k]:
                 if m['sg_grid'] and m['sg_grid'] not in slots:
                     slots.append(m['sg_grid']); break
-        score += json.dumps(SOL[k[0]][k[1]]) in slots
-    return score, used / len(keys)
+        hit = json.dumps(SOL[k[0]][k[1]]) in slots
+        score += hit; per[k] = hit
+    tasks = collections.defaultdict(list)
+    for k, h in per.items():
+        tasks[k[0]].append(h)
+    macro = 100 * statistics.mean(sum(v) / len(v) for v in tasks.values())   # ARC Prize: per task, fraction of its outputs
+    return score, used / len(keys), macro
 
 
 POLICIES = {
