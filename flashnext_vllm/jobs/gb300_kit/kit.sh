@@ -72,7 +72,11 @@ serve() {
   echo "$(ct) server ready $(( $(date +%s) - t0 )) s" | tee -a $LOG
 }
 
+# trainer CPU threads (10-31 B300: 7 trainers x ~180 default OpenMP threads spun in libgomp at load 690 on 240 CPUs, 0 % GPU for 30 min):
+# a share of the host's CPUs per line, passive waits
+TT=${TRAIN_THREADS:-$(( $(nproc) / ${NLINES:-8} ))}; [ $TT -lt 4 ] && TT=4; [ $TT -gt 32 ] && TT=32
 TR="$DOCKER run --rm --name $CT --gpus device=$GPU --ipc=host --network host -v $A:$A -v $R:$R:ro -w $R/src \
+  -e OMP_NUM_THREADS=$TT -e OMP_WAIT_POLICY=PASSIVE -e MKL_NUM_THREADS=$TT \
   -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e FLA_FLASH_QLA=0 -e FN_RL_EXACT_PIN=0 -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
   -e HF_HUB_OFFLINE=1 --entrypoint bash $IMG_T -c"
 

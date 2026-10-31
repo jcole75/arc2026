@@ -76,6 +76,8 @@ are the cheap per-step signal.
 Judge lines by the 3-attempt holdout on our side; `summary.tsv`'s pass2 (unbiased pass@2 from each group's 8 samples) and distinct_grids
 are the cheap per-step signal.
 
+Trainer CPU threads: each trainer gets `OMP_NUM_THREADS` = CPUs / `NLINES` (default 8 lines; 4-32), with passive waits. Without it,
+7 trainers on the 10-31 B300 ran ~180 OpenMP threads each and spun at 0 % GPU (load 690 on 240 CPUs). Override with `TRAIN_THREADS`.
 Host RAM is the likely limit: a GH200 line held about 270 GB of host RAM (vLLM sleep mode, PLE/engram offload, the trainer's offloader).
 `run_all.sh` launches a line only if `MemAvailable` covers the per-line estimate + 15 %, re-measuring after each launch. The trainer
 uses about one CPU core; `rl_log.jsonl` records per step the GPU-busy fraction and CPU cores of the rollout and training phases and the
