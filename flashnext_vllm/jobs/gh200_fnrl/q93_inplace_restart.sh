@@ -19,7 +19,7 @@ until [ "$(latest)" -gt "$K0" ] && stable $(latest); do
   sudo -n docker ps -q -f name=arc2-fnrl-train | grep -q . || { echo "$(ct) trainer gone before the boundary; not restarting" >> $LOG; exit 1; }
   sleep 20; done
 K=$(latest); echo "$(ct) step $K saved; stopping the old run in place" >> $LOG
-for pid in $(pgrep -f "^bash .*(q91_k192_inplace_restart|q93_inplace_restart|q90_stop1810|q71_fnrl_check)\.sh"); do
+for pid in $(pgrep -f "^bash .*(q91_k192_inplace_restart|q93k?_inplace_restart|q90_stop1810|q71_fnrl_check)\.sh"); do
   [ $pid = $$ ] || [ $pid = $PPID ] || kill -KILL $pid 2>/dev/null; done
 tmux kill-session -t arc2-fnrl-stop1810b 2>/dev/null; tmux kill-session -t arc2-fnrl-stop1810 2>/dev/null
 sudo -n docker rm -f arc2-fnrl-train arc2-fnrl-serve >/dev/null 2>&1
