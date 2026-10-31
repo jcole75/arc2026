@@ -91,3 +91,23 @@ First full B300 step after the thread fix (K2, keep256 PASSK=2, step 1, 10-31 01
 - Outcomes: solved 0.30, wrong 0.19, no-grid 0.03, capped 0.48.
 - 64 samples per step (8 tasks x 8) = 64 lanes, so more lanes would not shorten a step.
 - Judge: base256 x3 on the B300 = 23/47 (first pass 21, 7.56M tokens; 18 at 2.5M, 20 at 4M, 23 at 6M). That matches the cloud box run, which reached 23 at 6M (26 at 8M).
+
+Final per-line results (last pack summary.tsv, 10-31 03:00 CT). Backups: u202610310749116ba88afb (02:45, 12 GB) and u202610310800504dd961ee (02:57, 17 GB). On the GH200: runs/b300_20261031/{out,evals,runs}.
+line step solved capped mean_len pass2 distinct_grids
+K1   1   .344 .547 56.6k .48 1.12
+K1   2   .422 .469 52.6k .58 1.75
+K2   1   .297 .484 54.2k .37 1.62
+K2   2   .328 .469 54.5k .50 2.0
+K3   1   .625 .203 47.6k .76 2.0
+K4   1   .188 .781 64.2k .30 0.5
+K4   2   .156 .797 62.1k .21 0.62
+P1   41  .578 .062 39.9k .81 2.38
+P1   42  .422 .203 42.3k .63 2.75
+PT   41  .344 .359 47.2k .50 1.5
+PT   42  .312 .328 47.0k .52 2.25
+W    41  .406 .219 39.8k .59 2.25
+Notes:
+- Lines draw different tasks each step, so the rows are not directly comparable.
+- K4 (keep256, RTEMP 1.2) runs to the cap 78-80% of the time with pass2 of only .2-.3, so drop RTEMP>1 for keep256.
+- Autotune adopted no candidate on any line.
+- Judge (x3 holdout28): keep256_reap + skip-4 = 23/47; keep192 base (no skip) = 19/47, the same as the box RL27/33/39. So the keep192 gap comes from the prune, not RL.
