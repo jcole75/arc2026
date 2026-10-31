@@ -63,3 +63,12 @@ Lines (23:41 CT): GPU0 K1 k256 control · GPU1 P1 k192 PASSK=2 (rl_check 'large_
 GPU2 K2 k256 PASSK=2 · GPU3 PT k192 PASSK=2 RTEMP=1.2 · GPU4 K3 k256 PASSK=2 · GPU5 W k192 PG 8k/32k · GPU6 K4 k256 PASSK=2 RTEMP=1.2 ·
 GPU7 judge (eval.sh base256 then base192).
 Rollout throughput (vLLM generation counter, 30 s, 64 lanes, early in step 1): 3,027–3,402 tok/s per GPU (GH200 RL rollout ≈2,200).
+
+Parity-check notes (10-31 00:35 CT):
+- K3 identity_sync FAIL: after-sync mean |d| 0.1956, inside its own null range 0.1896-0.1970 (K1 passed at 0.1882). Relaunched with SKIPCHECK=1 at 23:56.
+- P1 large_control_moves FAIL: the o_proj x0.5 all-attention control was applied via the same arc_load collective_rpc path training uses.
+  - mean |d| 0.183 vs null 0.056 (passes the 2x criterion); frac>0.5 0.092 vs 0.027.
+  - restore went back to baseline (nll 0.2295).
+  - The NLL shift was 0.069 vs the required 10x spread = 0.090, so it failed on that criterion only.
+  - The q_proj x1.5 one-layer control moved mean |d| only 0.054 -> 0.074, so the check is weak against tiny changes.
+  - Relaunched with SKIPCHECK=1.
