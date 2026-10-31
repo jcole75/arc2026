@@ -130,6 +130,46 @@ class Offloader:
 
 
 # ------------------------------------------------------------------------------------------------------------- policy gradient
+def dp_allreduce(params, a, step: int, weight: float) -> float:
+    """Data-parallel gradient average over --dp-world trainers (Lattice 31-Oct, Jack: one model on all 8 GPUs, not 8 copies).
+
+    Each rank writes its LoRA grads (fp32, scaled by `weight`) to <dp-dir>/step<N>/rank<r>.pt. Rank 0 waits for every rank (or
+    --dp-timeout) and writes members.json, the set that went in. Every rank then sums exactly those files in rank order, so all
+    ranks set bitwise-identical grads and take the same optimizer step from the same state. Returns the total weight (0: no rank
+    trained, skip the step)."""
+    d = a.dp_dir / f"step{step}"
+    d.mkdir(parents=True, exist_ok=True)
+    g = {i: (p.grad.float() * weight if p.grad is not None else torch.zeros_like(p, dtype=torch.float32)).cpu()
+         for i, p in enumerate(params)}
+    tmp = d / f".rank{a.dp_rank}.pt"
+    torch.save({"weight": weight, "grads": g}, tmp)
+    os.replace(tmp, d / f"rank{a.dp_rank}.pt")
+    mf = d / "members.json"
+    if a.dp_rank == 0:
+        t0 = time.time()
+        while time.time() - t0 < a.dp_timeout and not all((d / f"rank{r}.pt").exists() for r in range(a.dp_world)):
+            time.sleep(2)
+        members = [r for r in range(a.dp_world) if (d / f"rank{r}.pt").exists()]
+        mt = d / ".members.json"
+        mt.write_text(json.dumps({"members": members, "waited_s": round(time.time() - t0)}))
+        os.replace(mt, mf)
+    else:
+        while not mf.exists():
+            time.sleep(2)
+    info = json.loads(mf.read_text())
+    tot, acc = 0.0, None
+    for r in info["members"]:
+        x = torch.load(d / f"rank{r}.pt")
+        tot += x["weight"]
+        acc = x["grads"] if acc is None else {i: acc[i] + v for i, v in x["grads"].items()}
+    for i, p in enumerate(params):
+        p.grad = (acc[i] / max(tot, 1e-12)).to(device=p.device, dtype=p.dtype) if tot > 0 else None
+    old = a.dp_dir / f"step{step - 3}"   # every rank has read step N-3 long ago
+    if a.dp_rank == 0 and old.exists():
+        shutil.rmtree(old, ignore_errors=True)
+    return tot if info["members"] else 0.0
+
+
 def mean_se(v: list[float]) -> dict:
     m = sum(v) / len(v)
     se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v)) if len(v) > 1 else float("nan")
@@ -392,8 +432,18 @@ def main(argv=None) -> int:
                    help="per-request vLLM seed = f(--seed, step, batch slot): rollouts are a function of (seed, step) on the same server "
                         "stack and batch (10-30, resume audit); off by default (seeded sampling is slower in vLLM, and tokens still differ "
                         "across GPUs / kernels / batch composition)")
+    p.add_argument("--dp-world", type=int, default=1,
+                   help="data-parallel trainers sharing one adapter (one per GPU, each with its own rollout server and task draws)")
+    p.add_argument("--dp-rank", type=int, default=0)
+    p.add_argument("--dp-init-seed", type=int, default=20261026, help="fresh-adapter init seed shared by all DP ranks (--seed only picks task draws)")
+    p.add_argument("--dp-dir", type=Path, default=None, help="shared dir for the per-step gradient files (all ranks)")
+    p.add_argument("--dp-timeout", type=int, default=1800, help="rank 0 waits this long for the other ranks' grads, then goes on without them")
+    p.add_argument("--dp-sync-from", type=Path, default=None,
+                   help="rank 0's --out: on start, ranks > 0 take its newest complete step if it is ahead of their own (crash relaunch)")
     a = p.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.dp_world > 1 and a.dp_dir is None:
+        p.error("--dp-world > 1 needs --dp-dir")
     a.sync_path.parent.mkdir(parents=True, exist_ok=True)
     log = lambda *x: print(time.strftime("%H:%M:%S"), *x, flush=True)  # noqa: E731
     sys.path.insert(0, str(a.direct_arm.parent))
@@ -531,7 +581,8 @@ def main(argv=None) -> int:
     model = rm.load_from_args(a, kept=kept, log=log)
     if a.segment_tokens != 2048:
         log(json.dumps({"train_cfg": train_cfg(a), "bound": apply_cfg(model, train_cfg(a))}))
-    torch.manual_seed(a.seed)   # the fresh LoRA A init is a function of --seed, not of process RNG state (10-30 resume audit)
+    torch.manual_seed(a.seed if a.dp_world == 1 else a.dp_init_seed)   # the fresh LoRA A init is a function of the seed, not of process
+    # RNG state (10-30 resume audit); in DP mode every rank uses --dp-init-seed so the ranks start from one adapter
     adapters = lora.apply(model, r=a.r, alpha=a.alpha)
     params = lora.parameters(adapters)
     opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.0)
@@ -542,10 +593,21 @@ def main(argv=None) -> int:
     for t_ in a.out.glob(".tmp_*"):
         shutil.rmtree(t_) if t_.is_dir() else t_.unlink()
         log("removed partial save", t_.name)
-    start = 0
-    for d in a.out.glob("adapter_step*"):
-        if all((d / f).exists() for f in ("adapter.safetensors", "optimizer.pt", "adapter.json")):
-            start = max(start, int(d.name[len("adapter_step"):]))
+    def newest(root: Path) -> int:
+        k = 0
+        for d in root.glob("adapter_step*"):
+            if all((d / f).exists() for f in ("adapter.safetensors", "optimizer.pt", "adapter.json")):
+                k = max(k, int(d.name[len("adapter_step"):]))
+        return k
+
+    start = newest(a.out)
+    if a.dp_world > 1 and a.dp_rank > 0 and a.dp_sync_from and newest(a.dp_sync_from) > start:
+        k = newest(a.dp_sync_from)   # a relaunched rank rejoins at rank 0's adapter + optimizer (they are identical across ranks)
+        src, dst = a.dp_sync_from / f"adapter_step{k}", a.out / f".tmp_adapter_step{k}"
+        shutil.copytree(src, dst, dirs_exist_ok=True)
+        os.replace(dst, a.out / f"adapter_step{k}")
+        log("dp: took rank 0's step", k, "over own step", start)
+        start = k
     if start:
         lora.load_adapter(adapters, a.out / f"adapter_step{start}" / "adapter.safetensors")
         opt.load_state_dict(torch.load(a.out / f"adapter_step{start}" / "optimizer.pt"))   # exp_avg, exp_avg_sq, step: bitwise
@@ -808,6 +870,11 @@ def main(argv=None) -> int:
             gt += r["grad_tokens"]
             ngt += r["nograd_tokens"]
             ce_w += adv * r["ce"] * r["tokens"] / norm
+        if a.dp_world > 1:   # average over ranks; every rank steps (or skips) together
+            t_dp = time.time()
+            dp_w = dp_allreduce(params, a, step + 1, float(norm) if train else 0.0)   # token-weighted = one big batch's mean
+            rec["dp"] = {"weight_total": dp_w, "local": float(norm) if train else 0.0, "s": round(time.time() - t_dp, 1)}
+            train = train or ([None] if dp_w > 0 else [])
         if train:
             rec["grad_norm"] = float(torch.nn.utils.clip_grad_norm_(params, 1.0))
             if math.isfinite(rec["grad_norm"]):
