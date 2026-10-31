@@ -16,6 +16,9 @@ Usage: make_s48_kaggle.py <bundle|build|cache> [--owner sonphamorg] [--env K=V .
 script imports) in <owner>/arc2fnx-s56-bundle, with the P2P and top-64 logits plugins in the wheel; its cache
 kernel is <owner>/arc2fnx-s56-cache. The overlay build is the s48 one (same keep340_tau checkpoint).
 --stack s56k: the same with s56k_config.py (stack56 + the KV block re-pack): arc2fnx-s56k-bundle / -cache.
+--stack r64v2 (Son, 31-Oct): r64 + the 50.0 eval60 arm's levers (r64v2_config.py: FP8 indexer + KV block 1280, compact
+rejection, GDN replay, gdn_spec_private, state slots; FNX_STACK_UTIL / _SKIP / _LOGIT_BIAS knobs) in
+<owner>/arc2fnx-r64v2-bundle, on r64's overlay build and cache.
 --stack r64 (Son, 25-Oct): REAP-256 + MTP-1 at 64 lanes (r64_config.py) in <owner>/arc2fnx-r64-bundle with
 keep256_reap.json and the QSA sparse table plugin; its own overlay build (<owner>/arc2fnx-r64-overlay-build: the
 REAP-256 checkpoint) and cache kernel (<owner>/arc2fnx-r64-cache), both mounting the MTP drafter.
@@ -62,14 +65,15 @@ R64_EXTRA = ["arc2_fnx_plugins/qsa_sparse_tune.py"]  # r64: the QSA sparse launc
 D3_EXTRA = ["arc2_fnx_plugins/gdn_replay.py", "arc2_fnx_plugins/compact_reject.py"]  # r64d3: eval120 arm D3's levers
 K_EXTRA = ["arc2_fnx_plugins/state_slots.py"]  # r64k: PLE + indexer-ring states in private slots (28-Oct)
 R_EXTRA = ["arc2_fnx_plugins/kv_roll.py", "arc2_fnx_plugins/compact_reject.py"]  # r64r: in-server roll + compact reject
+V2_EXTRA = ["arc2_fnx_plugins/gdn_spec_private.py"]  # r64v2: the GDN state's MTP column in private buffers (needs GDN replay)
 R64_FILES = {"keep256_reap.json": ROOT / "masks/repair/keep256_reap.json"}
 DRAFTER = "arc2fnx-mtp-drafter"
 
 
 def wheels(out: Path, s56: bool = False, r64: bool = False, d3: bool = False, k: bool = False,
-           rr: bool = False) -> list[Path]:
+           rr: bool = False, v2: bool = False) -> list[Path]:
     dp2_bundle.wheel(ROOT / "fnx/plugins", out, extra=PLUGIN_EXTRA + (S56_EXTRA if s56 else []) + (R64_EXTRA if r64 else [])
-                     + (D3_EXTRA if d3 else []) + (K_EXTRA if k else []) + (R_EXTRA if rr else []))
+                     + (D3_EXTRA if d3 else []) + (K_EXTRA if k else []) + (R_EXTRA if rr else []) + (V2_EXTRA if v2 else []))
     dp2_bundle.wheel(ROOT / "jobs/fnx_dp2/dptp_entry", out, extra=["pyproject.toml"])
     with tempfile.TemporaryDirectory() as tmp:  # the loader plugin is untracked here: build from a plain copy
         shutil.copytree(HERE / "plugin", Path(tmp) / "plugin")
@@ -81,7 +85,8 @@ def wheels(out: Path, s56: bool = False, r64: bool = False, d3: bool = False, k:
     for mod in (("skip_experts.py", "w8a16.py", "dp_tp_moe.py", "lm_head_quant.py", "embed_host.py", "hc_quant.py",
                  "per_layer_experts.py") + (("logits_topk.py", "p2p_comm.py", "kv_block.py", "hada_pad.py") if s56 else ())
                 + (("qsa_sparse_tune.py", "unquant_moe.py") if r64 else ()) + (("gdn_replay.py", "compact_reject.py") if d3 else ())
-                + (("state_slots.py",) if k else ()) + (("kv_roll.py", "compact_reject.py") if rr else ())):
+                + (("state_slots.py",) if k else ()) + (("kv_roll.py", "compact_reject.py") if rr else ())
+                + (("gdn_spec_private.py", "logits_topk.py") if v2 else ())):
         if f"arc2_fnx_plugins/{mod}" not in names:
             raise SystemExit(f"plugin wheel lacks {mod}")
     load = next(w for w in whl if w.name.startswith("arc2_fnx_load-"))
@@ -145,14 +150,14 @@ def main():
     ap.add_argument("kind", choices=["bundle", "build", "cache", "mtp", "rehearse"])
     ap.add_argument("--owner", default="sonphamorg")
     ap.add_argument("--env", action="append", default=[])
-    ap.add_argument("--stack", choices=["s48", "s56", "s56k", "s56h", "r64", "r64d3", "r64k", "r64r", "r64fly"], default="s48")
+    ap.add_argument("--stack", choices=["s48", "s56", "s56k", "s56h", "r64", "r64d3", "r64k", "r64r", "r64fly", "r64v2"], default="s48")
     ap.add_argument("--variant", choices=["fnx-only", "nvarc"], default="fnx-only", help="rehearse: which r64 entry")
     ap.add_argument("--notebook", type=Path, default=None, help="rehearse: this built notebook (out: _box_<stem>)")
     ap.add_argument("--stages", default="", help="rehearse: comma list of rehearse_r64.py stages (default: all)")
     ap.add_argument("--entry-timeout", type=int, default=0, help="rehearse: entry stage timeout in seconds")
     a = ap.parse_args()
-    r64, d3 = a.stack in ("r64", "r64d3", "r64k", "r64r", "r64fly"), a.stack == "r64d3"  # r64d3 / r64k: r64's checkpoint, overlay, cache
-    k, rr = a.stack == "r64k", a.stack in ("r64r", "r64fly")
+    r64, d3 = a.stack in ("r64", "r64d3", "r64k", "r64r", "r64fly", "r64v2"), a.stack in ("r64d3", "r64v2")  # r64's checkpoint, overlay, cache
+    k, rr, v2 = a.stack in ("r64k", "r64v2"), a.stack in ("r64r", "r64fly"), a.stack == "r64v2"  # r64v2: D3 + slots + spec private
     s56 = a.stack in ("s56", "s56k", "s56h") or r64
     if a.kind == "mtp":  # CPU + internet: the drafter as a notebook output the offline kernels mount
         mkl.write_kernel(HERE / "_kaggle" / "mtp", a.owner, DRAFTER, [(HERE / "fetch_mtp_draft.py").read_text(encoding="utf-8")],
@@ -160,19 +165,19 @@ def main():
         return
     if a.kind == "rehearse":
         nv = a.variant == "nvarc"
-        bundle = HERE / "_kaggle" / ("bundle" + {"r64": "r64", "r64d3": "r64d3", "r64k": "r64k", "r64r": "r64r", "r64fly": "r64fly"}.get(a.stack, "r64"))
+        bundle = HERE / "_kaggle" / ("bundle" + {"r64": "r64", "r64d3": "r64d3", "r64k": "r64k", "r64r": "r64r", "r64fly": "r64fly", "r64v2": "r64v2"}.get(a.stack, "r64"))
         out = HERE / (f"_box_{a.notebook.stem}" if a.notebook else ("_box_r64reh_nv" if nv else "_box_r64reh"))
         rehearsal_box(out, nvarc=nv, notebook=a.notebook, bundle=bundle, stages=a.stages, entry_timeout=a.entry_timeout)
         return
     out = HERE / "_kaggle" / (a.kind + {"s48": "", "s56": "56", "s56k": "56k", "s56h": "56h", "r64": "r64", "r64d3": "r64d3",
-                                        "r64k": "r64k", "r64r": "r64r", "r64fly": "r64fly"}[a.stack])
+                                        "r64k": "r64k", "r64r": "r64r", "r64fly": "r64fly", "r64v2": "r64v2"}[a.stack])
     build_kernel = f"{a.owner}/arc2fnx-{'r64' if r64 else 's48'}-overlay-build"
     drafter = [f"{a.owner}/{DRAFTER}"] if r64 else []
     if a.kind == "bundle":
         tmp = HERE / "_build" / "wheels"
         shutil.rmtree(tmp, ignore_errors=True)
         tmp.mkdir(parents=True)
-        files = dict(FILES, **(R64_FILES if r64 else {}), **{w.name: w for w in wheels(tmp, s56, r64, d3, k, rr)})
+        files = dict(FILES, **(R64_FILES if r64 else {}), **{w.name: w for w in wheels(tmp, s56, r64, d3, k, rr, v2)})
         if s56:
             files["s48_config.py"] = HERE / f"{a.stack}_config.py"
         if any("solution" in n or "evaluation" in n for n in files):
