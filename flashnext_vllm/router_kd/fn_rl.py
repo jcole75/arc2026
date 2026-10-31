@@ -31,6 +31,9 @@ import json
 import math
 import os
 import random
+import shutil
+import subprocess
+import threading
 import sys
 import time
 import urllib.error
@@ -130,6 +133,37 @@ def mean_se(v: list[float]) -> dict:
     m = sum(v) / len(v)
     se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v)) if len(v) > 1 else float("nan")
     return {"mean": m, "se": se, "n": len(v)}
+
+
+class PhaseMonitor:
+    """Per-phase utilisation for rl_log (10-30, Jack: where each step waits): the GPU-busy fraction from nvidia-smi every `every` s (the
+    first visible GPU; it covers vLLM's process too) and this process's CPU cores (process CPU time / wall) over the phase."""
+
+    def __init__(self, every: float = 5.0):
+        self.every, self.phase, self.util = every, None, []
+        self.ok = shutil.which("nvidia-smi") is not None
+        if self.ok:
+            threading.Thread(target=self._poll, daemon=True).start()
+
+    def _poll(self):
+        while True:
+            if self.phase:
+                try:
+                    out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"], capture_output=True,
+                                         text=True, timeout=10).stdout.split()
+                    if out and self.phase:
+                        self.util.append(float(out[0]))
+                except Exception:  # noqa: BLE001
+                    pass
+            time.sleep(self.every)
+
+    def start(self, phase: str):
+        self.phase, self.util, self.w0, self.c0 = phase, [], time.time(), time.process_time()
+
+    def stop(self) -> dict:
+        w, c, u = time.time() - self.w0, time.process_time() - self.c0, self.util
+        self.phase = None
+        return {"gpu_busy": round(sum(u) / len(u) / 100, 3) if u else None, "gpu_samples": len(u), "cpu_cores": round(c / max(1e-9, w), 2)}
 
 
 def select_tokens(n: int, mode: str, k: int, rng: random.Random, head: int | None = None) -> list[int]:
@@ -344,6 +378,10 @@ def main(argv=None) -> int:
     p.add_argument("--rollouts", type=Path, default=None, help="pre-sampled groups for the first step (jsonl)")
     p.add_argument("--sync-path", type=Path, default=Path("/tmp/arc2_fnrl/merged.safetensors"))
     p.add_argument("--rollout-timeout", type=int, default=14400)
+    p.add_argument("--rollout-seed", action="store_true",
+                   help="per-request vLLM seed = f(--seed, step, batch slot): rollouts are a function of (seed, step) on the same server "
+                        "stack and batch (10-30, resume audit); off by default (seeded sampling is slower in vLLM, and tokens still differ "
+                        "across GPUs / kernels / batch composition)")
     a = p.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     a.sync_path.parent.mkdir(parents=True, exist_ok=True)
@@ -420,25 +458,36 @@ def main(argv=None) -> int:
             raise RuntimeError(f"HTTP {e.code} {path}: {e.read().decode()[:500]}") from None
         return json.loads(txt) if txt.strip().startswith(("{", "[")) else txt
 
-    def rollout(batch):
-        def one(o):
-            t, i = o
+    rollout_stats: dict = {}
+
+    def rollout(batch, step):
+        t_start = time.time()
+
+        def one(j_o):
+            j, (t, i) = j_o
+            o = (t, i)
             body = {"model": a.served_name, "messages": [{"role": "user", "content": da.build_prompt(template, CH[t], i)}],
                     "max_tokens": a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "n": a.n, "return_token_ids": True,
                     "chat_template_kwargs": {"reasoning_effort": a.effort}}
+            if a.rollout_seed:
+                body["seed"] = (a.seed * 1_000_003 + step * 1009 + j) % 2**31
             for k in range(3):
                 try:
-                    return o, post("/v1/chat/completions", body, timeout=a.rollout_timeout)
+                    return o, post("/v1/chat/completions", body, timeout=a.rollout_timeout), time.time()
                 except Exception as e:  # noqa: BLE001
                     log("rollout retry", o, e)
                     if "HTTP 4" in str(e):
                         break
                     time.sleep(15)
-            return o, None
+            return o, None, time.time()
         with ThreadPoolExecutor(len(batch)) as ex:
-            res = list(ex.map(one, batch))
+            res = list(ex.map(one, enumerate(batch)))
         groups = []
-        for (t, i), r in res:
+        ends = sorted(e - t_start for _, _, e in res)   # per-request (task) finish times from the rollout start
+        if ends:   # tail: from the request at the 90th percentile to the last one (what the stragglers cost the step)
+            q90 = ends[min(len(ends) - 1, int(0.9 * (len(ends) - 1) + 0.5))]
+            rollout_stats.update(req_end_s=[round(e) for e in ends], tail_s=round(ends[-1] - q90))
+        for (t, i), r, _ in res:
             if r is None:
                 continue
             g = []
@@ -466,22 +515,26 @@ def main(argv=None) -> int:
     model = rm.load_from_args(a, kept=kept, log=log)
     if a.segment_tokens != 2048:
         log(json.dumps({"train_cfg": train_cfg(a), "bound": apply_cfg(model, train_cfg(a))}))
+    torch.manual_seed(a.seed)   # the fresh LoRA A init is a function of --seed, not of process RNG state (10-30 resume audit)
     adapters = lora.apply(model, r=a.r, alpha=a.alpha)
     params = lora.parameters(adapters)
     opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.0)
     off = Offloader(model, adapters, a.device)
     log(json.dumps({"loaded_s": round(time.time() - t0), "lora_modules": len(adapters), "census_gib": rm.memory_census(model)}))
+    # resume (10-30 audit): a step is saved as .tmp_adapter_stepN (adapter, optimizer, groups, rec.json) renamed to adapter_stepN, so
+    # a kill mid-save leaves only a .tmp dir (removed here); the newest dir with adapter + optimizer + adapter.json is the start.
+    for t_ in a.out.glob(".tmp_*"):
+        shutil.rmtree(t_) if t_.is_dir() else t_.unlink()
+        log("removed partial save", t_.name)
     start = 0
-    for d in sorted(a.out.glob("adapter_step*")):
-        if (d / "adapter.safetensors").exists():
+    for d in a.out.glob("adapter_step*"):
+        if all((d / f).exists() for f in ("adapter.safetensors", "optimizer.pt", "adapter.json")):
             start = max(start, int(d.name[len("adapter_step"):]))
     if start:
         lora.load_adapter(adapters, a.out / f"adapter_step{start}" / "adapter.safetensors")
-        op = a.out / f"adapter_step{start}" / "optimizer.pt"
-        if op.exists():
-            opt.load_state_dict(torch.load(op))
-            for g in opt.param_groups:   # load_state_dict restores the saved lr; --lr wins on a resume (10-29 halved LR)
-                g["lr"] = a.lr
+        opt.load_state_dict(torch.load(a.out / f"adapter_step{start}" / "optimizer.pt"))   # exp_avg, exp_avg_sq, step: bitwise
+        for g in opt.param_groups:   # load_state_dict restores the saved lr; --lr wins on a resume (10-29 halved LR); no schedule
+            g["lr"] = a.lr
         log("resumed from step", start, "lr", a.lr)
     rng = random.Random(a.seed)
     order: list = []
@@ -501,8 +554,36 @@ def main(argv=None) -> int:
             log(json.dumps({"autotune_incumbent": cfg, "bound": apply_cfg(model, cfg)}))
             a.kernels, a.segment_tokens, a.chunk = cfg["kernels"], cfg["segment"], cfg["chunk"]
     off.offload()
-    flog = open(a.out / "rl_log.jsonl", "a")
-    hist = [json.loads(x) for x in (a.out / "rl_log.jsonl").read_text().splitlines()] if (a.out / "rl_log.jsonl").exists() else []
+    # rl_log continuity: exactly one line per step 1..start (a line past start, from a step whose save did not complete, is dropped; a
+    # completed step whose line was lost to a kill between the rename and the append is restored from its rec.json)
+    lp = a.out / "rl_log.jsonl"
+    lines = [json.loads(x) for x in lp.read_text().splitlines() if x.strip()] if lp.exists() else []
+    by_step = {r["step"]: r for r in lines}   # a duplicated step keeps its last line
+    rj = a.out / f"adapter_step{start}" / "rec.json"
+    if start and start not in by_step and rj.exists():
+        by_step[start] = json.loads(rj.read_text())
+        log("rl_log: restored step", start, "from rec.json")
+    fixed = [by_step[k] for k in sorted(by_step) if k <= start]
+    if [r["step"] for r in fixed] != [r["step"] for r in lines]:
+        log(json.dumps({"rl_log_repaired": {"before": [r["step"] for r in lines][-5:], "after": [r["step"] for r in fixed][-5:]}}))
+        tmp_ = a.out / ".tmp_rl_log.jsonl"
+        tmp_.write_text("".join(json.dumps(r) + "\n" for r in fixed))
+        os.replace(tmp_, lp)
+    flog = open(lp, "a")
+    hist = fixed
+    # sampler state: the zero-variance cooldown map, rebuilt from the saved groups exactly as the loop sets it (the weighted draw is a pure
+    # function of (seed, step, pool, base rates, cooldown); the uniform order is fast-forwarded and assumes the pool did not change)
+    if a.zero_var_cooldown:
+        for k in range(1, start + 1):
+            gf = a.out / f"adapter_step{k}" / "groups.jsonl"
+            if not gf.exists():
+                continue
+            for line in gf.read_text().splitlines():
+                g = json.loads(line)
+                if len({round(s["r"], 9) for s in g}) == 1:
+                    cooldown[g[0]["output"]] = k + a.zero_var_cooldown
+        if start:
+            log(json.dumps({"cooldown_restored": sorted(o for o, u in cooldown.items() if u > start)}))
     for h in hist:   # steps logged before the paired readout existed: rebuild it from adapter_step{k}/groups.jsonl
         gf = a.out / f"adapter_step{h['step']}" / "groups.jsonl"
         if base and "paired" not in h and gf.exists():
@@ -517,6 +598,7 @@ def main(argv=None) -> int:
                                 "d_acc": sum(x["reward"] for x in g) / len(g) - b["p"]})
             h["paired"] = per
             h["paired_rebuilt"] = True
+    mon = PhaseMonitor()
     for step in range(start, a.steps):
         t_step = time.time()
         new = read_pool()
@@ -544,8 +626,11 @@ def main(argv=None) -> int:
                 rec["sync"] = post("/collective_rpc", {"method": "arc_load", "args": [str(a.sync_path)]})
                 rec["t_sync"] = round(time.time() - ck_t)
             t = time.time()
-            groups = rollout(batch)
+            rollout_stats.clear()
+            mon.start("rollout")
+            groups = rollout(batch, step)
             rec["t_rollout"] = round(time.time() - t)
+            rec["util_rollout"] = mon.stop() | {"tail_s": rollout_stats.get("tail_s"), "req_end_s": rollout_stats.get("req_end_s")}
             post("/sleep?level=1")
         samples = [s for g in groups for s in g]
         for s in samples:   # s["reward"] = exact-grid correctness; s["r"] = what the advantage uses
@@ -680,6 +765,7 @@ def main(argv=None) -> int:
             (a.out / "autotune_state.json").write_text(json.dumps({k: tune[k] for k in ("incumbent", "tried", "trials", "null") if k in tune},
                                                                   indent=1) + "\n")
         t = time.time()
+        mon.start("train")
         opt.zero_grad(set_to_none=True)
         gt = ngt = 0
         ce_w = 0.0
@@ -695,25 +781,26 @@ def main(argv=None) -> int:
                 opt.step()
             else:
                 rec["skipped"] = "non-finite grad"
+        rec["util_train"] = mon.stop()
         rec.update(pg_objective=ce_w, t_train=round(time.time() - t), grad_tokens=gt, nograd_tokens=ngt,
                    grad_tok_s=round(gt / max(1e-9, time.time() - t)),
                    cuda_peak_gib=round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None)
         off.offload()
         d = a.out / f"adapter_step{step + 1}"
-        lora.save_adapter(adapters, d, {"step": step + 1, "lr": a.lr, "mask": str(a.mask)})
-        torch.save(opt.state_dict(), d / "optimizer.pt")
-        if a.keep_adapters:
-            for old in sorted(a.out.glob("adapter_step*"), key=lambda x: int(x.name[len("adapter_step"):]))[:-a.keep_adapters]:
-                for f in ("adapter.safetensors", "optimizer.pt"):
-                    (old / f).unlink(missing_ok=True)
-        with (d / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
+        dt = a.out / f".tmp_adapter_step{step + 1}"   # renamed to d once complete (see the resume block)
+        if dt.exists():
+            shutil.rmtree(dt)
+        lora.save_adapter(adapters, dt, {"step": step + 1, "lr": a.lr, "mask": str(a.mask)})
+        torch.save(opt.state_dict(), dt / "optimizer.pt")
+        with (dt / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
             for g in groups:
                 fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish", "outcome")} | {"len": len(s["ids"])} for s in g]) + "\n")
         if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
             from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
 
-            ck.write_safetensors(a.out / f"merged_step{step + 1}.safetensors", lora.merged_tensors(adapters, lazy=True),
-                                 {"format": "arc2-dense-overlay-v1", "rl_step": str(step + 1)})
+            mt = a.out / f".tmp_merged_step{step + 1}.safetensors"
+            ck.write_safetensors(mt, lora.merged_tensors(adapters, lazy=True), {"format": "arc2-dense-overlay-v1", "rl_step": str(step + 1)})
+            os.replace(mt, a.out / f"merged_step{step + 1}.safetensors")
         rec["t_step"] = round(time.time() - t_step)
         hist.append(rec)
         if a.paired_stop_step and step + 1 == a.paired_stop_step:
@@ -732,6 +819,14 @@ def main(argv=None) -> int:
                 rec["early_stop"] = f"mean length {len_now:.0f} (last 3) not >= 10 % below step 1's {len0:.0f}"
             elif acc_now <= acc0:
                 rec["early_stop"] = f"accuracy flat: {acc_now:.3f} (last 3) vs {acc0:.3f} (first 3)"
+        (dt / "rec.json").write_text(json.dumps(rec) + "\n")
+        if d.exists():   # a complete-looking dir of a step that is being redone (its optimizer was missing): replace it
+            shutil.rmtree(d)
+        os.replace(dt, d)
+        if a.keep_adapters:
+            for old in sorted(a.out.glob("adapter_step*"), key=lambda x: int(x.name[len("adapter_step"):]))[:-a.keep_adapters]:
+                for f in ("adapter.safetensors", "optimizer.pt"):
+                    (old / f).unlink(missing_ok=True)
         flog.write(json.dumps(rec) + "\n")
         flog.flush()
         log(json.dumps(rec))
