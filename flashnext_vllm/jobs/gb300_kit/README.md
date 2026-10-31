@@ -106,7 +106,7 @@ The recipe is fixed in `kit.sh` and matches the run that produced step 39.
 The policy-gradient loss is normalized by the total number of trained tokens, so 16 tasks per step gives the same expected gradient scale with lower variance. **The effective LR does not change.**
 
 Each step does twice the rollouts and twice the backward passes:
-- with `LANES=128`, rollout wall time stays about the same;
+- with `LANES=96`, 96 of the 128 samples run at once and the rest queue (128 x 64k would not fit the KV of a 144 GB GPU), so rollouts take about 1.3-1.5x as long;
 - training time doubles, so you get about half as many optimizer updates by Sunday.
 
 The holdout gains so far came at 8 tasks per step, so the default stays 8. Use 16 only if the step time on the GB300 is well under 60 min.
