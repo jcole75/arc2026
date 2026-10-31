@@ -42,12 +42,16 @@ selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `PGHEAD`/`PGMAX`, `EXTRA` 
 
 | line | change from the step-39 recipe | why |
 |---|---|---|
-| A1, A2, A3 | seeds 1001-1003 | same recipe, independent draws: pick the best checkpoint of three |
-| B1 | 16 tasks/step, 96 lanes, seed 2001 | lower-variance updates, same LR (loss is token-mean); half the updates per hour |
-| W | PG tokens 8k head + 24k tail (`PGHEAD=8192 PGMAX=32768`), seed 6001 | supervise more of the reasoning (see "PG tokens" below) |
-| C | LR 1e-5 | faster movement for the short time left |
-| D | cap penalty 1.0 | stronger push against 64k-capped samples |
-| E | extended pool (NVARC puzzles screened on keep192) | only once `staged/pool_nvarc.json` etc. are delivered |
+| A1 | none (seed 1001) | control |
+| P1, P2 | `PASSK=2` (seeds 7001, 7002) | pass@2 reward: wrong samples in often-solved groups get credit c/(n-1), so solved tasks stop being sharpened (the 10-30 holdout with 3 attempts showed RL raising pass@1 but not pass@k) |
+| PT | `PASSK=2 RTEMP=1.2` | pass@2 reward + hotter rollouts for more varied samples (slightly off-policy) |
+| T | `RTEMP=1.2` | hotter rollouts alone |
+| PL | `PASSK=2 LR=2.5e-6` | pass@2 reward at half the LR: less drift per step |
+| W | `PGHEAD=8192 PGMAX=32768` | supervise 32k of each sample instead of 12k (see "PG tokens") |
+| E (manual) | `EXTRA=nvarc` | extended pool, once `staged/pool_nvarc.json` etc. are delivered: `run.sh E <GPU> SEED=5001 EXTRA=nvarc` |
+
+Judge lines by the 3-attempt holdout on our side; `summary.tsv`'s pass2 (unbiased pass@2 from each group's 8 samples) and distinct_grids
+are the cheap per-step signal.
 
 Host RAM is the likely limit: a GH200 line held about 270 GB of host RAM (vLLM sleep mode, PLE/engram offload, the trainer's offloader).
 `run_all.sh` launches a line only if `MemAvailable` covers the per-line estimate + 15 %, re-measuring after each launch. The trainer

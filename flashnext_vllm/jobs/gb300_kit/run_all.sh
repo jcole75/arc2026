@@ -8,8 +8,8 @@ ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 avail_gb() { awk '/MemAvailable/{printf "%d", $2/1e6}' /proc/meminfo; }
 total_gb() { awk '/MemTotal/{printf "%d", $2/1e6}' /proc/meminfo; }
 # priority order; seeds differ from the GH200 line (20261026) so no two lines draw the same tasks
-LINES=("A1 SEED=1001" "B1 SEED=2001 TPS=16 LANES=96" "C SEED=3001 LR=1e-5" "D SEED=4001 CAPPEN=1.0" "A2 SEED=1002"
-       "W SEED=6001 PGHEAD=8192 PGMAX=32768" "A3 SEED=1003" "E SEED=5001 EXTRA=nvarc")
+LINES=("A1 SEED=1001" "P1 SEED=7001 PASSK=2" "P2 SEED=7002 PASSK=2" "PT SEED=7003 PASSK=2 RTEMP=1.2" "T SEED=8001 RTEMP=1.2"
+       "PL SEED=7004 PASSK=2 LR=2.5e-6" "W SEED=6001 PGHEAD=8192 PGMAX=32768")   # 10-30 set (diversity); E parked: run.sh E <GPU> SEED=5001 EXTRA=nvarc
 NG=$(nvidia-smi --query-gpu=index --format=csv,noheader | wc -l); MARGIN=${MARGIN:-0.15}; per=${PER_LINE_GB:-280}
 running() { local p=$A/runs/$1/run.pid; [ -f $p ] && kill -0 $(cat $p) 2>/dev/null; }
 echo "$(ct) run_all: $NG GPUs, RAM $(total_gb) GB total / $(avail_gb) GB available, per-line estimate $per GB" | tee -a $LOG
@@ -19,7 +19,6 @@ for spec in "${LINES[@]}"; do
   set -- $spec; L=$1; shift
   [ -n "${ONLY:-}" ] && [[ " $ONLY " != *" $L "* ]] && continue
   running $L && { echo "$(ct) $L already running on GPU $(cat $A/runs/$L/GPU)" | tee -a $LOG; continue; }
-  if [ "$L" = E ] && [ ! -f $KIT/staged/pool_nvarc.json ]; then echo "$(ct) E: extended pool not in staged/ yet; skipped (rerun later)" | tee -a $LOG; continue; fi
   while [[ "$used_gpus" == *" $g "* ]]; do g=$((g + 1)); done
   [ $g -ge $NG ] && { echo "$(ct) no free GPU for $L" | tee -a $LOG; break; }
   need=$(python3 -c "print(int($per * (1 + $MARGIN)))")
