@@ -31,7 +31,7 @@ elif [ "$MODE" = serve ]; then   # serve LINE GPU [LANES=n] [MODEL=k192|k256] [U
   for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = eval ]; then   # eval LINE STEP [GPU] [MODEL=k192|k256]: the x3 holdout judge on one saved step (STEP 0 = the base model)
   LINE=${2:?eval LINE STEP [GPU]}; STEP=${3:?eval LINE STEP [GPU]}; GPU=${4:-7}; shift $(( $# < 4 ? $# : 4 ))
-  for kv in "$@"; do case $kv in MODEL=*|EOS=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in MODEL=*|EOS=*|UTIL=*|LANES=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 else LINE=${LINE:-smoke}; GPU=${GPU:-0}; fi
 RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; [ "$MODE" = eval ] || mkdir -p $A/runs/$LINE
 # MODEL (10-30): k192 = keep192_reapsum_tau resumed from the bundled step, no expert skipping (the RL line so far); k256 = Son's entry
@@ -40,8 +40,9 @@ RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; [ "$MODE" 
 MODEL=${MODEL:-k192}
 if [ -f $RLOUT/LINE_ENV ] && grep -q MODEL= $RLOUT/LINE_ENV && ! grep -q "MODEL=$MODEL " $RLOUT/LINE_ENV; then echo "$LINE was started with $(grep -o 'MODEL=[a-z0-9]*' $RLOUT/LINE_ENV)"; exit 2; fi
 case $MODEL in k192) MASKN=keep192_reapsum_tau; SKIPENV="";; k256) MASKN=keep256_reap; SKIPENV="-e ARC2_FNX_SKIP_EXPERTS=4 -e ARC2_FNX_SKIP_MIN_ROWS=8";;
-  *) echo "MODEL must be k192 or k256"; exit 2;; esac
-HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-${MASKN//_/-}
+  full) MASKN=none; SKIPENV="";;   # the unpruned hybrid (all 512 experts; eval/serve only)
+  *) echo "MODEL must be k192, k256 or full"; exit 2;; esac
+HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-${MASKN//_/-}; [ $MODEL = full ] && PR=$HY
 PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; [ "$MODE" = eval ] && { CS=arc2-eval-serve-$GPU; CT=arc2-eval-none-$GPU; }; [ "$MODE" = serve ] && CT=arc2-serve-none-$GPU   # eval never touches a line's trainer
 IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
@@ -240,7 +241,7 @@ if [ "$MODE" = eval ]; then
   # overlay (merge_lora_overlay.py) and loaded with arc_load as the RL sync does. Writes $O/records.jsonl and $O/summary.json.
   O=$A/evals/${LINE}_s$STEP; mkdir -p $O; LOG=$O/eval.txt
   echo "$(ct) eval $LINE step $STEP on GPU $GPU ($MODEL $MASKN)" | tee -a $LOG
-  [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$(ct) $PR is not pruned (run setup.sh)" | tee -a $LOG; exit 1; }
+  [ -f $PR/PRUNE_RECEIPT.json ] || [ $MODEL = full ] || { echo "$(ct) $PR is not pruned (run setup.sh)" | tee -a $LOG; exit 1; }
   OV=
   if [ "$STEP" != 0 ]; then
     AD=$RLOUT/adapter_step$STEP; [ -f $AD/adapter.safetensors ] || { echo "$(ct) no $AD" | tee -a $LOG; exit 1; }
@@ -248,8 +249,9 @@ if [ "$MODE" = eval ]; then
     [ -f $OV ] || $DOCKER run --rm -v $A:$A -v $R:$R:ro --entrypoint python3 $IMG_T $R/merge_lora_overlay.py $HY $AD $OV.tmp >> $LOG 2>&1 \
       && mv $OV.tmp $OV || { [ -f $OV ] || { echo "$(ct) merge failed" | tee -a $LOG; exit 1; }; }
   fi
-  LANES=64 serve || exit 1
+  LANES=${LANES:-64} serve || exit 1
   trap cleanup EXIT
+  echo "$(ct) judge server: $($DOCKER logs $CS 2>&1 | grep -o 'GPU KV cache size: [0-9,]* tokens, Maximum concurrency[^.]*' | tail -1); GPU $(nvidia-smi --query-gpu=memory.used --format=csv,noheader -i $GPU)" | tee -a $LOG
   if [ -n "$OV" ]; then
     r=$(curl -s -X POST http://127.0.0.1:$PORT/collective_rpc -H 'Content-Type: application/json' -d "{\"method\": \"arc_load\", \"args\": [\"$OV\"]}")
     echo "$(ct) arc_load: ${r:0:200}" | tee -a $LOG; echo "$r" | grep -q tensors || { echo "$(ct) overlay load failed" | tee -a $LOG; exit 1; }
