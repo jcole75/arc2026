@@ -449,7 +449,8 @@ def main(argv=None) -> int:
                         "rename, so DP ranks never share a group) instead of this trainer's own server; after each update rank 0 publishes "
                         "the merged weights to <queue>/weights/ (generators arc_load them in flight) and the cooldown list. The server is "
                         "never slept or woken.")
-    p.add_argument("--async-groups", type=int, default=8, help="groups claimed per update (per rank)")
+    p.add_argument("--async-groups", type=int, default=8,
+                   help="groups per update in TOTAL across DP ranks (each rank claims ceil(groups / dp_world)); 8 = 64 answers at n 8")
     p.add_argument("--async-max-stale", type=int, default=4,
                    help="drop a group whose generation started more than this many adapter versions ago")
     p.add_argument("--async-keep-weights", type=int, default=3, help="published weight files kept (older ones deleted)")
@@ -595,25 +596,37 @@ def main(argv=None) -> int:
         rd, mine = a.async_queue / "ready", a.async_queue / "claimed" / f"rank{a.dp_rank}" / f"step{step + 1}"
         mine.mkdir(parents=True, exist_ok=True)
         (a.async_queue / "stale").mkdir(parents=True, exist_ok=True)
+        want = -(-a.async_groups // a.dp_world)   # this rank's share of the global batch
         got, stale, t0 = [], 0, time.time()
-        while len(got) < a.async_groups:
+        (a.async_queue / "rejected").mkdir(parents=True, exist_ok=True)
+        while len(got) < want:
             for f in sorted(rd.glob("*.json")):
-                if len(got) >= a.async_groups:
+                if len(got) >= want:
                     break
                 dst = mine / f.name
                 try:
                     os.rename(f, dst)
                 except OSError:   # another rank claimed it first
                     continue
-                g = json.loads(dst.read_text())
-                if g and step - int(g[0].get("version", 0)) > a.async_max_stale:
+                try:
+                    g = json.loads(dst.read_text())
+                    outs_ = {x["output"] for x in g}
+                    vers = {int(x["version"]) for x in g}
+                    ok = len(g) > 1 and len(outs_) == 1 and len(vers) == 1 and all("ids" in x and "prompt_ids" in x for x in g)
+                except (ValueError, KeyError, TypeError):
+                    ok = False
+                if not ok or next(iter(vers)) > step:   # malformed, mixed, or from a version this trainer has not made
+                    os.replace(dst, a.async_queue / "rejected" / f.name)
+                    log("async: rejected group", f.name, "version", sorted(vers) if ok else "?", "at step", step)
+                    continue
+                if any(o.split(":")[0] in hold for o in outs_):
+                    raise SystemExit(f"refusing async group: {sorted(outs_)} is a holdout task")
+                if step - next(iter(vers)) > a.async_max_stale:
                     os.replace(dst, a.async_queue / "stale" / f.name)
                     stale += 1
                     continue
-                if g and g[0]["output"].split(":")[0] in hold:
-                    raise SystemExit(f"refusing async group: {g[0]['output']} is a holdout task")
                 got.append(g)
-            if len(got) < a.async_groups:
+            if len(got) < want:
                 time.sleep(3)
         lag = [step - int(g[0].get("version", 0)) for g in got]
         return got, {"groups": len(got), "dropped_stale": stale, "wait_s": round(time.time() - t0),

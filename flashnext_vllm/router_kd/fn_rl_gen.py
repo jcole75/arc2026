@@ -175,6 +175,21 @@ def main(argv=None) -> int:
                     log("arc_load failed", str(e)[:200])
             time.sleep(a.poll)
 
+    # Codex review 10-31 / GH200 test: never send before the trainer's published starting weights are loaded (the first
+    # requests otherwise run on the bare base and get labelled version 0)
+    log("waiting for <queue>/weights/latest.json")
+    while True:
+        try:
+            info = json.loads((a.queue / "weights" / "latest.json").read_text())
+            res = post("/collective_rpc", {"method": "arc_load", "args": [info["path"]]}, timeout=1800)
+            state["version"] = info["version"]
+            log(json.dumps({"bootstrap_version": info["version"], "res": str(res)[:120]}))
+            break
+        except (OSError, ValueError, KeyError):
+            time.sleep(a.poll)
+        except Exception as e:  # noqa: BLE001
+            log("bootstrap arc_load failed, retrying", str(e)[:200])
+            time.sleep(a.poll)
     threading.Thread(target=sync_loop, daemon=True).start()
     workers: list[threading.Thread] = []
     slots = max(1, a.lanes // a.n)
