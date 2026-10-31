@@ -3,7 +3,7 @@
 # keep192 from the from-33 run's adapter_step47 in a new dir; fn_rl_gen keeps LANES samples in flight and loads each published version.
 # One 96 GB GPU cannot hold the server at 64k lanes beside the trainer's ~60 GiB peak, so this is the mechanics test at MAXTOK 8192.
 set -u
-R=/home/ubuntu/arc2026-staged/fnrl_20261025; A=/lambda/nfs/east-3/arc2026-drm; OUT=$A/runs/async_test_20261031; RL=$OUT/rl; Q=$OUT/q
+R=/home/ubuntu/arc2026-staged/fnrl_20261025; A=/lambda/nfs/east-3/arc2026-drm; OUT=$A/runs/${TESTNAME:-async_test_20261031}; RL=$OUT/rl; Q=$OUT/q
 SRC=$A/runs/fnrl_k192_from33_20261030/rl; HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-keep192-reapsum-tau
 PORT=18100; CS=arc2-async-serve; CT=arc2-async-train; CG=arc2-async-gen; LOG=$OUT/test.txt
 UTIL=${UTIL:-0.42}; LANES=${LANES:-16}; MAXTOK=${MAXTOK:-8192}; STEPS=${STEPS:-50}
@@ -38,7 +38,7 @@ sudo -n docker run -d --name $CT --gpus all $IMG -c "python3 -u -m scripts.route
   $POOL --out $RL --steps $STEPS --save-every 1000 --tasks-per-step 8 --n 8 --max-tokens $MAXTOK --pg-tokens headtail --pg-max-tokens 12288 \
   --pg-head-tokens 4096 --len-soft-start 32768 --len-penalty 0.5 --cap-penalty 0.5 --train-groups mixed --reward-mode correct_len \
   --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 1000 --cooldown-on correct --max-window 16384 --lr 5e-6 \
-  --sync-path $OUT/sync/merged.safetensors --async-queue $Q --async-groups 4 --async-max-stale 3 > $OUT/fn_rl.log 2>&1" > /dev/null
+  --sync-path $OUT/sync/merged.safetensors --async-queue $Q --async-groups ${AGROUPS:-4} --async-max-stale ${ASTALE:-3} > $OUT/fn_rl.log 2>&1" > /dev/null
 echo "$(ct) trainer started" >> $LOG
 until [ -f $Q/weights/latest.json ] || ! sudo -n docker ps -q -f name=$CT | grep -q .; do sleep 10; done
 echo "$(ct) start weights published: $(cat $Q/weights/latest.json 2>/dev/null)" >> $LOG
