@@ -101,7 +101,7 @@ The recipe is fixed in `kit.sh` and matches the run that produced step 39.
 - **Pool:** 122 ARC-AGI-2 eval outputs plus synthetic tasks. `holdout.json` is excluded: fn_rl refuses to start if any pool task is in it. Never train on it.
 - **No expert skipping** on the RL server. This keep192 line never used it.
 
-### Lines B1/B2: `bash run.sh B1 <GPU> TPS=16 LANES=128`
+### Line B1: `bash run.sh B1 <GPU> TPS=16 LANES=128`
 
 The policy-gradient loss is normalized by the total number of trained tokens, so 16 tasks per step gives the same expected gradient scale with lower variance. **The effective LR does not change.**
 
