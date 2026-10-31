@@ -444,6 +444,15 @@ def main(argv=None) -> int:
     p.add_argument("--dp-init-seed", type=int, default=20261026, help="fresh-adapter init seed shared by all DP ranks (--seed only picks task draws)")
     p.add_argument("--dp-dir", type=Path, default=None, help="shared dir for the per-step gradient files (all ranks)")
     p.add_argument("--dp-timeout", type=int, default=1800, help="rank 0 waits this long for the other ranks' grads, then goes on without them")
+    p.add_argument("--async-queue", type=Path, default=None,
+                   help="asynchronous RL (Lattice 31-Oct): rollouts come from fn_rl_gen.py generators via <queue>/ready/ (claimed by atomic "
+                        "rename, so DP ranks never share a group) instead of this trainer's own server; after each update rank 0 publishes "
+                        "the merged weights to <queue>/weights/ (generators arc_load them in flight) and the cooldown list. The server is "
+                        "never slept or woken.")
+    p.add_argument("--async-groups", type=int, default=8, help="groups claimed per update (per rank)")
+    p.add_argument("--async-max-stale", type=int, default=4,
+                   help="drop a group whose generation started more than this many adapter versions ago")
+    p.add_argument("--async-keep-weights", type=int, default=3, help="published weight files kept (older ones deleted)")
     p.add_argument("--dp-sync-from", type=Path, default=None,
                    help="rank 0's --out: on start, ranks > 0 take its newest complete step if it is ahead of their own (crash relaunch)")
     a = p.parse_args(argv)
@@ -580,8 +589,58 @@ def main(argv=None) -> int:
             by.setdefault(s["output"], []).append(s)
         return list(by.values())
 
+    def take_async(step):
+        """Claim --async-groups finished groups from <queue>/ready (oldest first, atomic rename into claimed/rank<r>/step<N>/);
+        groups started more than --async-max-stale versions before this update's base (= step) go to stale/."""
+        rd, mine = a.async_queue / "ready", a.async_queue / "claimed" / f"rank{a.dp_rank}" / f"step{step + 1}"
+        mine.mkdir(parents=True, exist_ok=True)
+        (a.async_queue / "stale").mkdir(parents=True, exist_ok=True)
+        got, stale, t0 = [], 0, time.time()
+        while len(got) < a.async_groups:
+            for f in sorted(rd.glob("*.json")):
+                if len(got) >= a.async_groups:
+                    break
+                dst = mine / f.name
+                try:
+                    os.rename(f, dst)
+                except OSError:   # another rank claimed it first
+                    continue
+                g = json.loads(dst.read_text())
+                if g and step - int(g[0].get("version", 0)) > a.async_max_stale:
+                    os.replace(dst, a.async_queue / "stale" / f.name)
+                    stale += 1
+                    continue
+                if g and g[0]["output"].split(":")[0] in hold:
+                    raise SystemExit(f"refusing async group: {g[0]['output']} is a holdout task")
+                got.append(g)
+            if len(got) < a.async_groups:
+                time.sleep(3)
+        lag = [step - int(g[0].get("version", 0)) for g in got]
+        return got, {"groups": len(got), "dropped_stale": stale, "wait_s": round(time.time() - t0),
+                     "staleness_mean": round(sum(lag) / max(1, len(lag)), 2), "staleness_max": max(lag) if lag else 0}
+
+    def publish_async(step_done):
+        """Rank 0: the merged weights of adapter version step_done -> <queue>/weights/v<k>.safetensors + latest.json (atomic),
+        and the cooldown list the generators skip."""
+        from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
+
+        wd = a.async_queue / "weights"
+        wd.mkdir(parents=True, exist_ok=True)
+        f, tmp = wd / f"v{step_done}.safetensors", wd / f".v{step_done}.safetensors"
+        ck.write_safetensors(tmp, lora.merged_tensors(adapters, lazy=True))
+        os.replace(tmp, f)
+        lt = wd / ".latest.json"
+        lt.write_text(json.dumps({"version": step_done, "path": str(f), "unix": time.time()}))
+        os.replace(lt, wd / "latest.json")
+        for old in sorted(wd.glob("v*.safetensors"), key=lambda x: int(x.stem[1:]))[:-a.async_keep_weights]:
+            old.unlink(missing_ok=True)
+        cd = a.async_queue / ".cooldown.json"
+        cd.write_text(json.dumps(sorted(o for o, until in cooldown.items() if until > step_done)))
+        os.replace(cd, a.async_queue / "cooldown.json")
+
     # ---- model (the server sleeps while the trainer holds the GPU: load first, then offload; each step wakes it to sample)
-    post("/sleep?level=1")
+    if not a.async_queue:   # async: the generators own the servers; this process only trains
+        post("/sleep?level=1")
     kept = rm.kept_from_mask(a.mask)[0] if a.mask else None
     t0 = time.time()
     model = rm.load_from_args(a, kept=kept, log=log)
@@ -620,6 +679,9 @@ def main(argv=None) -> int:
         for g in opt.param_groups:   # load_state_dict restores the saved lr; --lr wins on a resume (10-29 halved LR); no schedule
             g["lr"] = a.lr
         log("resumed from step", start, "lr", a.lr)
+    if a.async_queue and a.dp_rank == 0:   # generators start on this run's starting weights (version = start)
+        publish_async(start)
+        log("async: published starting weights, version", start)
     rng = random.Random(a.seed)
     order: list = []
     for _ in range(start):  # fast-forward the sampler so a resume continues the sequence
@@ -700,6 +762,10 @@ def main(argv=None) -> int:
         if step == start == 0 and a.rollouts:
             groups = pre_sampled()
             rec["rollouts"] = str(a.rollouts)
+        elif a.async_queue:
+            t = time.time()
+            groups, rec["async"] = take_async(step)
+            rec["t_rollout"] = round(time.time() - t)   # the wait for finished groups
         else:
             post("/wake_up")
             if step > 0 or start > 0:   # the adapter is zero before the first update: the server already serves the base
@@ -933,16 +999,21 @@ def main(argv=None) -> int:
             for old in sorted(a.out.glob("adapter_step*"), key=lambda x: int(x.name[len("adapter_step"):]))[:-a.keep_adapters]:
                 for f in ("adapter.safetensors", "optimizer.pt"):
                     (old / f).unlink(missing_ok=True)
+        if a.async_queue and a.dp_rank == 0:
+            t_pub = time.time()
+            publish_async(step + 1)
+            rec["t_publish"] = round(time.time() - t_pub, 1)
         flog.write(json.dumps(rec) + "\n")
         flog.flush()
         log(json.dumps(rec))
         if rec.get("early_stop"):
             log("EARLY STOP", rec["early_stop"])
             break
-    try:
-        post("/wake_up")
-    except Exception:  # noqa: BLE001
-        pass
+    if not a.async_queue:
+        try:
+            post("/wake_up")
+        except Exception:  # noqa: BLE001
+            pass
     log("DONE")
     return 0
 
