@@ -9,8 +9,8 @@
 #   stop:  bash kit.sh stop all; touch work/queue/STOP_GEN        logs: work/runs/{G*,D*}/kit.txt, gen.log, fn_rl.log; work/runs/run_async.txt
 KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; mkdir -p $A/runs $A/dp $A/queue
 NGEN=2 NTRAIN=6 LANES=320 MAXTOK=65536 AG=8 STALE=4; TR=()
-GM=()   # MODEL / SKIP go to the generators too (trainers and generators must serve the same model)
-for kv in "$@"; do case $kv in NGEN=*|NTRAIN=*|LANES=*|MAXTOK=*|AG=*|STALE=*) eval "${kv%%=*}=${kv#*=}";; MODEL=*|SKIP=*) GM+=("$kv"); TR+=("$kv");; *) TR+=("$kv");; esac; done
+GM=()   # MODEL / SKIP / EXTRA (pool) go to the generators too (trainers and generators must serve the same model)
+for kv in "$@"; do case $kv in NGEN=*|NTRAIN=*|LANES=*|MAXTOK=*|AG=*|STALE=*) eval "${kv%%=*}=${kv#*=}";; MODEL=*|SKIP=*|EXTRA=*) GM+=("$kv"); TR+=("$kv");; *) TR+=("$kv");; esac; done
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 # trainers first: rank 0 publishes the starting weights, which every generator loads before its first request
 for r in $(seq 0 $((NTRAIN - 1))); do g=$((NGEN + r))

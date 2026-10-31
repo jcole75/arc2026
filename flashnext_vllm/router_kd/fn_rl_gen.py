@@ -41,6 +41,9 @@ def main(argv=None) -> int:
     p.add_argument("--holdout", type=Path, default=Path("data/arc2_holdout30_task_ids.json"))
     p.add_argument("--base-rates", type=Path, default=None)
     p.add_argument("--cap-floor", type=float, default=0.05)
+    p.add_argument("--online-rate", type=float, default=0.5,
+                   help="after each finished group, p <- (1-x) p + x * group accuracy (10-31: the pool's pre-RL ratings went stale; "
+                        "NVARC tasks rated 0.5 were solved 0.75 by step 41), so easy tasks lose weight; 0 = static ratings")
     p.add_argument("--template", type=Path, required=True)
     p.add_argument("--direct-arm", type=Path, required=True)
     p.add_argument("--n", type=int, default=8)
@@ -90,6 +93,12 @@ def main(argv=None) -> int:
             return 1.0
         b = base.get(f"{o[0]}:{o[1]}")
         return b["p"] * (1 - b["p"]) * max(b["cap"], a.cap_floor) if b else 0.0
+
+    def rerate(o, acc):
+        b = base.get(f"{o[0]}:{o[1]}")
+        if b and a.online_rate > 0:
+            with lock:
+                b["p"] = (1 - a.online_rate) * b["p"] + a.online_rate * acc
 
     def post(path, body, timeout=7200):
         req = urllib.request.Request(a.server + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"},
@@ -152,6 +161,7 @@ def main(argv=None) -> int:
                       "reward": float(grid is not None and grid == SOL[t][i]), "has_grid": grid is not None,
                       "grid_h": hashlib.sha1(json.dumps(grid).encode()).hexdigest()[:10] if grid is not None else None,
                       "version": v, "version_end": state["version"], "seconds": round(time.time() - t0, 1)})
+        rerate(o, sum(x["reward"] for x in g) / len(g))
         name = f"{time.time():.6f}_{os.getpid()}_{t}_{i}.json"
         tmp = ready / f".{name}"
         tmp.write_text(json.dumps(g))
