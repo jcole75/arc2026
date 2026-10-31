@@ -3,7 +3,7 @@
 # the GH200 RL (wrappers first, then containers; dir kept; the RL moves to the GB300 from step 40), then screen RL pool candidates on
 # the RL server stack: keep192 prune + merged_step40 overlay (arc_load, as the RL syncs it), no skip-4, direct_arm prompt + parser.
 #   stage 1: every target, n=2, 16k, T 0.6, top_p 1.0, 128 lanes -> drop outputs solved twice
-#   stage 2: the rest minus capped-twice, n=4, 64k, T 0.6, 64 lanes, solved once in stage 1 first; hard stop after STAGE2_H (6) hours
+#   stage 2: the rest (capped-twice last), n=4, 64k, T 0.6, 64 lanes, solved once in stage 1 first; hard stop after STAGE2_H (6) hours
 #            or at STAGE2_END (CT, e.g. "05:00"), whichever is first; every 2 h (and at the end) partial base rates + the merged pool
 #            files (build_pool.py, tag nvarc, <= 3 per family) are written to $S/pool_out and copied into the staged dir for line E
 # Records: $S/stage{1,2}_records.jsonl (resumable); base rates: $S/base_rates_screen2.json (0 < p < 1 in stage 2).  No schedule line.
@@ -53,9 +53,9 @@ for l in open(sys.argv[1]):
     r = json.loads(l); by.setdefault((r["task"], r["test"]), []).append(r)
 surv = [tuple(x) for x in json.load(open(sys.argv[2]))]
 key = lambda o: (-sum(r["correct"] for r in by[o]), sum(r["finish"] == "length" for r in by[o]))   # solved once first, capped last
-order = sorted([o for o in surv if key(o)[1] < 2], key=key)   # capped twice: dropped (coordinator 10-30)
+order = sorted(surv, key=key)   # capped twice at 16k kept, last (coordinator 10-30 correction: 16k caps are normal for ~40k answers)
 json.dump([list(o) for o in order], open(sys.argv[3], "w"))
-print(f"stage 2: {len(order)} outputs; solved once in stage 1: {sum(key(o)[0] == -1 for o in order)}; capped twice dropped: {sum(key(o)[1] == 2 for o in surv)}")
+print(f"stage 2: {len(order)} outputs; solved once in stage 1: {sum(key(o)[0] == -1 for o in order)}; capped twice (last): {sum(key(o)[1] == 2 for o in order)}")
 PY
 echo "$(ct) stage 1 done" >> $LOG
 serve 64 || exit 1
