@@ -83,3 +83,11 @@ CPU oversubscription stall (10-31 00:15-00:46 CT):
 - Cost: each line's first step (about 45 min).
 - Repo kit fixed by the RL session (74889685): TT = nproc / NLINES, clamped 4-32.
 - GH200 never showed this because it runs one trainer on 72 cores.
+
+First full B300 step after the thread fix (K2, keep256 PASSK=2, step 1, 10-31 01:32 CT):
+- t_step 2437 s: rollout 1365 s (56%), train 847 s (35%; GPU busy 0.81, 406 grad tok/s, 344k grad tokens, peak 58 GiB), other about 225 s.
+- GH200 from-33 step 40 for comparison: t_step 4648 s, rollout 1343 s, train 3273 s.
+- So the B300 update is 3.9x faster, while rollout time is the same because it is tail-bound (mean_len 54k, 48% capped at 64k).
+- Outcomes: solved 0.30, wrong 0.19, no-grid 0.03, capped 0.48.
+- 64 samples per step (8 tasks x 8) = 64 lanes, so more lanes would not shorten a step.
+- Judge: base256 x3 on the B300 = 23/47 (first pass 21, 7.56M tokens; 18 at 2.5M, 20 at 4M, 23 at 6M). That matches the cloud box run, which reached 23 at 6M (26 at 8M).
