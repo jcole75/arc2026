@@ -2,7 +2,8 @@
 # keep192 FN RL on a B300 (2026-10-30, if Son's B300 arrives): q71_fnrl_check.sh with the GH200 schedule/claim/flock logic removed,
 # one GPU (GPU=0), A/R under /home/ubuntu as b300_transfer.sh lays them out, and the 10-30 recipe fixed (correct_len, soft length
 # penalty from 32k, capped -0.5, LR 5e-6, mixed groups, weighted sampler, cooldown 3, head 4k + tail 8k, segment 8192 = the GH200
-# autotune incumbent, no autotune).  The B300 is x86_64 sm_100: the trainer image is rebuilt here; run `smoke` before the bulk copy.
+# autotune incumbent, no autotune).  B300 = x86_64 sm_100, GB300 = aarch64 sm_103 (10-30): the trainer image is rebuilt here unless
+# `b300_transfer.sh images` loaded the GH200's (aarch64 only); run `smoke` before the bulk copy.
 # usage:
 #   bash q71_b300.sh smoke   # build the trainer image; tiny fla vs torch GDN forward+backward; serve keep192 for one request (needs
 #                            # only the 31 GB keep192 prune + staged code; skipped with a note if the prune is not here yet)
@@ -64,6 +65,8 @@ fi
 if [ "$MODE" = smoke ]; then
   nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader -i $GPU | tee -a $LOG
   build_image || { echo "$(ct) SMOKE FAIL: trainer image build" | tee -a $LOG; exit 1; }
+  # arch (10-30, GB300 = aarch64 + sm_103): the images carry generic sm_100 SASS (torch, vLLM's marlin MoE), which sm_103 runs
+  $TR "python3 -c \"import platform, torch, triton; print('arch', platform.machine(), 'torch', torch.__version__, 'cuda', torch.version.cuda, 'triton', triton.__version__, 'built', torch.cuda.get_arch_list(), 'device', torch.cuda.get_device_capability(0))\"" 2>&1 | tail -1 | tee -a $LOG
   # GDN: fla (native, Triton on sm_100) vs the trainer's torch_segmented reference, forward and input gradients, tiny bf16 tensors
   $TR "python3 - <<'EOF'
 import torch
