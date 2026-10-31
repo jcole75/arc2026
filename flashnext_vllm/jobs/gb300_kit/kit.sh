@@ -3,17 +3,25 @@
 #   bash kit.sh setup   # build the trainer image, download the base model (public HF repo, ~121 GB), prune it to keep192 (~31 GB),
 #                       # then the smoke check (arch + GDN parity + one served request); ends with "SETUP PASS" or "SETUP FAIL"
 #   bash kit.sh smoke   # the smoke check alone
-#   bash kit.sh run     # resume from the bundled adapter_stepN: tolerant rl_check gate once, then open-ended RL with crash relaunch
-#   bash kit.sh stop    # stop cleanly after the next saved step
-#   bash kit.sh pack    # out/return_<time>.tar: every new adapter_stepK (no optimizers) + the latest optimizer + rl_log.jsonl + logs
+#   bash kit.sh run LINE GPU [K=V ...]  # one RL line on one GPU: work/runs/LINE/rl (seeded from the bundled adapter_stepN on first
+#                       # use, resumed from its own last step after any interruption); tolerant rl_check gate once per line, then
+#                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT EXTRA (pool suffix, see README)
+#   bash kit.sh stop [LINE|all]          # stop cleanly after the next saved step
+#   bash kit.sh pack    # out/return_<time>.tar: every line's new adapter_stepK (no optimizers) + each line's latest optimizer + rl_log
+#                       # + logs, and summary.tsv (line, step, solved, capped, mean_len, t_rollout, t_train)
 # Derived from flashnext_vllm/jobs/gh200_fnrl/q71_b300.sh (the GH200 launcher minus scheduling); env: GPU (default 0), DOCKER
-# (default "docker"; e.g. DOCKER="sudo docker"), WORK (models/runs, default ./work), TPS/LANES (see README), HF_TOKEN (optional).
+# (default "docker"; e.g. DOCKER="sudo docker"), WORK (models/runs, default ./work), HF_TOKEN (optional), PER_LINE_GB (run_all.sh).
 set -u
 MODE=${1:?setup|smoke|run|stop|pack}
-KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; GPU=${GPU:-0}; DOCKER=${DOCKER:-docker}
-RLOUT=${RLOUT:-$A/runs/fnrl_k192_from33_20261030/rl}; STOPF=$RLOUT/STOP_B300; LOG=${LOG:-$A/runs/kit.txt}
+KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=${DOCKER:-docker}
+BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
+if [ "$MODE" = run ]; then
+  LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+else LINE=${LINE:-smoke}; GPU=${GPU:-0}; fi
+RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; mkdir -p $A/runs/$LINE
 HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; MASKN=keep192_reapsum_tau; PR=$A/models/albucino-${MASKN//_/-}
-PORT=18100; CS=arc2-fnrl-serve; CT=arc2-fnrl-train; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
+PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 cleanup() { $DOCKER rm -f $CS $CT >/dev/null 2>&1; }
 latest() { ls -d $RLOUT/adapter_step* 2>/dev/null | sed 's/.*step//' | sort -n | tail -1; }
@@ -48,7 +56,7 @@ serve() {
     --worker-extension-cls arc2_fnx_plugins.weight_sync.ArcWeightSync" >/dev/null
   local t0; t0=$(date +%s); until curl -sf http://127.0.0.1:$PORT/health >/dev/null; do sleep 15
     if [ $(( $(date +%s) - t0 )) -gt 2700 ] || ! $DOCKER ps -q -f name=$CS | grep -q .; then
-      $DOCKER logs $CS > $A/runs/kit_server_fail.log 2>&1; echo "$(ct) server failed (log $A/runs/kit_server_fail.log)" | tee -a $LOG; return 1; fi; done
+      $DOCKER logs $CS > $A/runs/$LINE/server_fail.log 2>&1; echo "$(ct) server failed (log $A/runs/$LINE/server_fail.log)" | tee -a $LOG; return 1; fi; done
   echo "$(ct) server ready $(( $(date +%s) - t0 )) s" | tee -a $LOG
 }
 
@@ -58,19 +66,34 @@ TR="$DOCKER run --rm --name $CT --gpus device=$GPU --ipc=host --network host -v 
 
 if [ "$MODE" = pack ]; then
   t=$(date +%m%d_%H%M); o=$KIT/out/return_$t; mkdir -p $o; base=$(cat $KIT/BASE_STEP)
-  for d in $(ls -d $RLOUT/adapter_step* | sort -V); do k=${d##*step}; [ "$k" -gt "$base" ] || continue
-    mkdir -p $o/adapter_step$k; cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/adapter_step$k/ 2>/dev/null; done
-  k=$(tail -1 $RLOUT/rl_log.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["step"])')
-  [ "$k" -gt "$base" ] && cp $RLOUT/adapter_step$k/optimizer.pt $o/adapter_step$k/
-  cp $RLOUT/rl_log.jsonl $RLOUT/autotune_state.json $LOG $o/ 2>/dev/null; gzip -c $A/runs/kit_fn_rl.log > $o/kit_fn_rl.log.gz 2>/dev/null
-  tar -C $KIT/out -cf $o.tar return_$t && rm -rf $o; echo "$(ct) packed $o.tar ($(du -h $o.tar | cut -f1)): steps $base+1..$k"; exit 0
+  printf 'line\tstep\tsolved\tcapped\tmean_len\tt_rollout\tt_train\tgrad_tok_s\tautotune_incumbent\n' > $o/summary.tsv
+  for L in $(ls $A/runs); do r=$A/runs/$L/rl; [ -f $r/rl_log.jsonl ] && [ $L != smoke ] || continue; mkdir -p $o/$L
+    for d in $(ls -d $r/adapter_step* | sort -V); do k=${d##*step}; [ "$k" -gt "$base" ] || continue
+      mkdir -p $o/$L/adapter_step$k; cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null; done
+    k=$(tail -1 $r/rl_log.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["step"])')
+    [ "$k" -gt "$base" ] && cp $r/adapter_step$k/optimizer.pt $o/$L/adapter_step$k/
+    cp $r/rl_log.jsonl $r/autotune_state.json $r/LINE_ENV $A/runs/$L/kit.txt $o/$L/ 2>/dev/null; gzip -c $A/runs/$L/fn_rl.log > $o/$L/fn_rl.log.gz 2>/dev/null
+    python3 - $L $r/rl_log.jsonl $r/autotune_state.json $base >> $o/summary.tsv <<'PY'
+import json, sys
+L, lp, ap, base = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+try: inc = json.load(open(ap)).get("incumbent")
+except Exception: inc = None
+for x in open(lp):
+    r = json.loads(x)
+    if r["step"] > base:
+        o = r.get("outcomes", {})
+        print("\t".join(map(str, [L, r["step"], round(o.get("solved", 0), 3), round(o.get("capped", 0), 3), round(r.get("mean_len", 0)),
+                                    r.get("t_rollout"), r.get("t_train"), r.get("grad_tok_s"), json.dumps(inc)])))
+PY
+  done
+  tar -C $KIT/out -cf $o.tar return_$t && rm -rf $o; echo "$(ct) packed $o.tar ($(du -h $o.tar | cut -f1))"; tar -xOf $o.tar return_$t/summary.tsv | column -t; exit 0
 fi
 
 if [ "$MODE" = setup ]; then
   command -v nvidia-smi >/dev/null && $DOCKER info >/dev/null 2>&1 || { echo "SETUP FAIL: need nvidia-smi and a working '$DOCKER' (set DOCKER=\"sudo docker\")"; exit 1; }
   echo "$(ct) setup: $(uname -m), $(nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader -i $GPU)" | tee -a $LOG
   df -h $A | tail -1 | tee -a $LOG   # needs ~200 GB free: 121 GB base + 31 GB prune + runs
-  $DOCKER pull $IMG_S >> $LOG 2>&1 || { echo "SETUP FAIL: docker pull $IMG_S"; exit 1; }
+  $DOCKER image inspect $IMG_S >/dev/null 2>&1 || $DOCKER pull $IMG_S >> $LOG 2>&1 || { echo "SETUP FAIL: docker pull $IMG_S"; exit 1; }   # loaded images are used as they are
   build_image >> $LOG 2>&1 || { echo "SETUP FAIL: trainer image build (log $LOG)"; exit 1; }
   mkdir -p $A/models
   if [ ! -f $HY/.complete ]; then   # public repo; HF_TOKEN only if set (rate limits)
@@ -96,11 +119,16 @@ PY
 fi
 
 if [ "$MODE" = stop ]; then
-  latest > $STOPF; echo "$(ct) stop requested at step $(latest): the run loop stops after the next saved step" | tee -a $LOG; exit 0
+  W=${2:-all}; for L in $(ls $A/runs); do [ "$W" = all ] || [ "$W" = $L ] || continue; r=$A/runs/$L/rl; [ -d $r ] && [ $L != smoke ] || continue
+    k=$(ls -d $r/adapter_step* 2>/dev/null | sed 's/.*step//' | sort -n | tail -1); echo $k > $r/STOP
+    echo "$(ct) $L: stop requested at step $k; it stops after the next saved step" | tee -a $A/runs/$L/kit.txt; done; exit 0
 fi
 
 if [ "$MODE" = smoke ]; then
-  nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader -i $GPU | tee -a $LOG
+  # host resources for run_all.sh: CPUs, RAM, every GPU's memory (a GH200 line held ~270 GB host RAM: vLLM sleep + PLE/engram
+  # offload + the trainer's offloader; the trainer used ~1 CPU core)
+  echo "$(ct) host: $(uname -m), $(nproc) CPUs, RAM $(awk '/MemTotal/{t=$2}/MemAvailable/{v=$2}END{printf "%.0f GB total, %.0f GB available", t/1e6, v/1e6}' /proc/meminfo)" | tee -a $LOG
+  nvidia-smi --query-gpu=index,name,compute_cap,memory.total,memory.used --format=csv,noheader | tee -a $LOG
   build_image || { echo "$(ct) SMOKE FAIL: trainer image build" | tee -a $LOG; exit 1; }
   # arch (10-30, GB300 = aarch64 + sm_103): the images carry generic sm_100 SASS (torch, vLLM's marlin MoE), which sm_103 runs
   $TR "python3 -c \"import platform, torch, triton; print('arch', platform.machine(), 'torch', torch.__version__, 'cuda', torch.version.cuda, 'triton', triton.__version__, 'built', torch.cuda.get_arch_list(), 'device', torch.cuda.get_device_capability(0))\"" 2>&1 | tail -1 | tee -a $LOG
@@ -138,31 +166,47 @@ EOF" 2>&1 | tail -6 | tee -a $LOG
   echo "$(ct) SMOKE FAIL: serve reply wrong or missing" | tee -a $LOG; exit 1
 fi
 
-[ "$MODE" = run ] || { echo "mode must be smoke, run or stop"; exit 2; }
+[ "$MODE" = run ] || { echo "mode must be setup, smoke, run, stop or pack"; exit 2; }
+P=$A/runs/$LINE/run.pid; [ -f $P ] && [ "$(cat $P)" != $$ ] && kill -0 $(cat $P) 2>/dev/null && { echo "$LINE is already running (pid $(cat $P))"; exit 1; }
+echo $$ > $P; echo $GPU > $A/runs/$LINE/GPU   # run_all.sh reads these to skip running lines and their GPUs
 rm -f $STOPF; build_image || exit 1
+if [ -z "$(latest)" ]; then   # first use of this line: copy the bundled step (adapter + optimizer + every groups.jsonl + rl_log); no
+  # autotune_state.json, so autotune re-tunes from the candidates on this GPU (the GH200 incumbent stays the fallback args below)
+  mkdir -p $RLOUT; cp -r $BASE/adapter_step* $RLOUT/; cp $BASE/rl_log.jsonl $RLOUT/
+  echo "$(ct) $LINE: seeded from bundled step $(latest)" | tee -a $LOG
+fi
 [ -n "$(latest)" ] || { echo "$(ct) no adapter_step in $RLOUT: the kit checkpoint is missing" | tee -a $LOG; exit 1; }
+EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA   # EXTRA=x uses pool$EXP.json, synth_pool$EXP_*.json, base_rates$EXP.json (the extended pool line)
+POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
+for f in $POOL $XC $XS $BR; do [ -f $f ] || { echo "$(ct) $LINE: missing $f" | tee -a $LOG; exit 1; }; done
+echo "LINE=$LINE GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
+cat $RLOUT/LINE_ENV >> $LOG
+[ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN (seeded at step $(latest), files ok, port $PORT); not starting"; exit 0; }
 trap cleanup EXIT
-CHK="pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u $R/rl_check.py \
+CHK="python3 -u $R/rl_check.py \
   --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/$MASKN.json --src $R/src \
   --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --tasks ${CHECK_TASKS:-135a2760,136b0064}"
 for i in $(seq ${ATTEMPTS:-1000}); do
   K0=$(latest); echo "$(ct) attempt $i: resuming from step $K0" | tee -a $LOG
   serve || { sleep 60; continue; }
   if [ "${SKIPCHECK:-0}" != 1 ]; then   # once per host: the GH200's pass does not carry over to new kernels
-    $TR "$CHK --tolerant --out $A/runs/kit_rl_check --sync-dir $A/runs/kit_sync_check" > $A/runs/kit_rl_check.log 2>&1
-    python3 -c "import json,sys; p=json.load(open('$A/runs/kit_rl_check/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" >> $LOG 2>&1 \
-      || { echo "$(ct) tolerant rl_check FAILED on this host: no RL (log $A/runs/kit_rl_check.log)" | tee -a $LOG; exit 2; }
+    $TR "$CHK --tolerant --out $A/runs/$LINE/rl_check --sync-dir $A/runs/$LINE/sync_check" > $A/runs/$LINE/rl_check.log 2>&1
+    python3 -c "import json,sys; p=json.load(open('$A/runs/$LINE/rl_check/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" >> $LOG 2>&1 \
+      || { echo "$(ct) tolerant rl_check FAILED on this GPU: no RL (log $A/runs/$LINE/rl_check.log)" | tee -a $LOG; exit 2; }
     echo "$(ct) rl_check passed" | tee -a $LOG; SKIPCHECK=1
   fi
-  $TR "pip install -q --target /tmp/tf518 transformers==5.18.0 --no-deps && PYTHONPATH=/tmp/tf518:$R/src python3 -u -m scripts.router_kd.fn_rl \
-    --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens 8192 --mask $R/masks/$MASKN.json \
+  # autotune ON (candidates + parity gate, re-tuned on this GPU from the fallback below = the GH200 incumbent); --save-every 1000: no
+  # 5.3 GB merged_stepK per step (rebuildable from the adapter with merge_lora_overlay.py)
+  $TR "python3 -u -m scripts.router_kd.fn_rl \
+    --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens 8192 --chunk 8192 --mask $R/masks/$MASKN.json \
+    --autotune $R/autotune_candidates_20261028b.json --autotune-samples 2 \
     --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
-    --outputs $R/pool.json --extra-challenges $R/synth_pool_20261025_challenges.json --extra-solutions $R/synth_pool_20261025_solutions.json \
-    --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py \
-    --out $RLOUT --steps ${STEPS:-200} --save-every 1 --tasks-per-step ${TPS:-8} --n 8 --max-tokens 65536 --pg-tokens headtail --pg-max-tokens 12288 \
+    --outputs $POOL --extra-challenges $XC --extra-solutions $XS \
+    --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py --seed ${SEED:-20261026} \
+    --out $RLOUT --steps ${STEPS:-200} --save-every 1000 --tasks-per-step ${TPS:-8} --n 8 --max-tokens 65536 --pg-tokens headtail --pg-max-tokens 12288 \
     --pg-head-tokens 4096 --len-soft-start ${LENSOFT:-32768} --len-penalty 0.5 --cap-penalty ${CAPPEN:-0.5} --train-groups mixed --reward-mode correct_len \
-    --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 3 --base-rates $R/base_rates.json \
-    --max-window 16384 --lr ${LR:-5e-6} --sync-path $A/runs/kit_sync/merged.safetensors" >> $A/runs/kit_fn_rl.log 2>&1 &
+    --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 3 --base-rates $BR \
+    --max-window 16384 --lr ${LR:-5e-6} --sync-path $A/runs/$LINE/sync/merged.safetensors" >> $A/runs/$LINE/fn_rl.log 2>&1 &
   TP=$!; stopped=0
   while kill -0 $TP 2>/dev/null; do
     k=$(latest)

@@ -18,29 +18,49 @@ This kit continues an RL run that has been going on a GH200. You run it on a GB3
 ## Steps
 
 ```
-bash setup.sh            # ~30-60 min, mostly the 121 GB download; ends with SETUP PASS or SETUP FAIL
-bash run.sh              # open-ended; run inside tmux/screen.  Log: work/runs/kit.txt (+ work/runs/kit_fn_rl.log)
-bash pack.sh             # any time: out/return_<time>.tar with the new steps -> send this file back
-bash stop.sh             # ends the run cleanly after the next saved step (run.sh then exits)
+bash setup.sh                              # ~30-60 min (mostly the 121 GB download); SETUP PASS / SETUP FAIL; loaded images are reused
+bash run.sh A1 0 SEED=1001                 # one RL line on GPU 0 (open-ended; run under nohup/tmux)
+bash run.sh A2 1 SEED=1002                 # a second line on GPU 1, and so on
+bash run_all.sh                            # or: launch the planned lines below, as many as host RAM fits; rerun after an interruption
+bash pack.sh                               # any time: out/return_<time>.tar with every line's new steps + summary.tsv -> send back
+bash stop.sh [LINE|all]                    # stop lines cleanly after their next saved step
 ```
 
-**`setup.sh`** does the following:
-- builds `arc/moeprune-train:v1` (vLLM 0.30 + fla 0.5.2 + transformers 5.18);
-- downloads `albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE` at revision `c6af9fee`. The repo is public; `HF_TOKEN` is used only if set. Rerun `setup` and the download resumes.
-- prunes to keep192 and checks the prune against the GH200's receipt (same mask hash, per-layer counts and bytes);
-- runs the smoke check: arch, fla vs torch GDN forward/backward parity, and one served request (it must answer 391).
+**`setup.sh`**: builds `arc/moeprune-train:v1` unless it is already loaded (vLLM 0.30 + fla 0.5.2 + transformers 5.18; `vllm/vllm-openai:v0.30.0`
+is pulled only if missing), downloads `albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE` at revision `c6af9fee` (public; `HF_TOKEN` only if set;
+rerun to resume), prunes to keep192 and checks the prune against the GH200's receipt, then runs the smoke check (host CPUs/RAM/GPUs, arch
+and torch build list, fla-vs-torch GDN parity, one served request that must answer 391).
 
-**`run.sh`** does the following:
-- serves the pruned model with vLLM (sleep mode on, 64 lanes, FP8 KV);
-- once per host, runs a tolerant HF-vs-vLLM logprob gate: sleep/wake, weight-sync identity, perturbation response, restore. If the gate fails it stops and does nothing else;
-- trains. After every step it saves `adapter_stepK/` (adapter + optimizer + groups.jsonl) and a line in `rl_log.jsonl`;
-- if the trainer or server dies, it relaunches from the last saved step automatically.
+**`run.sh LINE GPU [K=V ...]`**: one independent line pinned to one GPU, in `work/runs/LINE/rl` (own vLLM port 18100+GPU, own containers
+and logs). On first use the line is seeded with a copy of the bundled step N; after any interruption it resumes from its own last saved
+step (saves are atomic: a step is either complete or absent). Per line: a tolerant HF-vs-vLLM logprob gate once (stops the line if it
+fails), then training with crash relaunch. Autotune is on: the GDN training kernel settings are re-tuned on this GPU from the candidates
+file under a parity gate, with the GH200 winner (torch_segmented, segment 8192) as the fallback. Overrides: `SEED` (task draws and token
+selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `EXTRA` (extended pool files `pool_EXTRA.json` etc. in staged/).
 
-Training should end by **Sun 11-01 12:00 CST**. Our final entry needs a holdout check and a build after that. Run `bash stop.sh` around 11:00 CST, or we will ask.
+## Lines (run_all.sh, in launch order)
+
+| line | change from the step-39 recipe | why |
+|---|---|---|
+| A1, A2, A3 | seeds 1001-1003 | same recipe, independent draws: pick the best checkpoint of three |
+| B1, B2 | 16 tasks/step, 128 lanes, seeds 2001-2002 | lower-variance updates, same LR (loss is token-mean); half the updates per hour |
+| C | LR 1e-5 | faster movement for the short time left |
+| D | cap penalty 1.0 | stronger push against 64k-capped samples |
+| E | extended pool (NVARC puzzles screened on keep192) | only once `staged/pool_nvarc.json` etc. are delivered |
+
+Host RAM is the likely limit: a GH200 line held about 270 GB of host RAM (vLLM sleep mode, PLE/engram offload, the trainer's offloader).
+`run_all.sh` launches a line only if `MemAvailable` covers the per-line estimate + 15 %, re-measuring after each launch. The trainer
+uses about one CPU core; `rl_log.jsonl` records per step the GPU-busy fraction and CPU cores of the rollout and training phases and the
+rollout tail (time from the 90th-percentile request to the last).
+
+**Resume guarantee**: adapters, AdamW state (exp_avg, exp_avg_sq, step), the sampler's cooldown map, autotune state and the step log are
+restored exactly (tested bitwise against an uninterrupted run, including kills mid-save). Rollout *tokens* are not reproducible: vLLM's
+sampling and kernels differ by GPU, kernel choice and batch composition, so a resumed or GB300 step samples different tokens from the
+same state.
 
 ## What to send back
 
-Run `bash pack.sh` every 3 steps or so (and at the end), then send the newest `out/return_*.tar`. Each tar holds:
+Run `bash pack.sh` every 3 steps or so (and at the end), then send the newest `out/return_*.tar`. Each tar holds, per line (plus `summary.tsv`):
 - every step after N: `adapter.safetensors` + `adapter.json` + `groups.jsonl`, about 177 MB per step;
 - the latest step's `optimizer.pt` (350 MB), so we can resume elsewhere;
 - `rl_log.jsonl`, `autotune_state.json` and the logs.
@@ -70,7 +90,7 @@ The recipe is fixed in `kit.sh` and matches the run that produced step 39.
 - **Pool:** 122 ARC-AGI-2 eval outputs plus synthetic tasks. `holdout.json` is excluded: fn_rl refuses to start if any pool task is in it. Never train on it.
 - **No expert skipping** on the RL server. This keep192 line never used it.
 
-### Optional: `TPS=16 LANES=128 bash run.sh`
+### Lines B1/B2: `bash run.sh B1 <GPU> TPS=16 LANES=128`
 
 The policy-gradient loss is normalized by the total number of trained tokens, so 16 tasks per step gives the same expected gradient scale with lower variance. **The effective LR does not change.**
 
