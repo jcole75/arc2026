@@ -3,7 +3,9 @@
 # the GH200 RL (wrappers first, then containers; dir kept; the RL moves to the GB300 from step 40), then screen RL pool candidates on
 # the RL server stack: keep192 prune + merged_step40 overlay (arc_load, as the RL syncs it), no skip-4, direct_arm prompt + parser.
 #   stage 1: every target, n=2, 16k, T 0.6, top_p 1.0, 128 lanes -> drop outputs solved twice
-#   stage 2: the rest, n=4, 64k, T 0.6, 64 lanes, in order: solved once in stage 1, then unsolved uncapped, then capped
+#   stage 2: the rest minus capped-twice, n=4, 64k, T 0.6, 64 lanes, solved once in stage 1 first; hard stop after STAGE2_H (6) hours
+#            or at STAGE2_END (CT, e.g. "05:00"), whichever is first; every 2 h (and at the end) partial base rates + the merged pool
+#            files (build_pool.py, tag nvarc, <= 3 per family) are written to $S/pool_out and copied into the staged dir for line E
 # Records: $S/stage{1,2}_records.jsonl (resumable); base rates: $S/base_rates_screen2.json (0 < p < 1 in stage 2).  No schedule line.
 set -u
 R=/home/ubuntu/arc2026-staged/fnrl_20261025; A=/lambda/nfs/east-3/arc2026-drm; S=/home/ubuntu/rl_screen_20261030; LOG=$S/q100.txt
@@ -51,13 +53,38 @@ for l in open(sys.argv[1]):
     r = json.loads(l); by.setdefault((r["task"], r["test"]), []).append(r)
 surv = [tuple(x) for x in json.load(open(sys.argv[2]))]
 key = lambda o: (-sum(r["correct"] for r in by[o]), sum(r["finish"] == "length" for r in by[o]))   # solved once first, capped last
-order = sorted(surv, key=key)
+order = sorted([o for o in surv if key(o)[1] < 2], key=key)   # capped twice: dropped (coordinator 10-30)
 json.dump([list(o) for o in order], open(sys.argv[3], "w"))
-print(f"stage 2: {len(order)} outputs; solved once in stage 1: {sum(key(o)[0] == -1 for o in order)}, capped twice: {sum(key(o)[1] == 2 for o in order)}")
+print(f"stage 2: {len(order)} outputs; solved once in stage 1: {sum(key(o)[0] == -1 for o in order)}; capped twice dropped: {sum(key(o)[1] == 2 for o in surv)}")
 PY
 echo "$(ct) stage 1 done" >> $LOG
 serve 64 || exit 1
+merge() {   # partial base rates (complete outputs only: n = 4) + merged pool files; NVARC band folded in when $S/nvarc/ has its files
+  python3 - $S/stage2_records.jsonl $S/stage2_complete.jsonl <<'PY'
+import json, sys
+by = {}
+for l in open(sys.argv[1]):
+    r = json.loads(l); by.setdefault((r["task"], r["test"]), []).append(r)
+with open(sys.argv[2], "w") as f:
+    for rs in by.values():
+        if len(rs) >= 4:
+            f.write("".join(json.dumps(r) + "\n" for r in rs[:4]))
+PY
+  $CL summarize --records $S/stage2_complete.jsonl --out $S/base_rates_screen2.json >> $LOG 2>&1
+  NB=$S/base_rates_screen2.json; NC="$S/screen2_challenges.json"; NS="$S/forge_screen_solutions.json $S/arc2train_hard_solutions.json"
+  [ -f $S/nvarc/base_rates.json ] && { NB="$NB $S/nvarc/base_rates.json"; NC="$NC $S/nvarc/challenges.json"; NS="$NS $S/nvarc/solutions.json"; }
+  mkdir -p $S/pool_out
+  python3 $S/build_pool.py --staged $R --tag nvarc --new-challenges $NC --new-solutions $NS --new-base $NB --out $S/pool_out >> $LOG 2>&1 \
+    && cp $S/pool_out/*_nvarc*.json $S/pool_out/pool_nvarc.json $R/ 2>/dev/null && echo "$(ct) merged pool written (staged for line E)" >> $LOG
+}
+END=$(( $(date +%s) + ${STAGE2_H:-6} * 3600 )); [ -n "${STAGE2_END:-}" ] && { e2=$(TZ=America/Chicago date -d "${STAGE2_END}" +%s); [ $e2 -lt $(date +%s) ] && e2=$((e2 + 86400)); [ $e2 -lt $END ] && END=$e2; }
+echo "$(ct) stage 2 runs until $(TZ=America/Chicago date -d @$END '+%F %H:%M') CT" >> $LOG
 $CL sample $COMMON --targets $S/stage2_targets.json --out $S/stage2_records.jsonl --n 4 --max-tokens 65536 --temperature 0.6 --top-p 1.0 \
-  --concurrency 64 >> $LOG 2>&1
-$CL summarize --records $S/stage2_records.jsonl --out $S/base_rates_screen2.json >> $LOG 2>&1
+  --concurrency 64 >> $LOG 2>&1 &
+SP=$!; last=$(date +%s)
+while kill -0 $SP 2>/dev/null; do
+  [ $(date +%s) -ge $END ] && { kill $SP; echo "$(ct) stage 2 hard stop" >> $LOG; break; }
+  [ $(( $(date +%s) - last )) -ge 7200 ] && { merge; last=$(date +%s); }
+  sleep 60; done
+wait $SP 2>/dev/null; merge
 echo "$(ct) stage 2 done" >> $LOG
