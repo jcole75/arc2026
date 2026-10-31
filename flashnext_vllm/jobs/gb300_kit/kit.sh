@@ -5,7 +5,7 @@
 #   bash kit.sh smoke   # the smoke check alone
 #   bash kit.sh run LINE GPU [K=V ...]  # one RL line on one GPU: work/runs/LINE/rl (seeded from the bundled adapter_stepN on first
 #                       # use, resumed from its own last step after any interruption); tolerant rl_check gate once per line, then
-#                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT PGHEAD PGMAX PASSK RTEMP EXTRA
+#                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT PGHEAD PGMAX PASSK RTEMP COOLDOWN COOLDOWN_ON CHUNK SEGTOK MODEL EXTRA
 #   bash kit.sh stop [LINE|all]          # stop cleanly after the next saved step
 #   bash kit.sh eval LINE STEP [GPU] [MODEL=k256]  # x3 holdout judge on one saved step (STEP 0 = the base model; GPU default 7)
 #   bash kit.sh pack    # out/return_<time>.tar: every line's new adapter_stepK (no optimizers) + each line's latest optimizer + rl_log
@@ -18,7 +18,7 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = eval ]; then   # eval LINE STEP [GPU] [MODEL=k192|k256]: the x3 holdout judge on one saved step (STEP 0 = the base model)
   LINE=${2:?eval LINE STEP [GPU]}; STEP=${3:?eval LINE STEP [GPU]}; GPU=${4:-7}; shift $(( $# < 4 ? $# : 4 ))
   for kv in "$@"; do case $kv in MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
@@ -267,7 +267,7 @@ if [ -z "$(latest)" ] && [ $MODEL = k256 ]; then mkdir -p $RLOUT; echo 0 > $RLOU
 EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA   # EXTRA=x uses pool$EXP.json, synth_pool$EXP_*.json, base_rates$EXP.json (the extended pool line)
 POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
 for f in $POOL $XC $XS $BR; do [ -f $f ] || { echo "$(ct) $LINE: missing $f" | tee -a $LOG; exit 1; }; done
-echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
+echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} COOLDOWN=${COOLDOWN:-1000} COOLDOWN_ON=${COOLDOWN_ON:-correct} CHUNK=${CHUNK:-8192} SEGTOK=${SEGTOK:-8192} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
 cat $RLOUT/LINE_ENV >> $LOG
 k_=$(latest); [ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN ($MODEL $MASKN, from step ${k_:-0}, skip env [${SKIPENV}], files ok, port $PORT); not starting"; exit 0; }
 [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$(ct) $LINE: $PR is not pruned yet (run setup.sh)" | tee -a $LOG; exit 1; }
@@ -287,14 +287,14 @@ for i in $(seq ${ATTEMPTS:-1000}); do
   # autotune ON (candidates + parity gate, re-tuned on this GPU from the fallback below = the GH200 incumbent); --save-every 1000: no
   # 5.3 GB merged_stepK per step (rebuildable from the adapter with merge_lora_overlay.py)
   $TR "python3 -u -m scripts.router_kd.fn_rl \
-    --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens 8192 --chunk 8192 --mask $R/masks/$MASKN.json \
+    --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens ${SEGTOK:-8192} --chunk ${CHUNK:-8192} --mask $R/masks/$MASKN.json \
     --autotune $R/autotune_candidates_20261028b.json --autotune-samples 2 \
     --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
     --outputs $POOL --extra-challenges $XC --extra-solutions $XS \
     --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py --seed ${SEED:-20261026} \
     --out $RLOUT --steps ${STEPS:-200} --save-every 1000 --tasks-per-step ${TPS:-8} --n 8 --max-tokens 65536 --pg-tokens headtail --pg-max-tokens ${PGMAX:-12288} \
     --pg-head-tokens ${PGHEAD:-4096} --len-soft-start ${LENSOFT:-32768} --len-penalty 0.5 --cap-penalty ${CAPPEN:-0.5} --train-groups mixed --reward-mode correct_len \
-    --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 3 --base-rates $BR \
+    --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown ${COOLDOWN:-1000} --cooldown-on ${COOLDOWN_ON:-correct} --base-rates $BR \
     --passk-reward ${PASSK:-0} --rollout-temperature ${RTEMP:-1.0} --max-window 16384 --lr ${LR:-5e-6} --sync-path $A/runs/$LINE/sync/merged.safetensors" >> $A/runs/$LINE/fn_rl.log 2>&1 &
   TP=$!; stopped=0
   while kill -0 $TP 2>/dev/null; do
