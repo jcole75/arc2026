@@ -38,6 +38,22 @@ fails), then training with crash relaunch. Autotune is on: the GDN training kern
 file under a parity gate, with the GH200 winner (torch_segmented, segment 8192) as the fallback. Overrides: `SEED` (task draws and token
 selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `PGHEAD`/`PGMAX`, `EXTRA` (extended pool files `pool_EXTRA.json` etc. in staged/).
 
+## Judge (`eval.sh`, GPU 7)
+
+```
+bash eval.sh K1 3                 # x3 holdout on line K1's adapter_step3 (GPU 7 by default)
+bash eval.sh base256 0 7 MODEL=k256   # the keep256_reap base (step 0) on the same judge: the bar for k256 lines
+bash eval.sh base192 0 7          # the keep192 base; a k192 line's bundled step is: bash eval.sh P1 40
+```
+
+The box's x3 holdout, run here: the 47 holdout outputs, Son's finish scheduler (`h_variants_h2h_a.json`: attempts, second guess, tail
+pass with resume, adaptive cap), T 0.6, top_p 1.0, 64k cap, 98k context, seed 20261030, with the line's model settings (k256: skip-4).
+The adapter is merged into a dense overlay (`merge_lora_overlay.py`; bit-identical to the trainer's own merge, checked on step 40) and
+loaded with `arc_load`, as the RL sync does. Output `work/evals/<LINE>_s<STEP>/summary.json`: `submission_2att` (the harness's
+attempt_1/attempt_2, what Kaggle scores; = the box's x3 number), `first_pass`, and `at_budget` (solved at 2.5M-6M cumulative tokens,
+first two distinct grids per output). Checked on the box's records: keep256 26 / first pass 18, RL27 19 / 14, RL33 19 / 10,
+step 39 19 / 13. The judge never touches a line's trainer.
+
 ## Lines (run_all.sh, in launch order)
 
 Two models (`MODEL=`): `k192` (default) is keep192_reapsum_tau resumed from the bundled step, no expert skipping; `k256` is Son's entry

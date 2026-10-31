@@ -7,6 +7,7 @@
 #                       # use, resumed from its own last step after any interruption); tolerant rl_check gate once per line, then
 #                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT PGHEAD PGMAX PASSK RTEMP EXTRA
 #   bash kit.sh stop [LINE|all]          # stop cleanly after the next saved step
+#   bash kit.sh eval LINE STEP [GPU] [MODEL=k256]  # x3 holdout judge on one saved step (STEP 0 = the base model; GPU default 7)
 #   bash kit.sh pack    # out/return_<time>.tar: every line's new adapter_stepK (no optimizers) + each line's latest optimizer + rl_log
 #                       # + logs, and summary.tsv (line, step, solved, capped, mean_len, t_rollout, t_train)
 # Derived from flashnext_vllm/jobs/gh200_fnrl/q71_b300.sh (the GH200 launcher minus scheduling); env: GPU (default 0), DOCKER
@@ -18,8 +19,11 @@ BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only;
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
   for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+elif [ "$MODE" = eval ]; then   # eval LINE STEP [GPU] [MODEL=k192|k256]: the x3 holdout judge on one saved step (STEP 0 = the base model)
+  LINE=${2:?eval LINE STEP [GPU]}; STEP=${3:?eval LINE STEP [GPU]}; GPU=${4:-7}; shift $(( $# < 4 ? $# : 4 ))
+  for kv in "$@"; do case $kv in MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 else LINE=${LINE:-smoke}; GPU=${GPU:-0}; fi
-RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; mkdir -p $A/runs/$LINE
+RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; [ "$MODE" = eval ] || mkdir -p $A/runs/$LINE
 # MODEL (10-30): k192 = keep192_reapsum_tau resumed from the bundled step, no expert skipping (the RL line so far); k256 = Son's entry
 # mask keep256_reap with the entry's skip-4 on the server, from a fresh zero adapter.  A line keeps the MODEL it started with.
 [ -z "${MODEL:-}" ] && [ -f $RLOUT/LINE_ENV ] && MODEL=$(grep -o 'MODEL=[a-z0-9]*' $RLOUT/LINE_ENV | cut -d= -f2)
@@ -28,7 +32,7 @@ if [ -f $RLOUT/LINE_ENV ] && grep -q MODEL= $RLOUT/LINE_ENV && ! grep -q "MODEL=
 case $MODEL in k192) MASKN=keep192_reapsum_tau; SKIPENV="";; k256) MASKN=keep256_reap; SKIPENV="-e ARC2_FNX_SKIP_EXPERTS=4 -e ARC2_FNX_SKIP_MIN_ROWS=8";;
   *) echo "MODEL must be k192 or k256"; exit 2;; esac
 HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-${MASKN//_/-}
-PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
+PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; [ "$MODE" = eval ] && { CS=arc2-eval-serve-$GPU; CT=arc2-eval-none-$GPU; };   # eval never touches a line's trainer IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 cleanup() { $DOCKER rm -f $CS $CT >/dev/null 2>&1; }
 latest() { ls -d $RLOUT/adapter_step* 2>/dev/null | sed 's/.*step//' | sort -n | tail -1; }
@@ -178,6 +182,70 @@ EOF" 2>&1 | tail -6 | tee -a $LOG
   cleanup
   echo "$out" | grep -q 391 && { echo "$(ct) SMOKE OK (GDN + serve)" | tee -a $LOG; exit 0; }
   echo "$(ct) SMOKE FAIL: serve reply wrong or missing" | tee -a $LOG; exit 1
+fi
+
+if [ "$MODE" = eval ]; then
+  # x3 holdout judge (10-30, the box's x3h28): the 47 holdout outputs, Son's finish scheduler (h_variants_h2h_a.json), T 0.6, top_p 1.0,
+  # 64k cap, 98k context, seed 20261030, on the RL server stack with this line's MODEL settings; the adapter is merged into a dense
+  # overlay (merge_lora_overlay.py) and loaded with arc_load as the RL sync does. Writes $O/records.jsonl and $O/summary.json.
+  O=$A/evals/${LINE}_s$STEP; mkdir -p $O; LOG=$O/eval.txt
+  echo "$(ct) eval $LINE step $STEP on GPU $GPU ($MODEL $MASKN)" | tee -a $LOG
+  [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$(ct) $PR is not pruned (run setup.sh)" | tee -a $LOG; exit 1; }
+  OV=
+  if [ "$STEP" != 0 ]; then
+    AD=$RLOUT/adapter_step$STEP; [ -f $AD/adapter.safetensors ] || { echo "$(ct) no $AD" | tee -a $LOG; exit 1; }
+    OV=$O/merged.safetensors
+    [ -f $OV ] || $DOCKER run --rm -v $A:$A -v $R:$R:ro --entrypoint python3 $IMG_T $R/merge_lora_overlay.py $HY $AD $OV.tmp >> $LOG 2>&1 \
+      && mv $OV.tmp $OV || { [ -f $OV ] || { echo "$(ct) merge failed" | tee -a $LOG; exit 1; }; }
+  fi
+  LANES=64 serve || exit 1
+  trap cleanup EXIT
+  if [ -n "$OV" ]; then
+    r=$(curl -s -X POST http://127.0.0.1:$PORT/collective_rpc -H 'Content-Type: application/json' -d "{\"method\": \"arc_load\", \"args\": [\"$OV\"]}")
+    echo "$(ct) arc_load: ${r:0:200}" | tee -a $LOG; echo "$r" | grep -q tensors || { echo "$(ct) overlay load failed" | tee -a $LOG; exit 1; }
+  fi
+  VA=$(python3 -c "import json; print(' '.join(str(x) for x in json.load(open('$R/h_variants_h2h_a.json'))[0]['args']))")
+  $DOCKER run --rm --network host -v $A:$A -v $R:$R:ro --entrypoint python3 $IMG_T -u $R/direct_arm_ens.py \
+    --challenges $R/arc-agi-2_evaluation_challenges.json --targets $R/h_targets_holdout28.json --out $O/direct --base-url http://127.0.0.1:$PORT \
+    --model fnx --concurrency 47 --chain-tests --seed-base 20261030 --template $R/h_r64_base.txt --deadline-seconds 25200 $VA >> $LOG 2>&1
+  python3 - $O/direct/records.jsonl $R/arc-agi-2_evaluation_solutions.json $R/h_targets_holdout28.json $O/summary.json $LINE $STEP $MODEL <<'PY' | tee -a $LOG
+import collections, json, sys
+from pathlib import Path
+rp, sp, tp, op, line, step, model = sys.argv[1:8]
+sol, tg = json.load(open(sp)), [tuple(t) for t in json.load(open(tp))]
+R = [json.loads(l) for l in open(rp) if l.strip()]
+budgets = [2.5, 3.0, 4.0, 5.0, 6.0]
+cum, slots, curve, bi = 0.0, collections.defaultdict(list), {}, 0
+def two():   # the first two distinct grids per output, in completion order (the budget replay of docs/experiments 10-30)
+    return sum(1 for k, g in slots.items() if sol[k[0]][k[1]] in g[:2])
+for r in R:
+    cum += (r.get("usage") or {}).get("completion_tokens", 0) / 1e6
+    while bi < len(budgets) and cum > budgets[bi]:
+        curve[f"{budgets[bi]}M"] = two(); bi += 1
+    k, g = (r["task"], r["test_index"]), r.get("grid")
+    if g is not None and g not in slots[k]:
+        slots[k].append(g)
+while bi < len(budgets):
+    curve[f"{budgets[bi]}M"] = two(); bi += 1
+by = collections.defaultdict(list)
+for r in R:
+    by[(r["task"], r["test_index"])].append(r)
+first = any_ = 0
+for k, rs in by.items():   # as x3_breakdown.py: first record by (attempt, chain_step); "score_x3" = any record correct
+    rs.sort(key=lambda r: (r["attempt"], r.get("chain_step", 0)))
+    first += rs[0].get("grid") == sol[k[0]][k[1]]
+    any_ += any(r.get("grid") == sol[k[0]][k[1]] for r in rs)
+sub = Path(rp).parent / "submission.json"
+subm = None
+if sub.exists():   # the harness's own attempt_1 / attempt_2 per test input (what Kaggle would score)
+    S = json.load(open(sub))
+    subm = sum(1 for t, j in tg if t in S and j < len(S[t]) and sol[t][j] in (S[t][j].get("attempt_1"), S[t][j].get("attempt_2")))
+out = {"line": line, "step": int(step), "model": model, "score_x3": any_, "submission_2att": subm, "first_two_grids": two(), "of": len(tg),
+       "first_pass": first, "tokens_M": round(cum, 2), "at_budget": curve, "records": len(R)}
+json.dump(out, open(op, "w"), indent=1)
+print(json.dumps(out))
+PY
+  cp $O/direct/records.jsonl $O/records.jsonl 2>/dev/null; exit 0
 fi
 
 [ "$MODE" = run ] || { echo "mode must be setup, smoke, run, stop or pack"; exit 2; }
