@@ -33,6 +33,9 @@ def main():
     ap.add_argument("--admission", action="store_true",
                     help="KV admission guard on every request (--admission-kv-high 0.85 --admission-floor 32 --admission-cooldown 90, "
                          "box kvgate-on vs kvgate-off, 10-30)")
+    ap.add_argument("--eos-bias", type=float, default=None,
+                    help="logit bias on Flash-Next's end-of-turn ids (<|im_end|> 248046, <|endoftext|> 248044) on every request, e.g. -3 "
+                         "(Jack 31-Oct: fixes no-grid stops; keep192 RL holdout no-grid 10.6%% -> 2.7%%, EV2 14.1 -> 16.4)")
     ap.add_argument("--name", help="kernel slug/title (default by mode)")
     ap.add_argument("--nvarc", action="store_true",
                     help="base on Son's 46.39 NVARC + FN r64 notebook (same branch, arc2026-nvarc38-fnx-r64-v030-20261026) instead of "
@@ -78,7 +81,12 @@ def main():
                "SAMPLING_ARGS = [\"--temperature\", str(TEMPERATURE), \"--top-p\", str(TOP_P)]\n"
                + ("# Lattice, 30-Oct: hold new requests while mean KV usage over the DP engines is above 85% (box kvgate A/B)\n"
                   "SAMPLING_ARGS += [\"--admission-kv-high\", \"0.85\", \"--admission-floor\", \"32\", \"--admission-cooldown\", \"90\"]\n"
-                  if a.admission else "") + "\n\n"
+                  if a.admission else "")
+               + ("# Lattice, 31-Oct (Jack): bias the end-of-turn tokens so turns do not end mid-reasoning without a grid\n"
+                  "EOS_BIAS_IDS = Path(\"/kaggle/working/eos_bias_ids.json\")\n"
+                  "EOS_BIAS_IDS.write_text(json.dumps({\"tokens\": {\"248046\": \"<|im_end|>\", \"248044\": \"<|endoftext|>\"}}))\n"
+                  f"SAMPLING_ARGS += [\"--logit-bias-ids\", str(EOS_BIAS_IDS), \"--logit-bias\", \"{a.eos_bias}\"]\n"
+                  if a.eos_bias is not None else "") + "\n\n"
                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg) \\\n"
                "        + SAMPLING_ARGS\n")
