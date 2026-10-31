@@ -99,8 +99,13 @@ def main():
                   "EOS_BIAS_IDS.write_text(json.dumps({\"tokens\": {\"248046\": \"<|im_end|>\", \"248044\": \"<|endoftext|>\"}}))\n"
                   f"SAMPLING_ARGS += [\"--logit-bias-ids\", str(EOS_BIAS_IDS), \"--logit-bias\", \"{a.eos_bias}\"]\n"
                   if a.eos_bias is not None else "")
-               + ("# Jack, 31-Oct: third attempt where the first two agree, then full passes over all; two most-voted grids\n"
-                  "SAMPLING_ARGS += [\"--vote-slots\", \"--agree-then-passes\"]\n" if a.agree_then_passes else "") + "\n\n"
+               + ("# Jack, 31-Oct: third attempt where the first two agree, then full passes over all; two most-voted grids.\n"
+                  "# Only on clients that run the finish tail (the visible acceptance client has no tail and the flags need one).\n"
+                  "ENSEMBLE_ARGS = [\"--vote-slots\", \"--agree-then-passes\"]\n\n\n"
+                  "def _with_ensemble(argv):\n"
+                  "    i = argv.index(\"--tail-priority\") if \"--tail-priority\" in argv else -1\n"
+                  "    return argv + ENSEMBLE_ARGS if i >= 0 and argv[i + 1] == \"finish\" else argv\n"
+                  if a.agree_then_passes else "") + "\n\n"
                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg) \\\n"
                "        + SAMPLING_ARGS\n")
@@ -118,6 +123,13 @@ def main():
                           "import os as _os\n"
                           "# Lattice, 31-Oct: server-side stop-token bias on Son's r64v2 stack (a request logit_bias is rejected with MTP)\n"
                           f"_os.environ['FNX_STACK_LOGIT_BIAS'] = {a.stack_bias!r}\n"))
+        if a.agree_then_passes:   # wrap the main client and the speed check (the C26 client already carries the tail flags)
+            pairs[0] = (pairs[0][0], pairs[0][1].replace(   # the flags go on the final argv (hidden: after the tail flags;
+                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n",   # visible: none, no tail)
+                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
+                "    return _with_ensemble(_client_command(py, bundle, panel, direct, cfg, hidden, now, deadline))\n\n\n"
+                "def _client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"))
+            pairs[1] = (pairs[1][0], pairs[1][1].replace(" + SAMPLING_ARGS\n", " + SAMPLING_ARGS\n    speed = _with_ensemble(speed)\n"))
         for o, n in pairs:
             assert body.count(o) == 1, o[:70]
             body = body.replace(o, n)
