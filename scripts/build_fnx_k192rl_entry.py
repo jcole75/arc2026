@@ -66,6 +66,11 @@ def main():
                     help="base notebook without a visible-skip header (e.g. a build_fnx_only_ensemble_entry.py --eos-bias -3 rehearsal copy)")
     ap.add_argument("--tail-tries", type=int, default=None,
                     help="direct_tail_max_tries (Jack 31-Oct: no stop point, keep retrying while there is time)")
+    ap.add_argument("--v2-bundle", default=None,
+                    help="Son's r64v2 stack bundle dataset (e.g. jcole75/arc2fnx-r64v2-bundle: r64 bundle + r64v2_config.py as s48_config.py + "
+                         "the 1254183f plugins wheel) in place of sonphamorg/arc2fnx-r64-bundle; sets FNX_STACK_UTIL 0.95, FNX_STACK_SKIP 0 and "
+                         "FNX_STACK_LOGIT_BIAS (server-side stop-token bias) before the runtime imports the stack config")
+    ap.add_argument("--logit-bias", default="248046:-3;248044:-3", help="with --v2-bundle: FNX_STACK_LOGIT_BIAS ('' = off)")
     a = ap.parse_args()
     overlay_ds = a.overlay_ds or ("jcole75/arc2fnx-k256-rl-overlay" if a.k256 else OVERLAY_DS)
     new_head = NEW
@@ -94,6 +99,13 @@ def main():
     head, body = src(c27).split("\n", 1)
     new = body
     swaps = [(OLD, new_head), (OLD_PRUNE, NEW_PRUNE)]
+    if a.v2_bundle:   # knobs read by r64v2_config.py at import (Son, 1254183f); c27 imports it after this line
+        envs = {"FNX_STACK_UTIL": "0.95", "FNX_STACK_SKIP": "0"} | ({"FNX_STACK_LOGIT_BIAS": a.logit_bias} if a.logit_bias else {})
+        swaps.append(("import c26_flashnext_vllm_runtime as c26\n",
+                      "import c26_flashnext_vllm_runtime as c26\n"
+                      "import os as _os\n"
+                      "# Lattice, 31-Oct: Son's r64v2 stack knobs (util 0.95 for keep192, no skip-4, server-side stop-token bias)\n"
+                      + "".join(f"_os.environ[{k!r}] = {v!r}\n" for k, v in envs.items())))
     if a.no_skip:
         swaps.append(("**LOAD_ENV, **s48_config.server_env(bundle))",
                       "**LOAD_ENV, **{k: v for k, v in s48_config.server_env(bundle).items() if not k.startswith(\"ARC2_FNX_SKIP\")})"))
@@ -118,6 +130,9 @@ def main():
         put(first, h + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
     meta["kernel_sources"] = [k for k in meta["kernel_sources"] if k != OVERLAY_KERNEL]
     meta["dataset_sources"] = meta["dataset_sources"] + [overlay_ds]
+    if a.v2_bundle:
+        assert "sonphamorg/arc2fnx-r64-bundle" in meta["dataset_sources"]
+        meta["dataset_sources"] = [a.v2_bundle if d == "sonphamorg/arc2fnx-r64-bundle" else d for d in meta["dataset_sources"]]
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
     meta.update(id=f"jcole75/{name}", title=name, code_file=f"{name}.ipynb", keywords=["gpu"])

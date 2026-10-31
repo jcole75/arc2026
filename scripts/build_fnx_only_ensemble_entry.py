@@ -36,6 +36,10 @@ def main():
     ap.add_argument("--eos-bias", type=float, default=None,
                     help="logit bias on Flash-Next's end-of-turn ids (<|im_end|> 248046, <|endoftext|> 248044) on every request, e.g. -3 "
                          "(Jack 31-Oct: fixes no-grid stops; keep192 RL holdout no-grid 10.6%% -> 2.7%%, EV2 14.1 -> 16.4)")
+    ap.add_argument("--v2-bundle", default=None,
+                    help="Son's r64v2 stack bundle (e.g. jcole75/arc2fnx-r64v2-bundle) in place of sonphamorg/arc2fnx-r64-bundle; sets "
+                         "FNX_STACK_LOGIT_BIAS (server-side stop-token bias, works with MTP) before the runtime imports the stack config")
+    ap.add_argument("--stack-bias", default="248046:-3;248044:-3", help="with --v2-bundle: FNX_STACK_LOGIT_BIAS ('' = off)")
     ap.add_argument("--name", help="kernel slug/title (default by mode)")
     ap.add_argument("--nvarc", action="store_true",
                     help="base on Son's 46.39 NVARC + FN r64 notebook (same branch, arc2026-nvarc38-fnx-r64-v030-20261026) instead of "
@@ -97,7 +101,14 @@ def main():
         new3 = ('            "--tail-max-tries", str(cfg.get("direct_tail_max_tries", 2))] \\\n'
                 '        + ([\"--vote-slots\", \"--extra-on-disagree\", \"--followup-on-agree\", \"--full-passes\", '
                 'str(cfg.get("direct_full_passes\", 2))] if cfg.get("direct_ensemble_vote") else [])\n')
-        for o, n in ((old, new), (old2, new2), (old3, new3)):
+        pairs = [(old, new), (old2, new2), (old3, new3)]
+        if a.v2_bundle and a.stack_bias:   # read by r64v2_config.server_env (Son, 1254183f); s48_config is imported later
+            pairs.append(("import c26_flashnext_vllm_runtime as c26\n",
+                          "import c26_flashnext_vllm_runtime as c26\n"
+                          "import os as _os\n"
+                          "# Lattice, 31-Oct: server-side stop-token bias on Son's r64v2 stack (a request logit_bias is rejected with MTP)\n"
+                          f"_os.environ['FNX_STACK_LOGIT_BIAS'] = {a.stack_bias!r}\n"))
+        for o, n in pairs:
             assert body.count(o) == 1, o[:70]
             body = body.replace(o, n)
         return body
@@ -125,6 +136,9 @@ def main():
         put(first, head + "\n" + notebook_visible_skip.HEADER.replace("{marker}", notebook_visible_skip.MARKER) + sep + rest)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False))
+    if a.v2_bundle:
+        assert "sonphamorg/arc2fnx-r64-bundle" in meta["dataset_sources"]
+        meta["dataset_sources"] = [a.v2_bundle if d == "sonphamorg/arc2fnx-r64-bundle" else d for d in meta["dataset_sources"]]
     meta.update(id=f"jcole75/{name}", title=name, code_file=f"{name}.ipynb", keywords=["gpu"])
     (out_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
     subprocess.run([sys.executable, str(ROOT / "scripts/check_inline_checksums.py"), str(out_dir / f"{name}.ipynb")], check=True)
