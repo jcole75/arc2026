@@ -153,10 +153,15 @@ def dp_allreduce(params, a, step: int, weight: float) -> float:
         mt = d / ".members.json"
         mt.write_text(json.dumps({"members": members, "waited_s": round(time.time() - t0)}))
         os.replace(mt, mf)
-    else:
+    else:   # fail closed: a dead rank 0 must not hang the others forever (Codex review 10-31)
+        t0 = time.time()
         while not mf.exists():
+            if time.time() - t0 > 2 * a.dp_timeout:
+                raise SystemExit(f"dp: rank 0 wrote no members.json for step {step} in {2 * a.dp_timeout} s; exiting")
             time.sleep(2)
     info = json.loads(mf.read_text())
+    if a.dp_rank not in info["members"]:   # this rank's grads arrived after rank 0 closed the step: its state would diverge
+        raise SystemExit(f"dp: rank {a.dp_rank} missed step {step} (members {info['members']}); relaunch rejoins from rank 0")
     tot, acc = 0.0, None
     for r in info["members"]:
         x = torch.load(d / f"rank{r}.pt")
