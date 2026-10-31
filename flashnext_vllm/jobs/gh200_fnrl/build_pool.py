@@ -1,6 +1,6 @@
 """Merge screened RL pool candidates into the files fn_rl reads (2026-10-30): pool_<tag>.json, synth_pool_<tag>_{challenges,solutions}.json,
-base_rates_<tag>.json.  Keeps the old pool's eval outputs; adds every screened output with 0 < p < 1; dedupes by task id; at most
---max-per-family outputs per family over old synth + new (ranked by p(1-p), so the most informative stay).  Family: the Forge/synth
+base_rates_<tag>.json.  Keeps the whole old pool (eval + synth: a strict superset of what the other lines train on); adds screened
+outputs with 0 < p < 1, deduped by output id, at most --max-per-family NEW outputs per family (ranked by p(1-p)).  Family: the Forge/synth
 name without its instance suffix (syn_<family>_<hex12>, syn_<family>_<family>-sN-NNNNNN); an ARC task id is its own family.
 
   python3 build_pool.py --staged STAGED --tag nvarc --new-challenges C.json [..] --new-solutions S.json [..] --new-base B.json [..]
@@ -75,13 +75,11 @@ def main():
     missing = sorted(o for o in cand if o.rpartition(":")[0] not in ev and (o.rpartition(":")[0] not in CH or o.rpartition(":")[0] not in SOL))
     if missing:
         raise SystemExit(f"{len(missing)} outputs have no challenge/solution, e.g. {missing[:3]}")
-    keep, by_fam = [], collections.defaultdict(list)
+    old = set(pool["outputs"])
+    keep, by_fam = sorted(old), collections.defaultdict(list)   # the old pool is exempt from the family cap (coordinator 10-30)
     for o in cand:
-        t = o.rpartition(":")[0]
-        if t in ev:
-            keep.append(o)
-        else:
-            by_fam[family(t)].append(o)
+        if o not in old:
+            by_fam[family(o.rpartition(":")[0])].append(o)
     dropped = 0
     for fam, os_ in by_fam.items():
         info = lambda o: cand[o]["p"] * (1 - cand[o]["p"]) if cand[o] else 0.0  # noqa: E731
@@ -98,7 +96,7 @@ def main():
             nb[o] = new[o]
     np_ = dict(pool)
     np_.update(outputs=keep, updated=time.strftime("%Y-%m-%d %H:%M"), extended={
-        "rule": f"old pool + screened outputs with 0 < p < 1 (keep192 RL step-40 stack, T 0.6), <= {a.max_per_family} per family",
+        "rule": f"old pool (all) + screened outputs with 0 < p < 1 (keep192 RL step-40 stack, T 0.6), <= {a.max_per_family} new per family",
         "new_base_files": [str(f) for f in a.new_base]})
     (out / f"pool_{a.tag}.json").write_text(json.dumps(np_, indent=1) + "\n")
     (out / f"synth_pool_{a.tag}_challenges.json").write_text(json.dumps(xch) + "\n")
