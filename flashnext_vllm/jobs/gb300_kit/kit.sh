@@ -9,6 +9,9 @@
 #   bash kit.sh stop [LINE|all]          # stop cleanly after the next saved step
 #   bash kit.sh eval LINE STEP [GPU] [MODEL=k256]  # x3 holdout judge on one saved step (STEP 0 = the base model; GPU default 7)
 #   bash kit.sh serve LINE GPU [LANES=320] [MODEL=k256]  # a bare RL server for lane_sweep.py (no trainer); docker rm -f to stop
+#   bash kit.sh gen LINE GPU [LANES=320] [MODEL=k192] [SEED=n] [MAXTOK=65536] [MAXREADY=n]  # async RL (10-31): a server + fn_rl_gen.py
+#                       # writing finished groups to work/queue/ready and loading each newly published version in flight; crash relaunch
+#   bash kit.sh run LINE GPU ASYNC=1 DP=N DPRANK=r AG=8 [STALE=4] ...  # an async trainer rank: no server, claims groups from work/queue
 #   bash kit.sh pack    # out/return_<time>.tar: every line's new adapter_stepK (no optimizers) + each line's latest optimizer + rl_log
 #                       # + logs, and summary.tsv (line, step, solved, capped, mean_len, t_rollout, t_train)
 # Derived from flashnext_vllm/jobs/gh200_fnrl/q71_b300.sh (the GH200 launcher minus scheduling); env: GPU (default 0), DOCKER
@@ -19,7 +22,10 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*|CKPT=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*|CKPT=*|ASYNC=*|AG=*|STALE=*|STEPS=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+elif [ "$MODE" = gen ]; then   # gen LINE GPU [K=V]: async answer generator (server + fn_rl_gen.py)
+  LINE=${2:?gen LINE GPU}; GPU=${3:?gen LINE GPU}; shift 3
+  for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*|SEED=*|MAXTOK=*|MAXREADY=*|RTEMP=*|EXTRA=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = serve ]; then   # serve LINE GPU [LANES=n] [MODEL=k192|k256] [UTIL=x]: a bare RL server (no trainer), e.g. for lane_sweep.py
   LINE=${2:?serve LINE GPU}; GPU=${3:?serve LINE GPU}; shift 3
   for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
@@ -196,6 +202,31 @@ EOF" 2>&1 | tail -6 | tee -a $LOG
   echo "$(ct) SMOKE FAIL: serve reply wrong or missing" | tee -a $LOG; exit 1
 fi
 
+Q=$A/queue   # async RL queue shared by every generator and trainer rank on this host
+if [ "$MODE" = gen ]; then
+  [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$PR is not pruned (run setup.sh)"; exit 1; }
+  P=$A/runs/$LINE/run.pid; [ -f $P ] && [ "$(cat $P)" != $$ ] && kill -0 $(cat $P) 2>/dev/null && { echo "$LINE is already running (pid $(cat $P))"; exit 1; }
+  echo $$ > $P; echo $GPU > $A/runs/$LINE/GPU; mkdir -p $Q; rm -f $Q/STOP_GEN; build_image || exit 1
+  EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA
+  POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
+  CG=arc2-fnrl-gen-$LINE; trap "cleanup; $DOCKER rm -f $CG >/dev/null 2>&1" EXIT
+  export LANES=${LANES:-320}
+  echo "$(ct) gen $LINE on GPU $GPU: $MODEL, $LANES lanes, cap ${MAXTOK:-65536}, seed ${SEED:-7100}" | tee -a $LOG
+  for i in $(seq ${ATTEMPTS:-1000}); do
+    serve || { sleep 60; continue; }
+    $DOCKER rm -f $CG >/dev/null 2>&1
+    $DOCKER run --rm --name $CG --network host -v $A:$A -v $R:$R:ro -w $R/src -e PYTHONPATH=$R/src -e PYTHONDONTWRITEBYTECODE=1 -e OMP_NUM_THREADS=2 \
+      --entrypoint python3 $IMG_T -u -m scripts.router_kd.fn_rl_gen --server http://127.0.0.1:$PORT --queue $Q \
+      --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json --outputs $POOL \
+      --extra-challenges $XC --extra-solutions $XS --holdout $R/holdout.json --base-rates $BR --template $R/arcprize_system_prompt.txt \
+      --direct-arm $R/direct_arm.py --n 8 --lanes $LANES --max-tokens ${MAXTOK:-65536} --temperature ${RTEMP:-1.0} --seed ${SEED:-7100} \
+      --max-ready ${MAXREADY:-0} --stop-file $Q/STOP_GEN >> $A/runs/$LINE/gen.log 2>&1
+    rc=$?; [ -f $Q/STOP_GEN ] && break
+    echo "$(ct) fn_rl_gen ended rc=$rc without a stop; relaunching" | tee -a $LOG; cleanup; sleep 30
+  done
+  echo "$(ct) gen $LINE done" | tee -a $LOG; exit 0
+fi
+
 if [ "$MODE" = serve ]; then
   [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$PR is not pruned (run setup.sh)"; exit 1; }
   serve || exit 1
@@ -297,7 +328,8 @@ CHK="python3 -u $R/rl_check.py \
   --challenges $R/arc-agi-2_evaluation_challenges.json --template $R/arcprize_system_prompt.txt --tasks ${CHECK_TASKS:-135a2760,136b0064}"
 for i in $(seq ${ATTEMPTS:-1000}); do
   K0=$(latest); echo "$(ct) attempt $i: resuming from step $K0" | tee -a $LOG
-  serve || { sleep 60; continue; }
+  if [ "${ASYNC:-0}" = 1 ]; then SKIPCHECK=1   # async trainer rank: the generators own the servers (gate passed on this host 10-31)
+  else serve || { sleep 60; continue; }; fi
   if [ "${SKIPCHECK:-0}" != 1 ]; then   # once per host: the GH200's pass does not carry over to new kernels
     $TR "$CHK --tolerant --out $A/runs/$LINE/rl_check --sync-dir $A/runs/$LINE/sync_check" > $A/runs/$LINE/rl_check.log 2>&1
     python3 -c "import json,sys; p=json.load(open('$A/runs/$LINE/rl_check/rl_check.json'))['pass']; print(p); sys.exit(0 if all(p.values()) else 1)" >> $LOG 2>&1 \
@@ -310,6 +342,7 @@ for i in $(seq ${ATTEMPTS:-1000}); do
     --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens ${SEGTOK:-8192} --chunk ${CHUNK:-8192} --mask $R/masks/$MASKN.json \
     $([ "${AUTOTUNE:-1}" = 1 ] && echo --autotune $R/autotune_candidates_20261028b.json --autotune-samples 2) \
     $DPARGS $([ "${CKPT:-1}" = 0 ] && echo --no-ckpt) \
+    $([ "${ASYNC:-0}" = 1 ] && echo --async-queue $Q --async-groups ${AG:-8} --async-max-stale ${STALE:-4}) \
     --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
     --outputs $POOL --extra-challenges $XC --extra-solutions $XS \
     --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py --seed ${SEED:-20261026} \

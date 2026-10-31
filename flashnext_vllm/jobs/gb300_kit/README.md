@@ -51,6 +51,20 @@ then every rank sums the same files in rank order and takes the same clip + Adam
 rest; `AUTOTUNE=1` to override). `pack.sh` ships rank 0's adapters + optimizer and every rank's rl_log and groups. Per step the model
 sees 8 x TPS x 8 answers (TPS=24: 1,536).
 
+## Asynchronous RL (`run_async.sh`, 10-31)
+
+```
+bash run_async.sh NGEN=3 NTRAIN=5 LANES=320 MAXTOK=65536 AG=8 STALE=4     # G0..G2 generate on GPUs 0-2, D0..D4 train on GPUs 3-7
+nohup python3 monitor.py --work work > work/monitor.out 2>&1 &            # dashboard: ssh -L 8090:127.0.0.1:8090 HOST, open /dashboard.html
+bash kit.sh stop all; touch work/queue/STOP_GEN                          # stop: trainers after their next update, generators after in-flight
+```
+
+Generators (`kit.sh gen`) each run a server and `fn_rl_gen.py`: LANES answers in flight, every finished group of 8 goes to
+`work/queue/ready/` tagged with the weights version it started on, and each newly published version is loaded in flight. Trainer
+ranks (`kit.sh run ... ASYNC=1`) run no server: they claim AG groups per update in total (split across ranks), drop groups more than
+STALE versions old, average gradients as in `run_dp.sh`, and rank 0 publishes merged weights to `work/queue/weights/` after each update.
+Trainers start first; generators wait for the starting weights. The trainer and generator logs are `work/runs/{D*,G*}/fn_rl.log` and `gen.log`.
+
 ## Judge (`eval.sh`, GPU 7)
 
 ```
