@@ -5,7 +5,7 @@
 #   bash kit.sh smoke   # the smoke check alone
 #   bash kit.sh run LINE GPU [K=V ...]  # one RL line on one GPU: work/runs/LINE/rl (seeded from the bundled adapter_stepN on first
 #                       # use, resumed from its own last step after any interruption); tolerant rl_check gate once per line, then
-#                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT PGHEAD PGMAX EXTRA (see README)
+#                       # open-ended RL with crash relaunch.  K=V overrides: SEED TPS LANES LR CAPPEN LENSOFT PGHEAD PGMAX PASSK RTEMP EXTRA
 #   bash kit.sh stop [LINE|all]          # stop cleanly after the next saved step
 #   bash kit.sh pack    # out/return_<time>.tar: every line's new adapter_stepK (no optimizers) + each line's latest optimizer + rl_log
 #                       # + logs, and summary.tsv (line, step, solved, capped, mean_len, t_rollout, t_train)
@@ -17,7 +17,7 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 else LINE=${LINE:-smoke}; GPU=${GPU:-0}; fi
 RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; mkdir -p $A/runs/$LINE
 HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; MASKN=keep192_reapsum_tau; PR=$A/models/albucino-${MASKN//_/-}
@@ -66,7 +66,7 @@ TR="$DOCKER run --rm --name $CT --gpus device=$GPU --ipc=host --network host -v 
 
 if [ "$MODE" = pack ]; then
   t=$(date +%m%d_%H%M); o=$KIT/out/return_$t; mkdir -p $o; base=$(cat $KIT/BASE_STEP)
-  printf 'line\tstep\tsolved\tcapped\tmean_len\tt_rollout\tt_train\tgrad_tok_s\tautotune_incumbent\n' > $o/summary.tsv
+  printf 'line\tstep\tsolved\tcapped\tmean_len\tpass2\tdistinct_grids\tt_rollout\tt_train\tgrad_tok_s\tautotune_incumbent\n' > $o/summary.tsv
   for L in $(ls $A/runs); do r=$A/runs/$L/rl; [ -f $r/rl_log.jsonl ] && [ $L != smoke ] || continue; mkdir -p $o/$L
     for d in $(ls -d $r/adapter_step* | sort -V); do k=${d##*step}; [ "$k" -gt "$base" ] || continue
       mkdir -p $o/$L/adapter_step$k; cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null; done
@@ -83,7 +83,7 @@ for x in open(lp):
     if r["step"] > base:
         o = r.get("outcomes", {})
         print("\t".join(map(str, [L, r["step"], round(o.get("solved", 0), 3), round(o.get("capped", 0), 3), round(r.get("mean_len", 0)),
-                                    r.get("t_rollout"), r.get("t_train"), r.get("grad_tok_s"), json.dumps(inc)])))
+                                    r.get("diversity", {}).get("pass2"), r.get("diversity", {}).get("distinct_grids"), r.get("t_rollout"), r.get("t_train"), r.get("grad_tok_s"), json.dumps(inc)])))
 PY
   done
   tar -C $KIT/out -cf $o.tar return_$t && rm -rf $o; echo "$(ct) packed $o.tar ($(du -h $o.tar | cut -f1))"; tar -xOf $o.tar return_$t/summary.tsv | column -t; exit 0
@@ -182,7 +182,7 @@ fi
 EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA   # EXTRA=x uses pool$EXP.json, synth_pool$EXP_*.json, base_rates$EXP.json (the extended pool line)
 POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
 for f in $POOL $XC $XS $BR; do [ -f $f ] || { echo "$(ct) $LINE: missing $f" | tee -a $LOG; exit 1; }; done
-echo "LINE=$LINE GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
+echo "LINE=$LINE GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
 cat $RLOUT/LINE_ENV >> $LOG
 [ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN (seeded at step $(latest), files ok, port $PORT); not starting"; exit 0; }
 trap cleanup EXIT
@@ -209,7 +209,7 @@ for i in $(seq ${ATTEMPTS:-1000}); do
     --out $RLOUT --steps ${STEPS:-200} --save-every 1000 --tasks-per-step ${TPS:-8} --n 8 --max-tokens 65536 --pg-tokens headtail --pg-max-tokens ${PGMAX:-12288} \
     --pg-head-tokens ${PGHEAD:-4096} --len-soft-start ${LENSOFT:-32768} --len-penalty 0.5 --cap-penalty ${CAPPEN:-0.5} --train-groups mixed --reward-mode correct_len \
     --early-stop-step 0 --paired-stop-step 0 --sampler weighted --zero-var-cooldown 3 --base-rates $BR \
-    --max-window 16384 --lr ${LR:-5e-6} --sync-path $A/runs/$LINE/sync/merged.safetensors" >> $A/runs/$LINE/fn_rl.log 2>&1 &
+    --passk-reward ${PASSK:-0} --rollout-temperature ${RTEMP:-1.0} --max-window 16384 --lr ${LR:-5e-6} --sync-path $A/runs/$LINE/sync/merged.safetensors" >> $A/runs/$LINE/fn_rl.log 2>&1 &
   TP=$!; stopped=0
   while kill -0 $TP 2>/dev/null; do
     k=$(latest)

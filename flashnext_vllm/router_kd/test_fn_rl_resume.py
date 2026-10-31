@@ -170,6 +170,20 @@ def main() -> int:
     bad4 = same_state(ref, lost, 4)
     print(json.dumps({"resume_diffs": [len(bad2)] + bad2[:4], "kill_midsave_diffs": [len(bad3)] + bad3[:4], "kill_prelog_diffs": [len(bad4)] + bad4[:4]}))
     assert not bad2 and not bad3 and not bad4
+    # 5. --passk-reward 2: an incorrect sample in a group with c of n correct gets + c / (n - 1) on top of its length shaping
+    pk = tmp / "passk"
+    assert fn_rl.main(common + ["--out", str(pk), "--steps", "1", "--passk-reward", "2"]) == 0
+    worst = 0.0
+    for line in (pk / "adapter_step1" / "groups.jsonl").read_text().splitlines():
+        g = json.loads(line)
+        c = sum(x["reward"] for x in g)
+        for x in g:
+            if not x["reward"]:
+                base_r = -0.5 if x["outcome"] == "capped" else 0.0
+                worst = max(worst, abs(x["r"] - (base_r + c / (len(g) - 1))))
+    div = json.loads((pk / "rl_log.jsonl").read_text().splitlines()[0])["diversity"]
+    print(json.dumps({"passk_max_err": worst, "diversity": div}))
+    assert worst < 1e-9 and 0 <= div["pass1"] <= div["pass2"] <= 1
     srv.shutdown()
     print("fn_rl resume test OK", tmp)
     return 0

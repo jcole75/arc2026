@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import hashlib
 import math
 import os
 import random
@@ -378,6 +379,12 @@ def main(argv=None) -> int:
     p.add_argument("--rollouts", type=Path, default=None, help="pre-sampled groups for the first step (jsonl)")
     p.add_argument("--sync-path", type=Path, default=Path("/tmp/arc2_fnrl/merged.safetensors"))
     p.add_argument("--rollout-timeout", type=int, default=14400)
+    p.add_argument("--rollout-temperature", type=float, default=1.0,
+                   help="rollout sampling temperature (10-30 diversity lines): != 1.0 samples off-policy w.r.t. the T=1 log-probs trained on")
+    p.add_argument("--passk-reward", type=int, default=0,
+                   help="pass@k reward transform (PKPO-style, binary correctness; 0 = off): an incorrect sample in a group of n with c correct "
+                        "gets + 1 - C(n-1-c, k-1) / C(n-1, k-1) (the share of k-subsets containing it that are solved), so groups the "
+                        "model already solves often get a small correct-vs-wrong gap and stop being sharpened (k=2 = ARC's two attempts)")
     p.add_argument("--rollout-seed", action="store_true",
                    help="per-request vLLM seed = f(--seed, step, batch slot): rollouts are a function of (seed, step) on the same server "
                         "stack and batch (10-30, resume audit); off by default (seeded sampling is slower in vLLM, and tokens still differ "
@@ -467,7 +474,7 @@ def main(argv=None) -> int:
             j, (t, i) = j_o
             o = (t, i)
             body = {"model": a.served_name, "messages": [{"role": "user", "content": da.build_prompt(template, CH[t], i)}],
-                    "max_tokens": a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "n": a.n, "return_token_ids": True,
+                    "max_tokens": a.max_tokens, "temperature": a.rollout_temperature, "top_p": 0.95, "top_k": 20, "n": a.n, "return_token_ids": True,
                     "chat_template_kwargs": {"reasoning_effort": a.effort}}
             if a.rollout_seed:
                 body["seed"] = (a.seed * 1_000_003 + step * 1009 + j) % 2**31
@@ -495,7 +502,8 @@ def main(argv=None) -> int:
                 content = c["message"].get("content") or ""
                 grid = da.parse_grid(content) if c.get("finish_reason") == "stop" else None
                 g.append({"output": f"{t}:{i}", "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason"),
-                          "reward": float(grid is not None and grid == SOL[t][i]), "has_grid": grid is not None})
+                          "reward": float(grid is not None and grid == SOL[t][i]), "has_grid": grid is not None,
+                          "grid_h": hashlib.sha1(json.dumps(grid).encode()).hexdigest()[:10] if grid is not None else None})
             groups.append(g)
         return groups
 
@@ -647,6 +655,23 @@ def main(argv=None) -> int:
             else:
                 pen = -a.len_penalty if capped else soft
             s["len_pen"], s["r"] = pen, s["reward"] + pen
+        if a.passk_reward:
+            k_ = a.passk_reward
+            for g in groups:
+                n_, c_ = len(g), int(sum(x["reward"] for x in g))
+                for x in g:
+                    if not x["reward"] and n_ > 1:
+                        x["r"] += 1 - math.comb(n_ - 1 - c_, k_ - 1) / math.comb(n_ - 1, k_ - 1)
+        # diversity readout (10-30: RL raised pass@1 but not pass@k): unbiased pass@1/@2 per group, distinct committed grids
+        st = []
+        for g in groups:
+            n_, c_ = len(g), int(sum(x["reward"] for x in g))
+            gh = [x.get("grid_h") for x in g if x.get("grid_h")]
+            wh = [x.get("grid_h") for x in g if x.get("grid_h") and not x["reward"]]
+            st.append((c_ / n_, 1 - math.comb(n_ - c_, 2) / math.comb(n_, 2) if n_ > 1 else c_, len(set(gh)), len(set(wh))))
+        if st:
+            rec["diversity"] = {"pass1": round(sum(x[0] for x in st) / len(st), 3), "pass2": round(sum(x[1] for x in st) / len(st), 3),
+                                "distinct_grids": round(sum(x[2] for x in st) / len(st), 2), "distinct_wrong_grids": round(sum(x[3] for x in st) / len(st), 2)}
         rec["samples"] = len(samples)
         rec["reward"] = sum(s["reward"] for s in samples) / max(1, len(samples))
         rec["shaped_reward"] = sum(s["r"] for s in samples) / max(1, len(samples))
@@ -794,7 +819,7 @@ def main(argv=None) -> int:
         torch.save(opt.state_dict(), dt / "optimizer.pt")
         with (dt / "groups.jsonl").open("w") as fh:  # what this step trained on (rewards, lengths), for analysis
             for g in groups:
-                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish", "outcome")} | {"len": len(s["ids"])} for s in g]) + "\n")
+                fh.write(json.dumps([{k: s[k] for k in ("output", "reward", "r", "finish", "outcome")} | {"len": len(s["ids"]), "grid_h": s.get("grid_h")} for s in g]) + "\n")
         if (step + 1) % a.save_every == 0 or step + 1 == a.steps:
             from scripts.router_kd import checkpoint as ck  # noqa: PLC0415
 
