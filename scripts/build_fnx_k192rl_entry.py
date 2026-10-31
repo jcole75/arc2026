@@ -62,6 +62,10 @@ def main():
     ap.add_argument("--no-skip", action="store_true",
                     help="serve without the bundle's skip-experts refill (ARC2_FNX_SKIP_*): Lattice 31-Oct x3 holdout28, keep192 RL "
                          "step 40 scored 16-21 without it vs 11-15 with it at matched budgets")
+    ap.add_argument("--base", type=Path, default=BASE,
+                    help="base notebook without a visible-skip header (e.g. a build_fnx_only_ensemble_entry.py --eos-bias -3 rehearsal copy)")
+    ap.add_argument("--tail-tries", type=int, default=None,
+                    help="direct_tail_max_tries (Jack 31-Oct: no stop point, keep retrying while there is time)")
     a = ap.parse_args()
     overlay_ds = a.overlay_ds or ("jcole75/arc2fnx-k256-rl-overlay" if a.k256 else OVERLAY_DS)
     new_head = NEW
@@ -74,7 +78,7 @@ def main():
         assert new_head != NEW and "self.s48.MASK" in new_head
     name = a.name
     out_dir = ROOT / "kernels" / name.replace("-", "_")  # kernels/ is git-ignored
-    nb, meta = json.loads(BASE.read_text()), json.loads(BASE_META.read_text())
+    nb, meta = json.loads(a.base.read_text()), json.loads(BASE_META.read_text())
     cells = nb["cells"]
     src = lambda c: "".join(c["source"])
     put = lambda c, s: c.__setitem__("source", s.splitlines(keepends=True))
@@ -105,6 +109,8 @@ def main():
     # prefetch-join fix); room for it in setup and in the visible rehearsal's clock
     swap(settings_cell, "'server_startup_seconds': 3000,", "'server_startup_seconds': 4800,  # Lattice 30-Oct: prune + RL merge at load")
     swap(settings_cell, "'visible_max_seconds': 4200,", "'visible_max_seconds': 6000,  # Lattice 30-Oct: the load above")
+    if a.tail_tries is not None:
+        swap(settings_cell, "'direct_tail_max_tries': 3,", f"'direct_tail_max_tries': {a.tail_tries},  # Jack 31-Oct: keep retrying while there is time")
     if a.visible_skip:
         first = next(c for c in cells if c["cell_type"] == "code")
         h, sep, rest = src(first).partition("\n\n\ndef atomic_json")
