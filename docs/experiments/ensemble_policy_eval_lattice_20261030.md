@@ -61,3 +61,33 @@ account (speed check: 64 lanes, KV 0.85, 0 preemptions, 6 min, early in the run 
 660–760 tok/s for it at depth on 4x L4 boxes (10-22). Over about 11 h that is roughly 800–1,300 tok/s, or about 90–150k
 tokens per output on about 344 hidden outputs. Read the 120k column: policies are still within 0.2/172 there. At 170k,
 4 attempts + vote + stop-on-agree leads the entry policy by 2.2 (inside the intervals).
+
+## Fix after comparing with Codex (19:20 CT)
+
+Codex found that `chain_step` indexes chained test inputs (a task's later tests asked in the same conversation), not
+follow-ups. My pool had treated chain_step > 0 as a follow-up and dropped those main answers. Fixed in the script. The pool
+is now 1,940 mains, and 134/172 outputs have at least one correct one. Rerun (150 draws):
+
+| Policy | 45k | 60k | 85k | 120k | 170k |
+|---|---|---|---|---|---|
+| A-like (entry) | 59.6 | 76.0 | 86.4 | 97.8 | 106.2 |
+| 4 attempts, vote, stop on agree, no follow-ups | 61.6 | 76.5 | 87.4 | 98.5 | 108.4 |
+| … + small tasks first | 61.0 | 76.5 | 87.4 | 98.5 | 108.4 |
+| … + cap 64k, no resume | 60.1 | 72.4 | 83.2 | 92.6 | 102.3 |
+| … + cap 56k, no resume | 53.8 | 62.6 | 72.5 | 80.6 | 87.0 |
+
+All levels are up about 2–3, and the reading is unchanged.
+
+## Comparison with Codex (ensemble_policy_eval_codex_20261030.md)
+
+- **Agree:** inside the Kaggle budget the attempt policy moves the score by a few outputs at most, and every interval
+  includes zero. Voting, three full passes and extra attempts on disagreement don't pay. Hard caps hurt a lot (Codex: hard
+  64k −8 at 60k, hard 48k −24), so keep the 64k cap with the resume. Small tasks first helps only at very low budgets.
+- **Differ, and the difference reconciles:** I found inline follow-ups slightly negative at 45k. Codex keeps follow-ups
+  but runs them after every output's first answer ("coverage first") and skips the ones that can't fill a slot. That gives
+  +3.4 [−1, +9] at 60k, −0.5 at 85k and +0.9 [0, +3] at 120k. Their cost is the delay to coverage, and deferring them
+  removes that delay. It needs a client edit (no flag yet).
+- **At the corrected budget** (entry stack 1,317 tok/s → about 90–150k per output), both analyses put every reasonable
+  policy within about 1–2/172 of the entry's. **Recommendation for the final entry: keep Son's finish scheduler (arm A)
+  unchanged.** The only candidate change is Codex's follow-up usefulness gate (+0.9 [0, +3] at 120k). It's a code change in
+  the final entry and would need a rehearsal, so it's not worth the risk unless it's tested tonight.

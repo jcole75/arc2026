@@ -34,7 +34,7 @@ def pool():
                 continue   # never ran (vote-skipped / window end)
             truth = json.dumps(SOL[k[0]][k[1]])
             g = gkey(r.get('grid')) if r.get('parsed') or r.get('grid') else None
-            is_follow = bool(r.get('chain_step')) or bool(r.get('second_guess')) or bool(r.get('tail_followup'))
+            is_follow = bool(r.get('second_guess')) or bool(r.get('tail_followup'))  # chain_step indexes chained test inputs (Codex 10-30), not follow-ups
             if r.get('resumed') and k in last:
                 m = last[k]; m['tok'] += tok; m['grid'] = g; m['ok'] = g == truth; m['capped'] = r.get('finish') == 'length'
                 continue
