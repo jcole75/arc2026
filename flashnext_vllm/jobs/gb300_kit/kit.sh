@@ -79,7 +79,7 @@ TR="$DOCKER run --rm --name $CT --gpus device=$GPU --ipc=host --network host -v 
 if [ "$MODE" = pack ]; then
   t=$(date +%m%d_%H%M); o=$KIT/out/return_$t; mkdir -p $o; base=$(cat $KIT/BASE_STEP)
   printf 'line\tstep\tsolved\tcapped\tmean_len\tpass2\tdistinct_grids\tt_rollout\tt_train\tgrad_tok_s\tautotune_incumbent\n' > $o/summary.tsv
-  for L in $(ls $A/runs); do r=$A/runs/$L/rl; [ -f $r/rl_log.jsonl ] && [ $L != smoke ] || continue; mkdir -p $o/$L
+  for L in $(ls $A/runs); do r=$A/runs/$L/rl; [ -s $r/rl_log.jsonl ] && [ $L != smoke ] || continue; mkdir -p $o/$L   # -s: a fresh k256 line has no step yet
     base=$(cat $r/BASE_STEP 2>/dev/null || cat $KIT/BASE_STEP)
     for d in $(ls -d $r/adapter_step* | sort -V); do k=${d##*step}; [ "$k" -gt "$base" ] || continue
       mkdir -p $o/$L/adapter_step$k; cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null; done
