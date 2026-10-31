@@ -13,7 +13,7 @@ cd $R; cp arc-agi-2_evaluation_challenges.json arc-agi-2_evaluation_solutions.js
   safetensors_raw.py arc2_fnx_plugins-*.whl arc2_fnx_dptp_entry-*.whl autotune_candidates_20261028b.json $B/staged/
 cp pool_nvarc.json synth_pool_nvarc_challenges.json synth_pool_nvarc_solutions.json base_rates_nvarc.json $B/staged/ 2>/dev/null || true   # line E, once delivered
 cp masks/keep192_reapsum_tau.json $B/staged/masks/; cp $A/models/albucino-keep192-reapsum-tau/PRUNE_RECEIPT.json $B/staged/PRUNE_RECEIPT_gh200.json
-J=/home/ubuntu/gb300_kit_src/judge; cp $J/direct_arm_ens.py $J/h_r64_base.txt $J/h_targets_holdout28.json $J/h_variants_h2h_a.json $J/merge_lora_overlay.py $B/staged/   # eval.sh judge
+J=/home/ubuntu/gb300_kit_src/judge; cp $J/direct_arm_ens.py $J/h_r64_base.txt $J/h_targets_holdout28.json $J/h_variants_h2h_a.json $J/merge_lora_overlay.py $J/h_eos_bias_ids.json $B/staged/   # eval.sh judge
 cp masks/keep256_reap.json $B/staged/masks/; cp $A/models/albucino-keep256-reap/PRUNE_RECEIPT.json $B/staged/PRUNE_RECEIPT_k256_gh200.json   # MODEL=k256 lines
 rsync -a --exclude __pycache__ --exclude 'test_*' src/ $B/staged/src/
 D=$B/work/runs/fnrl_k192_from33_20261030/rl

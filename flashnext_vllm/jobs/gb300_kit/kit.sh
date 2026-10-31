@@ -25,7 +25,7 @@ elif [ "$MODE" = serve ]; then   # serve LINE GPU [LANES=n] [MODEL=k192|k256] [U
   for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = eval ]; then   # eval LINE STEP [GPU] [MODEL=k192|k256]: the x3 holdout judge on one saved step (STEP 0 = the base model)
   LINE=${2:?eval LINE STEP [GPU]}; STEP=${3:?eval LINE STEP [GPU]}; GPU=${4:-7}; shift $(( $# < 4 ? $# : 4 ))
-  for kv in "$@"; do case $kv in MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in MODEL=*|EOS=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 else LINE=${LINE:-smoke}; GPU=${GPU:-0}; fi
 RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; [ "$MODE" = eval ] || mkdir -p $A/runs/$LINE
 # MODEL (10-30): k192 = keep192_reapsum_tau resumed from the bundled step, no expert skipping (the RL line so far); k256 = Son's entry
@@ -224,6 +224,8 @@ if [ "$MODE" = eval ]; then
     echo "$(ct) arc_load: ${r:0:200}" | tee -a $LOG; echo "$r" | grep -q tensors || { echo "$(ct) overlay load failed" | tee -a $LOG; exit 1; }
   fi
   VA=$(python3 -c "import json; print(' '.join(str(x) for x in json.load(open('$R/h_variants_h2h_a.json'))[0]['args']))")
+  # EOS=-3 (10-31): client-side logit bias on <|im_end|>/<|endoftext|> on every request (as h_variants_h2h_a_eos3.json)
+  [ -n "${EOS:-}" ] && VA="$VA --logit-bias-ids $R/h_eos_bias_ids.json --logit-bias $EOS" && O=${O}_eos${EOS#-} && mkdir -p $O && LOG=$O/eval.txt
   $DOCKER run --rm --network host -v $A:$A -v $R:$R:ro --entrypoint python3 $IMG_T -u $R/direct_arm_ens.py \
     --challenges $R/arc-agi-2_evaluation_challenges.json --targets $R/h_targets_holdout28.json --out $O/direct --base-url http://127.0.0.1:$PORT \
     --model fnx --concurrency 47 --chain-tests --seed-base 20261030 --template $R/h_r64_base.txt --deadline-seconds 25200 $VA >> $LOG 2>&1
