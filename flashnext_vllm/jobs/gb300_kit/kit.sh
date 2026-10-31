@@ -22,10 +22,10 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*|CKPT=*|ASYNC=*|AG=*|STALE=*|STEPS=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*|CKPT=*|ASYNC=*|AG=*|STALE=*|STEPS=*|SKIP=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = gen ]; then   # gen LINE GPU [K=V]: async answer generator (server + fn_rl_gen.py)
   LINE=${2:?gen LINE GPU}; GPU=${3:?gen LINE GPU}; shift 3
-  for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*|SEED=*|MAXTOK=*|MAXREADY=*|RTEMP=*|EXTRA=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*|SEED=*|MAXTOK=*|MAXREADY=*|RTEMP=*|EXTRA=*|SKIP=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = serve ]; then   # serve LINE GPU [LANES=n] [MODEL=k192|k256] [UTIL=x]: a bare RL server (no trainer), e.g. for lane_sweep.py
   LINE=${2:?serve LINE GPU}; GPU=${3:?serve LINE GPU}; shift 3
   for kv in "$@"; do case $kv in LANES=*|MODEL=*|UTIL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
@@ -42,6 +42,7 @@ if [ -f $RLOUT/LINE_ENV ] && grep -q MODEL= $RLOUT/LINE_ENV && ! grep -q "MODEL=
 case $MODEL in k192) MASKN=keep192_reapsum_tau; SKIPENV="";; k256) MASKN=keep256_reap; SKIPENV="-e ARC2_FNX_SKIP_EXPERTS=4 -e ARC2_FNX_SKIP_MIN_ROWS=8";;
   full) MASKN=none; SKIPENV="";;   # the unpruned hybrid (all 512 experts; eval/serve only)
   *) echo "MODEL must be k192, k256 or full"; exit 2;; esac
+[ "${SKIP:-}" = 0 ] && SKIPENV=""   # SKIP=0 (10-31): keep256 without skip-4, as the r64v2 entries serve it (FNX_STACK_SKIP=0)
 HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-${MASKN//_/-}; [ $MODEL = full ] && PR=$HY
 PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; [ "$MODE" = eval ] && { CS=arc2-eval-serve-$GPU; CT=arc2-eval-none-$GPU; }; [ "$MODE" = serve ] && CT=arc2-serve-none-$GPU   # eval never touches a line's trainer
 IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
