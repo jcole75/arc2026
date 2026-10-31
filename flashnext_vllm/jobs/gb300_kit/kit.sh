@@ -17,10 +17,17 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 else LINE=${LINE:-smoke}; GPU=${GPU:-0}; fi
 RLOUT=$A/runs/$LINE/rl; STOPF=$RLOUT/STOP; LOG=$A/runs/$LINE/kit.txt; mkdir -p $A/runs/$LINE
-HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; MASKN=keep192_reapsum_tau; PR=$A/models/albucino-${MASKN//_/-}
+# MODEL (10-30): k192 = keep192_reapsum_tau resumed from the bundled step, no expert skipping (the RL line so far); k256 = Son's entry
+# mask keep256_reap with the entry's skip-4 on the server, from a fresh zero adapter.  A line keeps the MODEL it started with.
+[ -z "${MODEL:-}" ] && [ -f $RLOUT/LINE_ENV ] && MODEL=$(grep -o 'MODEL=[a-z0-9]*' $RLOUT/LINE_ENV | cut -d= -f2)
+MODEL=${MODEL:-k192}
+if [ -f $RLOUT/LINE_ENV ] && grep -q MODEL= $RLOUT/LINE_ENV && ! grep -q "MODEL=$MODEL " $RLOUT/LINE_ENV; then echo "$LINE was started with $(grep -o 'MODEL=[a-z0-9]*' $RLOUT/LINE_ENV)"; exit 2; fi
+case $MODEL in k192) MASKN=keep192_reapsum_tau; SKIPENV="";; k256) MASKN=keep256_reap; SKIPENV="-e ARC2_FNX_SKIP_EXPERTS=4 -e ARC2_FNX_SKIP_MIN_ROWS=8";;
+  *) echo "MODEL must be k192 or k256"; exit 2;; esac
+HY=$A/models/albucino-w4a16-fp8ple-c6af9fee; PR=$A/models/albucino-${MASKN//_/-}
 PORT=$((18100 + GPU)); CS=arc2-fnrl-serve-$LINE; CT=arc2-fnrl-train-$LINE; IMG_S=vllm/vllm-openai:v0.30.0; IMG_T=arc/moeprune-train:v1
 ct() { TZ=America/Chicago date '+%F %H:%M:%S'; }
 cleanup() { $DOCKER rm -f $CS $CT >/dev/null 2>&1; }
@@ -46,7 +53,7 @@ serve() {
   cleanup
   $DOCKER run -d --name $CS --gpus "device=$GPU" --ipc=host --network host -v $A:$A -v $R:$R:ro \
     -e VLLM_SERVER_DEV_MODE=1 -e VLLM_PLE_CPU_OFFLOAD=1 -e OMP_NUM_THREADS=4 -e ARC2_FNX_LOAD_DIAG=1 -e ARC2_FNX_QSA_FP8KV=1 \
-    -e ARC2_FNX_PER_LAYER_EXPERTS=1 -e VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128 -e HF_HUB_OFFLINE=1 \
+    -e ARC2_FNX_PER_LAYER_EXPERTS=1 -e VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=128 -e HF_HUB_OFFLINE=1 $SKIPENV \
     --entrypoint bash $IMG_S -c "pip install -q --no-deps $R/arc2_fnx_plugins-*.whl $R/arc2_fnx_dptp_entry-*.whl && \
     exec python3 -m vllm.entrypoints.openai.api_server --model $PR --tokenizer $PR --served-model-name fnx --host 127.0.0.1 --port $PORT \
     --dtype bfloat16 --tensor-parallel-size 1 --distributed-executor-backend mp --language-model-only --max-model-len 98304 \
@@ -68,6 +75,7 @@ if [ "$MODE" = pack ]; then
   t=$(date +%m%d_%H%M); o=$KIT/out/return_$t; mkdir -p $o; base=$(cat $KIT/BASE_STEP)
   printf 'line\tstep\tsolved\tcapped\tmean_len\tpass2\tdistinct_grids\tt_rollout\tt_train\tgrad_tok_s\tautotune_incumbent\n' > $o/summary.tsv
   for L in $(ls $A/runs); do r=$A/runs/$L/rl; [ -f $r/rl_log.jsonl ] && [ $L != smoke ] || continue; mkdir -p $o/$L
+    base=$(cat $r/BASE_STEP 2>/dev/null || cat $KIT/BASE_STEP)
     for d in $(ls -d $r/adapter_step* | sort -V); do k=${d##*step}; [ "$k" -gt "$base" ] || continue
       mkdir -p $o/$L/adapter_step$k; cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null; done
     k=$(tail -1 $r/rl_log.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["step"])')
@@ -104,16 +112,19 @@ snapshot_download('albucino/Qwen3.8-Flash-Next-W4A16-FP8PLE', revision='c6af9fee
                   allow_patterns=['*.safetensors', '*.json', '*.jinja', '*.txt'], max_workers=16)" >> $LOG 2>&1 && touch $HY/.complete \
       || { echo "SETUP FAIL: model download (log $LOG; rerun setup to resume)"; exit 1; }
   fi
-  if [ ! -f $PR/PRUNE_RECEIPT.json ]; then   # CPU only, ~1-2 min; the GH200 prune's receipt is in staged/ to compare against
-    $DOCKER run --rm -v $A/models:$A/models -v $R:$R:ro --entrypoint python3 $IMG_S $R/prune_experts.py $HY $R/masks/$MASKN.json $PR --allow-uneven >> $LOG 2>&1 \
-      || { echo "SETUP FAIL: prune (log $LOG)"; exit 1; }
+  for mk in keep192_reapsum_tau:PRUNE_RECEIPT_gh200.json keep256_reap:PRUNE_RECEIPT_k256_gh200.json; do   # both models, ~1 min each (CPU)
+  M_=${mk%%:*}; RC=${mk#*:}; P_=$A/models/albucino-${M_//_/-}
+  if [ ! -f $P_/PRUNE_RECEIPT.json ]; then   # the GH200 prune's receipt is in staged/ to compare against
+    $DOCKER run --rm -v $A/models:$A/models -v $R:$R:ro --entrypoint python3 $IMG_S $R/prune_experts.py $HY $R/masks/$M_.json $P_ --allow-uneven >> $LOG 2>&1 \
+      || { echo "SETUP FAIL: prune $M_ (log $LOG)"; exit 1; }
   fi
-  python3 - $PR/PRUNE_RECEIPT.json $R/PRUNE_RECEIPT_gh200.json <<'PY' | tee -a $LOG || { echo "SETUP FAIL: prune differs from the GH200's"; exit 1; }
+  python3 - $P_/PRUNE_RECEIPT.json $R/$RC <<'PY' | tee -a $LOG || { echo "SETUP FAIL: prune $M_ differs from the GH200's"; exit 1; }
 import json, sys
 a, b = (json.load(open(p)) for p in sys.argv[1:])
 ok = a["mask_sha256"] == b["mask_sha256"] and a["per_layer"] == b["per_layer"] and a["weights_bytes"] == b["weights_bytes"]
-print("prune matches the GH200's" if ok else f"prune MISMATCH: {a['weights_bytes']} vs {b['weights_bytes']} bytes"); sys.exit(0 if ok else 1)
+print(f"prune {a['mask'].rsplit('/', 1)[-1]} matches the GH200's" if ok else f"prune MISMATCH: {a['weights_bytes']} vs {b['weights_bytes']} bytes"); sys.exit(0 if ok else 1)
 PY
+  done
   bash $KIT/kit.sh smoke | tail -3; grep -q "SMOKE OK" <(tail -3 $LOG) && echo "SETUP PASS" || { echo "SETUP FAIL: smoke (log $LOG)"; exit 1; }
   exit 0
 fi
@@ -173,18 +184,20 @@ fi
 P=$A/runs/$LINE/run.pid; [ -f $P ] && [ "$(cat $P)" != $$ ] && kill -0 $(cat $P) 2>/dev/null && { echo "$LINE is already running (pid $(cat $P))"; exit 1; }
 echo $$ > $P; echo $GPU > $A/runs/$LINE/GPU   # run_all.sh reads these to skip running lines and their GPUs
 rm -f $STOPF; build_image || exit 1
-if [ -z "$(latest)" ]; then   # first use of this line: copy the bundled step (adapter + optimizer + every groups.jsonl + rl_log); no
-  # autotune_state.json, so autotune re-tunes from the candidates on this GPU (the GH200 incumbent stays the fallback args below)
-  mkdir -p $RLOUT; cp -r $BASE/adapter_step* $RLOUT/; cp $BASE/rl_log.jsonl $RLOUT/
+if [ -z "$(latest)" ] && [ $MODEL = k192 ]; then   # first use of a k192 line: copy the bundled step (adapter + optimizer + every
+  # groups.jsonl + rl_log); no autotune_state.json, so autotune re-tunes from the candidates on this GPU (GH200 incumbent = fallback)
+  mkdir -p $RLOUT; cp -r $BASE/adapter_step* $RLOUT/; cp $BASE/rl_log.jsonl $RLOUT/; cp $KIT/BASE_STEP $RLOUT/BASE_STEP
   echo "$(ct) $LINE: seeded from bundled step $(latest)" | tee -a $LOG
 fi
-[ -n "$(latest)" ] || { echo "$(ct) no adapter_step in $RLOUT: the kit checkpoint is missing" | tee -a $LOG; exit 1; }
+if [ -z "$(latest)" ] && [ $MODEL = k256 ]; then mkdir -p $RLOUT; echo 0 > $RLOUT/BASE_STEP; echo "$(ct) $LINE: keep256_reap from a fresh adapter" | tee -a $LOG; fi
+[ -n "$(latest)" ] || [ $MODEL = k256 ] || { echo "$(ct) no adapter_step in $RLOUT: the kit checkpoint is missing" | tee -a $LOG; exit 1; }
 EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA   # EXTRA=x uses pool$EXP.json, synth_pool$EXP_*.json, base_rates$EXP.json (the extended pool line)
 POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
 for f in $POOL $XC $XS $BR; do [ -f $f ] || { echo "$(ct) $LINE: missing $f" | tee -a $LOG; exit 1; }; done
-echo "LINE=$LINE GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
+echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
 cat $RLOUT/LINE_ENV >> $LOG
-[ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN (seeded at step $(latest), files ok, port $PORT); not starting"; exit 0; }
+k_=$(latest); [ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN ($MODEL $MASKN, from step ${k_:-0}, skip env [${SKIPENV}], files ok, port $PORT); not starting"; exit 0; }
+[ -f $PR/PRUNE_RECEIPT.json ] || { echo "$(ct) $LINE: $PR is not pruned yet (run setup.sh)" | tee -a $LOG; exit 1; }
 trap cleanup EXIT
 CHK="python3 -u $R/rl_check.py \
   --base http://127.0.0.1:$PORT --hybrid $HY --mask $R/masks/$MASKN.json --src $R/src \

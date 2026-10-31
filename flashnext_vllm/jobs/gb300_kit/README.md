@@ -11,7 +11,7 @@ This kit continues an RL run that has been going on a GH200. You run it on a GB3
 
 - **GB300:** Grace (aarch64) plus B300 (sm_103). The kit uses one GPU, set with `GPU` (default 0).
 - **GPU kernels:** the images carry generic sm_100 kernels (torch 2.13 + cu130, and vLLM 0.30's marlin MoE), which sm_103 runs. `setup` prints the torch build list and the device capability, so a mismatch shows up there.
-- **Disk:** about 200 GB free under `work/`: 121 GB base model + 31 GB prune + runs. Plus about 45 GB of docker images.
+- **Disk:** about 240 GB free under `work/`: 121 GB base model + 31 GB keep192 + 39 GB keep256 prunes + runs. Plus about 45 GB of docker images.
 - **Software:** docker with the NVIDIA runtime, `nvidia-smi`, `python3` (standard library only) on the host, and internet access for setup (docker pulls, pip, and the public HF repo).
 - **Docker without root:** if `docker` needs sudo, prefix every command with `DOCKER="sudo docker"`.
 
@@ -40,15 +40,22 @@ selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `PGHEAD`/`PGMAX`, `EXTRA` 
 
 ## Lines (run_all.sh, in launch order)
 
-| line | change from the step-39 recipe | why |
-|---|---|---|
-| A1 | none (seed 1001) | control |
-| P1, P2 | `PASSK=2` (seeds 7001, 7002) | pass@2 reward: wrong samples in often-solved groups get credit c/(n-1), so solved tasks stop being sharpened (the 10-30 holdout with 3 attempts showed RL raising pass@1 but not pass@k) |
-| PT | `PASSK=2 RTEMP=1.2` | pass@2 reward + hotter rollouts for more varied samples (slightly off-policy) |
-| T | `RTEMP=1.2` | hotter rollouts alone |
-| PL | `PASSK=2 LR=2.5e-6` | pass@2 reward at half the LR: less drift per step |
-| W | `PGHEAD=8192 PGMAX=32768` | supervise 32k of each sample instead of 12k (see "PG tokens") |
-| E (manual) | `EXTRA=nvarc` | extended pool, once `staged/pool_nvarc.json` etc. are delivered: `run.sh E <GPU> SEED=5001 EXTRA=nvarc` |
+Two models (`MODEL=`): `k192` (default) is keep192_reapsum_tau resumed from the bundled step, no expert skipping; `k256` is Son's entry
+mask keep256_reap, served with the entry's skip-4 (`ARC2_FNX_SKIP_EXPERTS=4`, `SKIP_MIN_ROWS=8`), from a fresh zero adapter (steps 1, 2,
+...). setup.sh prunes both (~39 s each; +39 GB disk for keep256). A line keeps the model it started with.
+
+| line | model | change from the cap-penalty recipe | why |
+|---|---|---|---|
+| K1 | k256 | none (seed 9001) | keep256 control: RL the model we submit |
+| K2, K3 | k256 | `PASSK=2` (seeds 9002, 9003) | pass@2 reward: wrong samples in often-solved groups get credit c/(n-1), so solved tasks stop being sharpened (the 10-30 holdout with 3 attempts showed RL raising pass@1 but not pass@k) |
+| K4 | k256 | `PASSK=2 RTEMP=1.2` | pass@2 reward + hotter rollouts (slightly off-policy) |
+| P1 | k192 | `PASSK=2` (seed 7001) | the same on the step-40 keep192 line |
+| PT | k192 | `PASSK=2 RTEMP=1.2` | |
+| W | k192 | `PGHEAD=8192 PGMAX=32768` | supervise 32k of each sample instead of 12k (see "PG tokens") |
+| by hand | k192 | A1 `SEED=1001`; P2 `SEED=7002 PASSK=2`; T `SEED=8001 RTEMP=1.2`; PL `SEED=7004 PASSK=2 LR=2.5e-6`; E `SEED=5001 EXTRA=nvarc` | spares |
+
+Judge lines by the 3-attempt holdout on our side; `summary.tsv`'s pass2 (unbiased pass@2 from each group's 8 samples) and distinct_grids
+are the cheap per-step signal.
 
 Judge lines by the 3-attempt holdout on our side; `summary.tsv`'s pass2 (unbiased pass@2 from each group's 8 samples) and distinct_grids
 are the cheap per-step signal.
