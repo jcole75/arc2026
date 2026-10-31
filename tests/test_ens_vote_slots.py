@@ -183,3 +183,21 @@ def test_full_passes_three_then_conditional(tmp_path, monkeypatch):
     firsts = [r["task"] for r in srv.reqs if r.get("kind") == "first"]
     assert firsts[:6].count("A") == 3 and firsts[:6].count("B") == 3  # three full passes on both
     assert firsts[6] == "B"  # the 4th goes to the output whose attempts disagree (X, Y, Z)
+
+
+def test_agree_then_passes(tmp_path, monkeypatch):
+    """--agree-then-passes (Jack 31-Oct): after the second attempt for every output, the third goes to the output whose
+    first two answers agree (A); then fresh full passes round-robin over both (fewest attempts first)."""
+    clock = H.Clock()
+    first = {"A": [X, X, Y, X, X, X, X], "B": [X, Y, Z, W, W, W, W]}
+    srv = H.Server(clock, lambda t, kind, n, body: {"reasoning": 200, "content": "Answer:\n" + first[t][min(n, 7) - 1]})
+    extra = H.flags("--vote-slots", "--agree-then-passes", drop=("--second-guess", "--second-guess-max-tokens"),
+                    hard_deadline_seconds=10 ** 6, tail_max_tries=5)
+    start, out, recs, sub = H.run_client(tmp_path, monkeypatch, srv, {"A": H.task(7), "B": H.task(8)}, [["A", 0], ["B", 0]],
+                                         extra, clock)
+    firsts = [r["task"] for r in srv.reqs if r.get("kind") == "first"]
+    assert firsts[:4].count("A") == 2 and firsts[:4].count("B") == 2  # every output's second attempt first
+    assert firsts[4] == "A"  # then a third attempt where the first two agree
+    assert firsts[5] == "B"  # then full passes: B (2 attempts) before A (3)
+    assert firsts[6:8] == ["A", "B"]  # round robin
+    assert sub["A"][0]["attempt_1"] == grid(X) and sub["A"][0]["attempt_2"] == grid(Y)  # vote: X x5, Y x1

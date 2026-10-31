@@ -40,6 +40,14 @@ def main():
                     help="Son's r64v2 stack bundle (e.g. jcole75/arc2fnx-r64v2-bundle) in place of sonphamorg/arc2fnx-r64-bundle; sets "
                          "FNX_STACK_LOGIT_BIAS (server-side stop-token bias, works with MTP) before the runtime imports the stack config")
     ap.add_argument("--stack-bias", default="248046:-3;248044:-3", help="with --v2-bundle: FNX_STACK_LOGIT_BIAS ('' = off)")
+    ap.add_argument("--agree-then-passes", action="store_true",
+                    help="Jack 31-Oct: --vote-slots --agree-then-passes on every request: after two attempts per output, a third where "
+                         "the first two agree, then fresh full passes over all; submit the two most-voted grids")
+    ap.add_argument("--overlay-kernel", default=None,
+                    help="prebuilt overlay kernel in place of sonphamorg/arc2fnx-r64-overlay-build (its output also carries the "
+                         "matching compile cache, so sonphamorg/arc2fnx-r64-cache is dropped), e.g. jcole75/arc2fnx-k192rl44-overlay-build")
+    ap.add_argument("--lanes", type=int, default=None, help="llm_streams (client lanes); the bundle's s48_config.LANES must match")
+    ap.add_argument("--tail-tries", type=int, default=None, help="direct_tail_max_tries")
     ap.add_argument("--name", help="kernel slug/title (default by mode)")
     ap.add_argument("--nvarc", action="store_true",
                     help="base on Son's 46.39 NVARC + FN r64 notebook (same branch, arc2026-nvarc38-fnx-r64-v030-20261026) instead of "
@@ -90,7 +98,9 @@ def main():
                   "EOS_BIAS_IDS = Path(\"/kaggle/working/eos_bias_ids.json\")\n"
                   "EOS_BIAS_IDS.write_text(json.dumps({\"tokens\": {\"248046\": \"<|im_end|>\", \"248044\": \"<|endoftext|>\"}}))\n"
                   f"SAMPLING_ARGS += [\"--logit-bias-ids\", str(EOS_BIAS_IDS), \"--logit-bias\", \"{a.eos_bias}\"]\n"
-                  if a.eos_bias is not None else "") + "\n\n"
+                  if a.eos_bias is not None else "")
+               + ("# Jack, 31-Oct: third attempt where the first two agree, then full passes over all; two most-voted grids\n"
+                  "SAMPLING_ARGS += [\"--vote-slots\", \"--agree-then-passes\"]\n" if a.agree_then_passes else "") + "\n\n"
                "def client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):\n"
                "    argv = with_template(_C26_CLIENT(py, bundle, panel, direct, cfg, hidden, now, deadline), bundle, cfg) \\\n"
                "        + SAMPLING_ARGS\n")
@@ -119,6 +129,15 @@ def main():
              "'direct_tail_max_tries': 8,  # Lattice 29-Oct ensemble: extra attempts on disagreement until time runs out")
     if not a.no_ensemble:
         swap(settings_cell, "    'direct_tail_max_tries': 8,", "    'direct_full_passes': 2,  # attempts for every output before extra attempts go to disagreements (3 for keep192)\n    'direct_tail_max_tries': 8,")
+    if a.lanes is not None:
+        swap(settings_cell, "'llm_streams': 64,", f"'llm_streams': {a.lanes},  # Jack 31-Oct (bundle s48_config.LANES = {a.lanes})")
+    if a.tail_tries is not None:
+        swap(settings_cell, "'direct_tail_max_tries': 3,", f"'direct_tail_max_tries': {a.tail_tries},  # Jack 31-Oct: keep going while there is time")
+    if a.v2_bundle:   # settings labels to match what is mounted (the runtime reads the bundle's s48_config, not these)
+        swap(settings_cell, "'bundle_dataset': 'sonphamorg/arc2fnx-r64-bundle',", f"'bundle_dataset': '{a.v2_bundle}',")
+    if a.overlay_kernel:
+        for key in ("'overlay_dataset': ", "'overlay_dataset_name': "):
+            swap(settings_cell, key + "'sonphamorg/arc2fnx-r64-overlay-build',", key + f"'{a.overlay_kernel}',")
     old_id = [l.strip() for l in src(settings_cell).splitlines() if "'run_id':" in l]
     assert len(old_id) == 1
     swap(settings_cell, old_id[0], f"'run_id': '{name}',")
@@ -139,6 +158,11 @@ def main():
     if a.v2_bundle:
         assert "sonphamorg/arc2fnx-r64-bundle" in meta["dataset_sources"]
         meta["dataset_sources"] = [a.v2_bundle if d == "sonphamorg/arc2fnx-r64-bundle" else d for d in meta["dataset_sources"]]
+    if a.overlay_kernel:
+        ks = meta["kernel_sources"]
+        assert "sonphamorg/arc2fnx-r64-overlay-build" in ks and "sonphamorg/arc2fnx-r64-cache" in ks
+        meta["kernel_sources"] = [a.overlay_kernel if k == "sonphamorg/arc2fnx-r64-overlay-build" else k for k in ks
+                                  if k != "sonphamorg/arc2fnx-r64-cache"]
     meta.update(id=f"jcole75/{name}", title=name, code_file=f"{name}.ipynb", keywords=["gpu"])
     (out_dir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
     subprocess.run([sys.executable, str(ROOT / "scripts/check_inline_checksums.py"), str(out_dir / f"{name}.ipynb")], check=True)

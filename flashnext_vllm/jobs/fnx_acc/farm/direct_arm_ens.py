@@ -559,6 +559,11 @@ def main():
                     help="--tail-priority finish: attempts every answered output gets before extra attempts are reserved for "
                          "disagreements (--extra-on-disagree) or empty slot 2 (Son 29-Oct: 3 full passes, 4th conditional, "
                          "for keep192's ~4.6-pass budget); 2 = the finish tail as before")
+    ap.add_argument("--agree-then-passes", action="store_true",
+                    help="--tail-priority finish (Jack 31-Oct): after --full-passes attempts for every answered output, a fresh "
+                         "attempt first goes to each output whose attempts' try-1 answers agree, then more fresh full passes "
+                         "round-robin over every answered output (fewest attempts first) until the clock or --tail-max-tries; "
+                         "use with --vote-slots (submit the two most-voted grids)")
     ap.add_argument("--followup-on-agree", action="store_true",
                     help="--tail-priority finish: ask an attempt's follow-up (try 2) only once two attempts' try-1 "
                          "answers agree, to fill slot 2; the first pass asks none (Lattice 29-Oct FN-only recipe)")
@@ -566,7 +571,7 @@ def main():
     SAMPLING = {k: v for k, v in (("temperature", args.temperature), ("top_p", args.top_p)) if v is not None}
     GATE = (AdmissionGate(args.base_url, args.admission_kv_high, args.admission_floor, args.admission_cooldown)
             if args.admission_kv_high > 0 else _NoGate())
-    if (args.vote_slots or args.extra_on_disagree or args.followup_on_agree) and args.tail_priority != "finish":
+    if (args.vote_slots or args.extra_on_disagree or args.followup_on_agree or args.agree_then_passes) and args.tail_priority != "finish":
         ap.error("--vote-slots/--extra-on-disagree/--followup-on-agree extend --tail-priority finish")
     if args.adaptive_cap and (args.joint_tests or args.two_answers or args.attempts != 1):
         ap.error("--adaptive-cap supports single-output requests with --attempts 1")
@@ -1517,6 +1522,8 @@ def main():
                     return False
                 if len(tail_hist.get(k, ())) < args.full_passes - 1:  # every answered output gets this many attempts
                     return True
+                if args.agree_then_passes:  # Jack 31-Oct: every answered output stays eligible; phase order below
+                    return True
                 if disagree:
                     return not agreed(k, info)
                 return blank(slot["attempt_2"])
@@ -1525,7 +1532,12 @@ def main():
             if not answered and args.extra_on_disagree:  # every disagreement settled: fall back to filling slot 2
                 answered = [k for k in ok if useful(k, disagree=False)]
             if answered:
-                t, j = min(answered, key=lambda k: (len(tail_hist.get(k, ())), info.get(k, {}).get("think", 0),
+                def phase(k):  # --agree-then-passes: 0 = the full passes, 1 = a third attempt where the first two agree, 2 = more passes
+                    n = len(tail_hist.get(k, ()))
+                    if not args.agree_then_passes or n < args.full_passes - 1:
+                        return 0
+                    return 1 if (n == args.full_passes - 1 and agreed(k, info)) else 2
+                t, j = min(answered, key=lambda k: (phase(k), len(tail_hist.get(k, ())), info.get(k, {}).get("think", 0),
                                                     task_sizes[k[0]]))
                 return t, j, 2
         return None
