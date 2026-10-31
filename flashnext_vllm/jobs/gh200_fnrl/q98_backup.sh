@@ -23,6 +23,7 @@ run k192_from33_20261030 $A/fnrl_k192_from33_20261030/rl 34 35 36 37 38 39 40
 run k256_reap_20261030 $A/fnrl_k256_20261030/rl all   # every step rl_log.jsonl records
 [ -d $A/fnrl_k192_passk_20261031/rl ] && run k192_passk_20261031 $A/fnrl_k192_passk_20261031/rl $(seq 41 300)   # overnight lines (10-31)
 [ -d $A/fnrl_k256p_20261031/rl ] && run k256p_20261031 $A/fnrl_k256p_20261031/rl all
+[ -d $A/b300_20261031 ] && { mkdir -p $B/b300; cp -r $A/b300_20261031/. $B/b300/; }   # B300 lease returns (pack tars, judge summaries)
 [ -d /home/ubuntu/rl_screen_20261030/pool_out ] && { mkdir -p $B/screen; cp /home/ubuntu/rl_screen_20261030/{pool_out/*.json,base_rates_screen2.json,stage1_records.jsonl,stage2_records.jsonl,q100.txt} $B/screen/ 2>/dev/null; }
 mkdir -p $B/launch_dirs; for d in $A/fnrl_check_2026102[5-9]_* $A/fnrl_check_20261030_*; do n=$(basename $d); mkdir -p $B/launch_dirs/$n
   cp $d/steps.txt $d/rl_check_tolerant/rl_check.json $B/launch_dirs/$n/ 2>/dev/null; [ -f $d/fn_rl.log ] && gzip -c $d/fn_rl.log > $B/launch_dirs/$n/fn_rl.log.gz; done
