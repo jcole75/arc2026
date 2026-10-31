@@ -36,14 +36,15 @@ and logs). On first use the line is seeded with a copy of the bundled step N; af
 step (saves are atomic: a step is either complete or absent). Per line: a tolerant HF-vs-vLLM logprob gate once (stops the line if it
 fails), then training with crash relaunch. Autotune is on: the GDN training kernel settings are re-tuned on this GPU from the candidates
 file under a parity gate, with the GH200 winner (torch_segmented, segment 8192) as the fallback. Overrides: `SEED` (task draws and token
-selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `EXTRA` (extended pool files `pool_EXTRA.json` etc. in staged/).
+selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `PGHEAD`/`PGMAX`, `EXTRA` (extended pool files `pool_EXTRA.json` etc. in staged/).
 
 ## Lines (run_all.sh, in launch order)
 
 | line | change from the step-39 recipe | why |
 |---|---|---|
 | A1, A2, A3 | seeds 1001-1003 | same recipe, independent draws: pick the best checkpoint of three |
-| B1, B2 | 16 tasks/step, 128 lanes, seeds 2001-2002 | lower-variance updates, same LR (loss is token-mean); half the updates per hour |
+| B1 | 16 tasks/step, 128 lanes, seed 2001 | lower-variance updates, same LR (loss is token-mean); half the updates per hour |
+| W | PG tokens 8k head + 24k tail (`PGHEAD=8192 PGMAX=32768`), seed 6001 | supervise more of the reasoning (see "PG tokens" below) |
 | C | LR 1e-5 | faster movement for the short time left |
 | D | cap penalty 1.0 | stronger push against 64k-capped samples |
 | E | extended pool (NVARC puzzles screened on keep192) | only once `staged/pool_nvarc.json` etc. are delivered |
@@ -86,6 +87,16 @@ The recipe is fixed in `kit.sh` and matches the run that produced step 39.
 - **`--sampler weighted --base-rates base_rates.json`.** Training outputs are drawn in proportion to p(1−p) × cap rate of the base model, so the steps go to tasks the model sometimes solves.
 - **`--zero-var-cooldown 3`.** An output whose group had no reward variance is not drawn again for 3 steps.
 - **`--pg-tokens headtail --pg-head-tokens 4096 --pg-max-tokens 12288`.** The gradient covers the first 4k and the last 8k tokens of each sample, where the plan and the answer are. Everything is still in the forward pass. This bounds memory and time at 64k samples.
+- **PG tokens (what the reward signal reaches).** Every sample's whole sequence goes through the forward pass, but the policy-gradient
+  loss (advantage × token log-prob) is taken only on the first `PGHEAD` tokens and the last `PGMAX − PGHEAD` tokens: 4k + 8k by
+  default. A sample of up to 12k tokens is supervised in full. In a typical 45k sample, the roughly 33k middle tokens get no gradient,
+  so the reward moves the opening plan and the final answer, not the middle of the reasoning. Line W supervises 8k + 24k (32k of a 45k
+  sample).
+  - Cost: training time grows with the number of supervised tokens. On the GH200 that's about 2.2× at 32k, or about 2 h of training
+    per step.
+  - Peak memory barely moves, because the backward pass runs in windows of at most `--max-window 16384` tokens.
+  - If W's steps run longer than about 90 min on the GB300, restart it with `PGMAX=24576`. That's a normal resume: PG settings are not
+    part of the saved state.
 - **`--kernels torch_segmented --segment-tokens 8192`** (prefill chunk 8192). This is the GDN training kernel setting that won the GH200 autotune at parity with the reference.
 - **Pool:** 122 ARC-AGI-2 eval outputs plus synthetic tasks. `holdout.json` is excluded: fn_rl refuses to start if any pool task is in it. Never train on it.
 - **No expert skipping** on the RL server. This keep192 line never used it.

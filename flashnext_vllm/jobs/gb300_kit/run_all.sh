@@ -9,7 +9,7 @@ avail_gb() { awk '/MemAvailable/{printf "%d", $2/1e6}' /proc/meminfo; }
 total_gb() { awk '/MemTotal/{printf "%d", $2/1e6}' /proc/meminfo; }
 # priority order; seeds differ from the GH200 line (20261026) so no two lines draw the same tasks
 LINES=("A1 SEED=1001" "B1 SEED=2001 TPS=16 LANES=128" "C SEED=3001 LR=1e-5" "D SEED=4001 CAPPEN=1.0" "A2 SEED=1002"
-       "B2 SEED=2002 TPS=16 LANES=128" "A3 SEED=1003" "E SEED=5001 EXTRA=nvarc")
+       "W SEED=6001 PGHEAD=8192 PGMAX=32768" "A3 SEED=1003" "E SEED=5001 EXTRA=nvarc")
 NG=$(nvidia-smi --query-gpu=index --format=csv,noheader | wc -l); MARGIN=${MARGIN:-0.15}; per=${PER_LINE_GB:-280}
 running() { local p=$A/runs/$1/run.pid; [ -f $p ] && kill -0 $(cat $p) 2>/dev/null; }
 echo "$(ct) run_all: $NG GPUs, RAM $(total_gb) GB total / $(avail_gb) GB available, per-line estimate $per GB" | tee -a $LOG
