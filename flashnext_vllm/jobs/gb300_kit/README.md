@@ -38,6 +38,19 @@ fails), then training with crash relaunch. Autotune is on: the GDN training kern
 file under a parity gate, with the GH200 winner (torch_segmented, segment 8192) as the fallback. Overrides: `SEED` (task draws and token
 selection), `TPS`/`LANES`, `LR`, `CAPPEN`, `LENSOFT`, `PGHEAD`/`PGMAX`, `EXTRA` (extended pool files `pool_EXTRA.json` etc. in staged/).
 
+## One adapter on all GPUs (`run_dp.sh`)
+
+```
+bash run_dp.sh N=8 TPS=24 LANES=192 CHUNK=16384          # ranks D0..D7 on GPUs 0..7, one shared adapter
+```
+
+Data parallel (fn_rl `--dp-*`): every rank serves its own copy of the model and draws its own tasks (seed 8000+rank), computes its
+token-weighted LoRA gradients and writes them to `work/dp/stepK/rankR.pt`; rank 0 fixes the members (waits up to `DPTIMEOUT`, 1800 s),
+then every rank sums the same files in rank order and takes the same clip + AdamW step, so all ranks hold the identical adapter
+(tested bitwise). A relaunched rank rejoins from rank 0's newest step. Autotune is off in DP (a trial step on one rank would stall the
+rest; `AUTOTUNE=1` to override). `pack.sh` ships rank 0's adapters + optimizer and every rank's rl_log and groups. Per step the model
+sees 8 x TPS x 8 answers (TPS=24: 1,536).
+
 ## Judge (`eval.sh`, GPU 7)
 
 ```

@@ -18,7 +18,7 @@ KIT=$(cd "$(dirname "$0")" && pwd); A=${WORK:-$KIT/work}; R=$KIT/staged; DOCKER=
 BASE=$A/runs/fnrl_k192_from33_20261030/rl   # the bundled checkpoint (read-only; every line starts from a copy)
 if [ "$MODE" = run ]; then
   LINE=${2:?run LINE GPU [K=V ...]}; GPU=${3:?run LINE GPU [K=V ...]}; shift 3
-  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
+  for kv in "$@"; do case $kv in SEED=*|TPS=*|LANES=*|LR=*|CAPPEN=*|LENSOFT=*|EXTRA=*|PGHEAD=*|PGMAX=*|PASSK=*|RTEMP=*|MODEL=*|COOLDOWN=*|COOLDOWN_ON=*|CHUNK=*|SEGTOK=*|DP=*|DPRANK=*|DPTIMEOUT=*|AUTOTUNE=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
 elif [ "$MODE" = eval ]; then   # eval LINE STEP [GPU] [MODEL=k192|k256]: the x3 holdout judge on one saved step (STEP 0 = the base model)
   LINE=${2:?eval LINE STEP [GPU]}; STEP=${3:?eval LINE STEP [GPU]}; GPU=${4:-7}; shift $(( $# < 4 ? $# : 4 ))
   for kv in "$@"; do case $kv in MODEL=*) export "$kv";; *) echo "unknown override $kv"; exit 2;; esac; done
@@ -85,10 +85,13 @@ if [ "$MODE" = pack ]; then
   printf 'line\tstep\tsolved\tcapped\tmean_len\tpass2\tdistinct_grids\tt_rollout\tt_train\tgrad_tok_s\tautotune_incumbent\n' > $o/summary.tsv
   for L in $(ls $A/runs); do r=$A/runs/$L/rl; [ -s $r/rl_log.jsonl ] && [ $L != smoke ] || continue; mkdir -p $o/$L   # -s: a fresh k256 line has no step yet
     base=$(cat $r/BASE_STEP 2>/dev/null || cat $KIT/BASE_STEP)
+    dpr=$(grep -o 'DPRANK=[0-9]*' $r/LINE_ENV 2>/dev/null | cut -d= -f2); dpw=$(grep -o ' DP=[0-9]*' $r/LINE_ENV 2>/dev/null | cut -d= -f2)
     for d in $(ls -d $r/adapter_step* | sort -V); do k=${d##*step}; [ "$k" -gt "$base" ] || continue
-      mkdir -p $o/$L/adapter_step$k; cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null; done
+      mkdir -p $o/$L/adapter_step$k
+      if [ "${dpw:-1}" -gt 1 ] && [ "${dpr:-0}" != 0 ]; then cp $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null   # DP rank > 0: = rank 0's adapter
+      else cp $d/adapter.safetensors $d/adapter.json $d/groups.jsonl $o/$L/adapter_step$k/ 2>/dev/null; fi; done
     k=$(tail -1 $r/rl_log.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["step"])')
-    [ "$k" -gt "$base" ] && cp $r/adapter_step$k/optimizer.pt $o/$L/adapter_step$k/
+    [ "$k" -gt "$base" ] && { [ "${dpw:-1}" -gt 1 ] && [ "${dpr:-0}" != 0 ] || cp $r/adapter_step$k/optimizer.pt $o/$L/adapter_step$k/; }
     cp $r/rl_log.jsonl $r/autotune_state.json $r/LINE_ENV $A/runs/$L/kit.txt $o/$L/ 2>/dev/null; gzip -c $A/runs/$L/fn_rl.log > $o/$L/fn_rl.log.gz 2>/dev/null
     python3 - $L $r/rl_log.jsonl $r/autotune_state.json $base >> $o/summary.tsv <<'PY'
 import json, sys
@@ -267,9 +270,13 @@ if [ -z "$(latest)" ] && [ $MODEL = k256 ]; then mkdir -p $RLOUT; echo 0 > $RLOU
 EXP=; [ -n "${EXTRA:-}" ] && EXP=_$EXTRA   # EXTRA=x uses pool$EXP.json, synth_pool$EXP_*.json, base_rates$EXP.json (the extended pool line)
 POOL=$R/pool$EXP.json; XC=$R/synth_pool${EXP:-_20261025}_challenges.json; XS=$R/synth_pool${EXP:-_20261025}_solutions.json; BR=$R/base_rates$EXP.json
 for f in $POOL $XC $XS $BR; do [ -f $f ] || { echo "$(ct) $LINE: missing $f" | tee -a $LOG; exit 1; }; done
-echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} COOLDOWN=${COOLDOWN:-1000} COOLDOWN_ON=${COOLDOWN_ON:-correct} CHUNK=${CHUNK:-8192} SEGTOK=${SEGTOK:-8192} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
+echo "LINE=$LINE MODEL=$MODEL GPU=$GPU SEED=${SEED:-20261026} TPS=${TPS:-8} LANES=${LANES:-64} LR=${LR:-5e-6} CAPPEN=${CAPPEN:-0.5} LENSOFT=${LENSOFT:-32768} PGHEAD=${PGHEAD:-4096} PGMAX=${PGMAX:-12288} PASSK=${PASSK:-0} RTEMP=${RTEMP:-1.0} COOLDOWN=${COOLDOWN:-1000} COOLDOWN_ON=${COOLDOWN_ON:-correct} CHUNK=${CHUNK:-8192} SEGTOK=${SEGTOK:-8192} DP=${DP:-1} DPRANK=${DPRANK:-$GPU} AUTOTUNE=${AUTOTUNE:-1} EXTRA=${EXTRA:-}" > $RLOUT/LINE_ENV
 cat $RLOUT/LINE_ENV >> $LOG
-k_=$(latest); [ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN ($MODEL $MASKN, from step ${k_:-0}, skip env [${SKIPENV}], files ok, port $PORT); not starting"; exit 0; }
+# data parallel (10-31, Jack: one adapter on all GPUs): DP=N ranks D0..D(N-1), rank = DPRANK (default the GPU); every rank keeps its own
+# server and task draws and writes its token-weighted LoRA grads to $A/dp/stepK/; all ranks apply the same summed update (fn_rl
+# --dp-*); a relaunched rank rejoins from rank 0's newest step (--dp-sync-from)
+DPARGS=; [ "${DP:-1}" -gt 1 ] && DPARGS="--dp-world $DP --dp-rank ${DPRANK:-$GPU} --dp-dir $A/dp --dp-sync-from $A/runs/D0/rl --dp-timeout ${DPTIMEOUT:-1800}"
+k_=$(latest); [ "${DRYRUN:-0}" = 1 ] && { echo "$(ct) $LINE: DRYRUN ($MODEL $MASKN, from step ${k_:-0}, skip env [${SKIPENV}], dp [${DPARGS}], files ok, port $PORT); not starting"; exit 0; }
 [ -f $PR/PRUNE_RECEIPT.json ] || { echo "$(ct) $LINE: $PR is not pruned yet (run setup.sh)" | tee -a $LOG; exit 1; }
 trap cleanup EXIT
 CHK="python3 -u $R/rl_check.py \
@@ -288,7 +295,8 @@ for i in $(seq ${ATTEMPTS:-1000}); do
   # 5.3 GB merged_stepK per step (rebuildable from the adapter with merge_lora_overlay.py)
   $TR "python3 -u -m scripts.router_kd.fn_rl \
     --config $HY --dense $HY --experts dense --device cuda --no-vision --kernels torch_segmented --segment-tokens ${SEGTOK:-8192} --chunk ${CHUNK:-8192} --mask $R/masks/$MASKN.json \
-    --autotune $R/autotune_candidates_20261028b.json --autotune-samples 2 \
+    $([ "${AUTOTUNE:-1}" = 1 ] && echo --autotune $R/autotune_candidates_20261028b.json --autotune-samples 2) \
+    $DPARGS \
     --server http://127.0.0.1:$PORT --challenges $R/arc-agi-2_evaluation_challenges.json --solutions $R/arc-agi-2_evaluation_solutions.json \
     --outputs $POOL --extra-challenges $XC --extra-solutions $XS \
     --holdout $R/holdout.json --template $R/arcprize_system_prompt.txt --direct-arm $R/direct_arm.py --seed ${SEED:-20261026} \
