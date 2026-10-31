@@ -72,3 +72,14 @@ Parity-check notes (10-31 00:35 CT):
   - The NLL shift was 0.069 vs the required 10x spread = 0.090, so it failed on that criterion only.
   - The q_proj x1.5 one-layer control moved mean |d| only 0.054 -> 0.074, so the check is weak against tiny changes.
   - Relaunched with SKIPCHECK=1.
+
+CPU oversubscription stall (10-31 00:15-00:46 CT):
+- After the first rollouts and autotune (05:03-05:17 UTC), all 7 trainers sat at 0% GPU for about 30 minutes.
+- Load average was about 690 on 240 hardware threads. Each train container ran about 180 OpenMP threads, because TR set no OMP_NUM_THREADS.
+- perf: 95% of trainer samples were in libgomp spin loops.
+- Live `docker update --cpuset-cpus` (32 cores per line) did not help.
+- Fix (00:46): staged/src/sitecustomize.py sets OMP_NUM_THREADS=24 and OMP_WAIT_POLICY=PASSIVE, then runs the image's own sitecustomize. The 7 train containers were then `docker kill`ed and the kit's crash relaunch restarted them (attempt 2).
+- New trainers run about 49 threads each, and load is about 12.
+- Cost: each line's first step (about 45 min).
+- Repo kit fixed by the RL session (74889685): TT = nproc / NLINES, clamped 4-32.
+- GH200 never showed this because it runs one trainer on 72 cores.
