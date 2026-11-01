@@ -14,7 +14,7 @@ collect() {
     grep -qx "$key" $DONE && continue
     st=$($BJ status $key 2>/dev/null | head -1)
     case "$st" in *" done "*|*" failed "*|*" cancelled "*) ;; *) continue;; esac
-    D=$W/x3/$key; mkdir -p $D; $BJ download $key $D >/dev/null 2>&1
+    D=$W/x3/$key; mkdir -p $D; $BJ download --gunzip $key $D >/dev/null 2>&1
     f=$(ls $D/acc/*/direct/v_A/records.jsonl 2>/dev/null | head -1)
     if [ -z "$f" ]; then echo "| $key | $st | (no records) | | | | | | | | | | | $(ct) |" >> $IN; echo $key >> $DONE; continue; fi
     python3 - $f $R/data/arc-agi-2_evaluation_solutions.json $R/flashnext_vllm/jobs/fnx_acc/_job_h2h/h_targets_holdout28.json "$key" "$(ct)" >> $IN <<'PY'
