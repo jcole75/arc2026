@@ -78,3 +78,9 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - **Overlay kernel:** kernels/arc2fnx_k256rl_overlay_build now mounts it.
 - **Entry:** `arc2026-fnx-k256rl-ovl-20261101` (bundle jcole75/arc2fnx-k256v2rl-bundle: v2 stack + skip-4 + server bias −3, 64 lanes, Jack's ensemble settings).
 - **Remaining, after Jack's OK on quota:** push the overlay kernel (~45 min), then the entry's visible run (~45–60 min), then submit before 16:00 CT.
+
+**11-01 09:30 CST: keep256 RL entries.**
+- `arc2026-fnx-k256rl-ovl-20261101` **v1 (step 8, v2 stack + skip-4): DO NOT SUBMIT.** It passed acceptance with only 1 filled slot; 5 of 6 answers had no grid, and the overlay's greedy probe looped. The cause was skip-4 on the v2 stack.
+- **v2 (step 8, skip-4 off, bundle version 2): submit-ready.** Acceptance passed, 8 filled, 1 of 9 no-grid, 1,324 tok/s, 0 preemptions.
+- **Step-24 overlay** (the best checkpoint) is building. A step-24 entry version follows.
+- **Two-seed holdout28 x3 means** (submitted /47): base 23.5, step 8 26.0, step 24 27.5, step 31 23.5. A third seed of step 24 and base is due ~12:30.
