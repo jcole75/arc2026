@@ -91,3 +91,10 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - The 120k variant `arc2026-fnx-k256rl24-ctx120k` v1 is in its visible run.
 
 **11-01 10:45 CST: step-24 120k entry submit-ready:** `arc2026-fnx-k256rl24-ctx120k` v1 (server max_model_len 122880 confirmed in the log; bundle jcole75/arc2fnx-k256v2rl120-bundle; client resume_total 122880). Acceptance passed, 8 filled, 1 of 9 no-grid, 1,314 tok/s, 0 preemptions.
+
+**11-01 12:45 CST: reload variant not ready.** `arc2026-fnx-k256rl24-reload`:
+- **v1** failed: the reload flags reached the speed-check script, which rejects them.
+- **v2** passed acceptance (7 filled, 2 of 9 no-grid, 1,316 tok/s), but the server counters show 0 saves and 0 loads, so state reload never engaged; second guesses re-prefilled ~17k tokens.
+- **Host memory** peaked at 185.8 GB, the container limit, even at HOST_TIER=16.
+- **Recommendation:** leave reload out of today's entries.
+- **Pre-built, not run:** 150k and 261k reload variants (`-reload-c153k`, `-reload-c261k`).
