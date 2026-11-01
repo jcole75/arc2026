@@ -21,7 +21,9 @@ V2 = json.load(open(os.path.join(SCRATCH, "v2_arms_env.json")))["arc2fnx-e60h-v2
 NS = V2["FNX_ACC_ARMS"].replace("int8-skip4-fuse-", "int8-")
 assert "skip" not in NS and NS.endswith("-slots")
 BIAS = ",ARC2_FNX_LOGIT_BIAS=248046:-3;248044:-3"
-RELOAD = (",ARC2_FNX_HOST_TIER=24,ARC2_FNX_STATE_RELOAD=1,ARC2_FNX_STATE_RELOAD_TTL=7200"
+# 16 GiB: 24 OOM-killed the workers at the tier allocation (r150 -1101: two private PLE copies ~102 GB + 51.5 GB pinned
+# on a 188 GB box with no swap); 16 is what v1reload ran and what the Kaggle reload entry uses
+RELOAD = (",ARC2_FNX_HOST_TIER=16,ARC2_FNX_STATE_RELOAD=1,ARC2_FNX_STATE_RELOAD_TTL=7200"
           ",ARC2_FNX_NO_STOP_DRAFT=248046,248044")
 
 
@@ -37,17 +39,22 @@ def arm(ctx, reload):
     return env
 
 
-ARMS = {"r98": ("arc2fnx-e60h-k256rl24-r98-1101", arm(98304, True)),
-        "r120": ("arc2fnx-e60h-k256rl24-r120-1101", arm(122880, True)),
-        "r150": ("arc2fnx-e60h-k256rl24-r150-1101", arm(153600, True)),
-        "r210": ("arc2fnx-e60h-k256rl24-r210-1101", arm(215040, True)),
-        "r261": ("arc2fnx-e60h-k256rl24-r261-1101", arm(261120, True)),
+ARMS = {"r98": ("arc2fnx-e60h-k256rl24-r98b-1101", arm(98304, True)),
+        "r120": ("arc2fnx-e60h-k256rl24-r120b-1101", arm(122880, True)),
+        "r150": ("arc2fnx-e60h-k256rl24-r150b-1101", arm(153600, True)),
+        "r210": ("arc2fnx-e60h-k256rl24-r210b-1101", arm(215040, True)),
+        "r261": ("arc2fnx-e60h-k256rl24-r261b-1101", arm(261120, True)),
         "c98": ("arc2fnx-e60h-k256rl24-c98-1101", arm(98304, False))}
+# 1-Nov 2:50 PM ET: the P2P gate won its same-box A/B (+16.5% decode tok/s, bit-equal checks): the candidate final
+# config, step 24 + reload + gate at 98k, against r98b (reload, no gate) and c98 (neither)
+ARMS["g98"] = ("arc2fnx-e60h-k256rl24-r98g-1101", {**arm(98304, True), "FNX_ACC_ARMS": NS.replace("-p2p-", "-p2p-gate-")})
+assert ARMS["g98"][1]["FNX_ACC_ARMS"].count("-gate-") == 1
+ON_DEMAND = {"r98"}  # (Lattice decides the final entry on r98 vs c98 at ~5 PM CST: no Spot wait for it)
 for name in sys.argv[1:] or list(ARMS):
     key, extra = ARMS[name]
     env = {**V2, **extra}
     cmd = [sys.executable, "-I", "tools/arc2jobs/boxjobs.py", "submit-box", "--client-key", key, "--dir", BUNDLE,
-           "--entry", "run.sh", "--hours", "3.5", "--network", "--prefer-us", "--mount", f"ovl={UPLOAD}"]
+           "--entry", "run.sh", "--hours", "3.5", "--network", "--prefer-us", "--mount", f"ovl={UPLOAD}"] + (["--on-demand"] if name in ON_DEMAND else [])
     for k, v in env.items():
         cmd += ["--env", f"{k}={v}"]
     if os.environ.get("DRY"):

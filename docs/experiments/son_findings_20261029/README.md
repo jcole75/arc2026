@@ -1,4 +1,4 @@
-# Son's Flash-Next progress, 28 Oct – 1 Nov 2026 (last update 1 Nov, 12:45 PM ET)
+# Son's Flash-Next progress, 28 Oct – 1 Nov 2026 (last update 1 Nov, 3:50 PM ET)
 
 This branch syncs the local Flash-Next tree (fnx, after 2052877) into `flashnext_vllm/`, adds the notebook builders and
 entries, and records results. Everything in this note was measured on arc2-jobs boxes or offline from their outputs.
@@ -95,15 +95,16 @@ Speed arms, 29 Oct (L4 eval60, entry client, T 0.6, 125-min window, scored 30 Oc
   from 20.8 to 9–13. Chained inputs pay their way: 8 of 14 right on ~17k tokens each, against 28 of 60 on ~61k for
   first inputs.
 
-## 1 Nov: lossless speed levers and Jack's step 24 (status at 12:45 PM ET)
+## 1 Nov: lossless speed levers and Jack's step 24 (status at 3:50 PM ET)
 
-Nothing below has a box result yet. Every piece is env-gated and off unless set, and every one passes its CPU stub or
-mock test. The box runs that measure them are in "Running" below.
+**The P2P all-reduce gate is confirmed: +16.5% decode tok/s, bit-identical results.** Turn it on in an entry with
+`ARC2_FNX_P2P_GATE=rs`; the code is in the plugin wheel since 7c8e2ddd, so no rebuild. Everything else below is
+env-gated, off unless set, and passes its CPU stub or mock test; the box runs that measure it are in "Running".
 
 | Lever | Env / flag | State |
 |---|---|---|
-| P2P all-reduce gate | `ARC2_FNX_P2P_GATE=rs` (with `ARC2_FNX_P2P=ag,rs,ar`) | built; same-box A/B running |
-| State reload on the v2 stack | `ARC2_FNX_HOST_TIER=<GiB>`, `ARC2_FNX_STATE_RELOAD=1`; client `--state-reload` | built; step-24 sweep running |
+| P2P all-reduce gate | `ARC2_FNX_P2P_GATE=rs` (with `ARC2_FNX_P2P=ag,rs,ar`) | **confirmed** on a box (below); full eval run queued |
+| State reload on the v2 stack | `ARC2_FNX_HOST_TIER=16`, `ARC2_FNX_STATE_RELOAD=1`; client `--state-reload` | built; step-24 sweep running (16 GiB: 24 OOMs on boxes) |
 | No stop-token drafts | `ARC2_FNX_NO_STOP_DRAFT=248046,248044` | built (stub test) |
 | Saves at the soft cap, for tail resumes | client `--state-reload` with `--adaptive-cap` and `--tail-resume` | built (mock test) |
 | Prebuilt RL checkpoint on the box harness | `FNX_ACC_FINAL_OVERLAY=<safetensors>`, `_TENSORS=<n>` | used by the step-24 sweep |
@@ -115,13 +116,36 @@ in `p2p_wait/`) found the waiting is a PCIe stall, not compute skew:
   while that pair's reduce-scatter transfer is still in flight.
 - That transfer then spins 150-650 us. This happens in 26% of reduce-scatters: 64% stall with such a push within 60 us
   of them, and 0 of 847 stall without one.
-- A fix is worth about 8.1 ms per step, minus about 1.3 ms of lost pre-staging: **~7% of the step**.
+- The trace estimate was about 8.1 ms per step, minus about 1.3 ms of lost pre-staging: ~7% of the step. The box
+  measurement below came out larger.
 - `ARC2_FNX_P2P_GATE=rs` (p2p_comm.py): the all-reduce that directly follows a reduce-scatter on a rank first trades an
   arrival flag with its TP peer, then pushes. Same pushes and sums, so the results are bit-identical. Each IPC buffer
   now has data flags plus arrival flags. The boot self-test also runs a gated all-reduce. fnx_acc arm modifier: `-gate`.
 - Real MoE skew is smaller: 2.1 ms per step (EP0/1 443 vs 411-426 us per layer).
 - Ruled out: static expert placement for keep256 at 128 rows (~1%), and P2P CTA counts (8-16 CTAs ~40 us, 32 slower:
   a latency floor).
+
+**Gate result** (`arc2fnx-kprof-p2pgate-1101`: both arms on one box, v2 keep256 without skip-4, stop bias -3, 64 lanes x
+45k context, a 60 s decode-only window, then 16 profiled steps):
+
+| | Gate off | Gate on |
+|---|---|---|
+| Decode tok/s (60 s window) | 1,158 | **1,349 (+16.5%)** |
+| MTP tokens accepted per step | 1.768 | 1.759 |
+| Step time (under the profiler) | 90.3 ms | 85.3 ms |
+| P2P `_sum_kernel` per step (4 ranks) | 16.4-18.1 ms | 11.0-13.2 ms |
+
+- Exact: the gated all-reduce matched the stock path bit for bit in all 20 eager checks (`p2p ar check ... same=True`),
+  with 0 wait errors. The gate changes only when a push starts.
+- The profiled step improved less than the window's tok/s (-5.5% vs +16.5%), likely because the profiler shifts the
+  timing the stall depends on. The window is the unprofiled number.
+- The P2P sums are still 5-7 ms above their ~6 ms floor with the gate on. `ARC2_FNX_P2P_GATE=all` (gate every
+  all-reduce) might take part of that; untested.
+
+**Entry-stack profile** (`arc2fnx-kprof-v2ns-1101`: v2 keep256, no skip-4, bias, gate off, 64 lanes x 30k): 88.8 ms
+per step, 1,105 tok/s. MoE Marlin 26.2 ms (larger than r64's 22 without skip-4), P2P sums 17.4, GDN replay's
+`spec_verify_kernel` 6.7, P2P all-gather 4.4, dense INT8 ~14, attention 5.1 (FP8 indexer), sampling 1.6 (compact
+rejection; 4.4 on r64), GDN family 0.4 (replay; 9.3 on r64). The 64 x 60k point gave no window.
 
 **State reload on v2.** host_tier.py "V2 layouts":
 - With `ARC2_FNX_STATE_SLOTS` / `_GDN_SPEC_PRIVATE` / `_GDN_REPLAY` the tier serves reload saves only and needs
@@ -157,9 +181,13 @@ reload protocol; `direct_arm_ens_reload.patch` is the same change against dev.
 - `jobs/fnx_tail_ab/test_ens_reload_client.py` passes with the base flags and with `ENS=1` (`--vote-slots
   --agree-then-passes --followup-on-agree`).
 - The soft-cap saves are not in this port yet; they are in `direct_arm_reload.py` only.
-- The server side for an entry: `ARC2_FNX_HOST_TIER=16..24`, `ARC2_FNX_STATE_RELOAD=1`,
-  `ARC2_FNX_STATE_RELOAD_TTL=7200`, `ARC2_FNX_NO_STOP_DRAFT=248046,248044`. These pin host RAM, so check it against
-  Kaggle's 185.8 GB container limit, which counts page cache.
+- The server side for an entry: `ARC2_FNX_HOST_TIER=16`, `ARC2_FNX_STATE_RELOAD=1`, `ARC2_FNX_STATE_RELOAD_TTL=7200`,
+  `ARC2_FNX_NO_STOP_DRAFT=248046,248044`.
+- Host RAM: the tier is mmap + cudaHostRegister, which cgroups count as shmem (not reclaimable); clean page cache is
+  reclaimable. Lattice's Kaggle visible run at 16 GiB peaked at 185.1 GB of 185.8: anon 16 + shmem 90 (tier 34.4 + one
+  shared PLE 51.2 + ~4) + ~78 GB of clean page cache, so the hard floor is ~106 GB. On arc2-jobs boxes (188 GB, no
+  swap, two private PLE copies ~102 GB pinned) 24 GiB per engine OOM-killed the workers at the tier allocation
+  (`k256rl24-r150-1101`); 16 GiB is the setting.
 
 **Jack's keep256 RL step 24 on the box.** It is Jack's best checkpoint by his ledger: holdout28 x3, two seeds, 27.5 vs
 base 23.5. Son's accounts cannot read the adapter (gs://arc2026-fnx-cache returns 403 and impersonation is denied;
@@ -170,18 +198,29 @@ Kaggle forbids `jcole75/arc2fnx-k256-rl-overlay`). The overlay-build kernel's ou
 - `FNX_ACC_FINAL_OVERLAY` writes them over the harness's own requanted checkpoint with `apply_dense_overlay.py`. Every
   tensor must replace one of the same name, dtype and shape, and the receipt must say 1,335.
 
-**Running** (submit scripts and arm env in `submit_1101/`; eval60, 125-min window, seed 20261101 unless noted):
+**Context, keep256 base, no second guess** (eval60, 125-min window; 98k = 98,304):
+
+| Context | Run | Score | Right after 2 tries | First answers right | Whole / steady tok/s |
+|---|---|---|---|---|---|
+| 98k | `v2nosg-1031` | 44.17 | 37 | 32 | 1,112 / 1,091 |
+| 120k | `v2nosg120-1031` | 46.67 | 41 | 31 | 1,087 / 1,057 |
+| 120k | `v2nosg120-r2-1101` (seed 20261101) | 50.00 | 41 | 38 | 1,107 / 1,087 |
+
+120k has 41 twice against one 98k run's 37, at the same speed this time. The same-seed 98k rerun is still running.
+
+**Running** (submit scripts and arm env in `submit_1101/`; eval60, 125-min window, seed 20261101):
 
 | Job | What | Expected |
 |---|---|---|
-| `arc2fnx-kprof-p2pgate-1101` | P2P gate off vs on, same box, 64 lanes x 45k, v2 no skip-4 | ~2:30 PM ET |
-| `arc2fnx-kprof-v2ns-1101` | step profile of the entry config (v2, no skip-4, bias) at 64 x 30k / 60k | ~2 PM ET |
-| `arc2fnx-e60h-v2nosg{-r2,120-r2,150,261}-1101` | keep256 base, no second guess: 98k / 120k reruns, 150k, 261k | ~2-4 PM ET |
-| `arc2fnx-e60h-k256rl24-{r98,r120,r150,r210,r261}-1101` | step 24, no second guess, reload on, 98k-261k | ~4-6 PM ET |
-| `arc2fnx-e60h-k256rl24-c98-1101` | the same at 98k with reload off (the reload gain is r98 vs c98) | ~4-6 PM ET |
+| `arc2fnx-e60h-k256rl24-r98b-1101` (on-demand) | step 24, no second guess, reload on, 98k | ~5:20 PM ET |
+| `arc2fnx-e60h-k256rl24-c98-1101` | the same with reload off (the reload gain is r98b vs c98) | ~5:30 PM ET |
+| `arc2fnx-e60h-k256rl24-{r150b,r210b,r261b}-1101` | the same with reload on, at 150k / 210k / 261k | ~5:30-6:30 PM ET |
+| `arc2fnx-e60h-k256rl24-r120b-1101` | the same at 120k | waiting for a box |
+| `arc2fnx-e60h-k256rl24-r98g-1101` | step 24, reload **and P2P gate**, 98k: the candidate final config | waiting for a box |
+| `arc2fnx-e60h-v2nosg{-r2,150}-1101` | keep256 base, no second guess: the 98k rerun, 150k | running |
 
-All the step-24 arms: v2 stack, no skip-4, server stop bias -3, util 0.96, 64 lanes, MTP-1; reload arms with a 24 GiB
-host tier. Contexts are multiples of the 1,280-token KV block. 261,120 is the largest under the model's 262,144
+All the step-24 arms: v2 stack, no skip-4, server stop bias -3, util 0.96, 64 lanes, MTP-1; reload arms with a 16 GiB
+host tier (the 24 GiB `-1101` arms without `b` died at server start). Contexts are multiples of the 1,280-token KV block. 261,120 is the largest under the model's 262,144
 positions. In a 125-min window an output started at minute 0 reaches ~140k tokens at most (~19 tok/s per lane), so the
 arms above 150k mostly test whether more room hurts.
 
