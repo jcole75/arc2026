@@ -101,3 +101,7 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 
 ## 2026-11-01 12:58 CT — submitted step-24 98k (k256rl-ovl v3)
 `jcole75/arc2026-fnx-k256rl-ovl-20261101` v3 submitted 18:58:33 UTC on Jack's go (Discord, conditional on Son; Son agreed 12:43). Status PENDING. The 6 pm CST slot is Son's pick.
+
+**11-01 15:30 CST: P2P-gate entries.** Son's `ARC2_FNX_P2P_GATE=rs` (+16.5% decode on his box) via new bundles `arc2fnx-k256v2rlg-bundle` (98k) and `arc2fnx-k256v2rlg120-bundle` (120k): Son's 7c8e2ddd plugins wheel (has the gate), reload OFF by default.
+- `arc2026-fnx-k256rl24-p2pgate` v1 (98k): acceptance passed, 8 filled, 0/10 no-grid, steady 1,378.6 tok/s (v3: 1,318), KV max 0.571, 0 preemptions; gate on every rank in the server log. The ag P2P check mismatches (36/38) are identical in v3 without the gate (check artefact). Submit-ready.
+- `arc2026-fnx-k256rl24-p2pgate120` v1 (120k, Son: 120k beats 98k 41 vs 37): visible run pushed 15:08 CST.
