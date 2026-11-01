@@ -740,7 +740,7 @@ def main(argv=None) -> int:
             for line in gf.read_text().splitlines():
                 g = json.loads(line)
                 if zero_var(g):
-                    cooldown[g[0]["output"]] = k + a.zero_var_cooldown
+                    cooldown[g[0]["output"].split("~")[0]] = k + a.zero_var_cooldown
         if start:
             log(json.dumps({"cooldown_restored": sorted(o for o, u in cooldown.items() if u > start)}))
     for h in hist:   # steps logged before the paired readout existed: rebuild it from adapter_step{k}/groups.jsonl
@@ -749,9 +749,9 @@ def main(argv=None) -> int:
             per = []
             for line in gf.read_text().splitlines():
                 g = json.loads(line)
-                b = base.get(g[0]["output"])
+                b = base.get(g[0]["output"].split("~")[0])
                 if b:
-                    per.append({"output": g[0]["output"], "level": b.get("level", "output"),
+                    per.append({"output": g[0]["output"].split("~")[0], "level": b.get("level", "output"),
                                 "d_cap": sum(x["finish"] == "length" for x in g) / len(g) - b["cap"],
                                 "d_loglen": math.log(max(1.0, sum(x["len"] for x in g) / len(g)) / max(1.0, b["mean_len"])),
                                 "d_acc": sum(x["reward"] for x in g) / len(g) - b["p"]})
@@ -862,18 +862,18 @@ def main(argv=None) -> int:
         if a.zero_var_cooldown:
             for g in groups:
                 if zero_var(g):
-                    cooldown[g[0]["output"]] = step + 1 + a.zero_var_cooldown
+                    cooldown[g[0]["output"].split("~")[0]] = step + 1 + a.zero_var_cooldown
             rec["cooldown"] = sorted(o for o, until in cooldown.items() if until > step + 1)
         if base:   # paired readout: each sampled output against its own base screen (coordinator 10-26)
             per = []
             for g in groups:
-                b = base.get(g[0]["output"])
+                b = base.get(g[0]["output"].split("~")[0])
                 if not b:
                     continue
                 cap = sum(s["finish"] == "length" for s in g) / len(g)
                 ln = sum(len(s["ids"]) for s in g) / len(g)
                 acc = sum(s["reward"] for s in g) / len(g)
-                row = {"output": g[0]["output"], "level": b.get("level", "output"), "d_cap": cap - b["cap"],
+                row = {"output": g[0]["output"].split("~")[0], "level": b.get("level", "output"), "d_cap": cap - b["cap"],
                        "d_loglen": math.log(max(1.0, ln) / max(1.0, b["mean_len"])), "d_acc": acc - b["p"],
                        "nogrid": sum(s["outcome"] == "no_grid_stop" for s in g) / len(g)}
                 if "nogrid" in b:

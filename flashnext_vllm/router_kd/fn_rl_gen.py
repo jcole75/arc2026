@@ -41,6 +41,10 @@ def main(argv=None) -> int:
     p.add_argument("--holdout", type=Path, default=Path("data/arc2_holdout30_task_ids.json"))
     p.add_argument("--base-rates", type=Path, default=None)
     p.add_argument("--cap-floor", type=float, default=0.05)
+    p.add_argument("--augment", type=int, default=1,
+                   help="1 (Jack 10-31: fallback augmentation): every repeat draw of an output, and every draw once all outputs are cooled "
+                        "down, uses a random dihedral transform + permutation of colors 1-9 of the whole task (train, test, solution); "
+                        "the group's output is labelled task:i~<aug>. 0 = never")
     p.add_argument("--online-rate", type=float, default=0.5,
                    help="after each finished group, p <- (1-x) p + x * group accuracy (10-31: the pool's pre-RL ratings went stale; "
                         "NVARC tasks rated 0.5 were solved 0.75 by step 41), so easy tasks lose weight; 0 = static ratings")
@@ -92,13 +96,19 @@ def main(argv=None) -> int:
         if not base:
             return 1.0
         b = base.get(f"{o[0]}:{o[1]}")
-        return b["p"] * (1 - b["p"]) * max(b["cap"], a.cap_floor) if b else 0.0
+        if not b:
+            return 0.0
+        # Jack 10-31: repeat the harder items as measured during the rollouts: once an output has its own groups, weight
+        # p (1-p)^2 (peak at p = 1/3) instead of the prior's p (1-p)
+        hard = (1 - b["p"]) if b.get("seen") else 1.0
+        return b["p"] * (1 - b["p"]) * hard * max(b["cap"], a.cap_floor)
 
     def rerate(o, acc):
         b = base.get(f"{o[0]}:{o[1]}")
         if b and a.online_rate > 0:
             with lock:
                 b["p"] = (1 - a.online_rate) * b["p"] + a.online_rate * acc
+                b["seen"] = b.get("seen", 0) + 1
 
     def post(path, body, timeout=7200):
         req = urllib.request.Request(a.server + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"},
@@ -111,7 +121,22 @@ def main(argv=None) -> int:
         return json.loads(txt) if txt.strip().startswith(("{", "[")) else txt
 
     lock = threading.Lock()
-    state = {"version": 0, "inflight": set(), "sent": 0, "groups": 0}
+    state = {"version": 0, "inflight": set(), "sent": 0, "groups": 0, "drawn": {}, "aug": 0}
+    D8 = [lambda g: g, lambda g: [list(r) for r in zip(*g[::-1])], lambda g: [r[::-1] for r in g[::-1]],
+          lambda g: [list(r) for r in zip(*g)][::-1], lambda g: [r[::-1] for r in g], lambda g: g[::-1],
+          lambda g: [list(r) for r in zip(*g)], lambda g: [list(r) for r in zip(*g[::-1])][::-1]]
+
+    def augmented(t, i, rnd):
+        """a random dihedral transform (not identity unless the colours change) + permutation of colours 1-9 (0 = background kept)"""
+        k = rnd.randrange(8)
+        perm = [0] + rnd.sample(range(1, 10), 9)
+        if k == 0 and perm == list(range(10)):
+            k = 1
+        f = lambda g: [[perm[v] for v in r] for r in D8[k](g)]  # noqa: E731
+        ch = CH[t]
+        task = {"train": [{"input": f(x["input"]), "output": f(x["output"])} for x in ch["train"]],
+                "test": [{"input": f(x["input"])} for x in ch["test"]]}
+        return task, f(SOL[t][i]), f"d{k}c{''.join(map(str, perm[1:]))}"
     rng = random.Random(a.seed)
 
     def cooldown():
@@ -125,6 +150,9 @@ def main(argv=None) -> int:
         cd = cooldown()
         with lock:
             avail = [o for o in outs if f"{o[0]}:{o[1]}" not in cd and o not in state["inflight"] and weight(o) > 0]
+            if not avail and a.augment:   # every output cooled down: augmented copies of the rest instead of idling
+                avail = [o for o in outs if o not in state["inflight"] and weight(o) > 0]
+                state["exhausted"] = True
             if not avail:
                 return None
             tot = sum(weight(o) for o in avail)
@@ -140,7 +168,16 @@ def main(argv=None) -> int:
     def one(o):
         t, i = o
         v = state["version"]
-        body = {"model": a.served_name, "messages": [{"role": "user", "content": da.build_prompt(template, CH[t], i)}],
+        with lock:
+            n_prev = state["drawn"].get(o, 0)
+            state["drawn"][o] = n_prev + 1
+        task, sol, label = CH[t], SOL[t][i], f"{t}:{i}"
+        if a.augment and (n_prev > 0 or state.get("exhausted")):
+            task, sol, tag = augmented(t, i, random.Random(f"{a.seed}:{t}:{i}:{n_prev}"))
+            label += "~" + tag
+            with lock:
+                state["aug"] += 1
+        body = {"model": a.served_name, "messages": [{"role": "user", "content": da.build_prompt(template, task, i)}],
                 "max_tokens": a.max_tokens, "temperature": a.temperature, "top_p": 0.95, "top_k": 20, "n": a.n,
                 "return_token_ids": True, "chat_template_kwargs": {"reasoning_effort": a.effort}}
         t0 = time.time()
@@ -157,8 +194,8 @@ def main(argv=None) -> int:
         for c in r["choices"]:
             content = c["message"].get("content") or ""
             grid = da.parse_grid(content) if c.get("finish_reason") == "stop" else None
-            g.append({"output": f"{t}:{i}", "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason"),
-                      "reward": float(grid is not None and grid == SOL[t][i]), "has_grid": grid is not None,
+            g.append({"output": label, "prompt_ids": r["prompt_token_ids"], "ids": c["token_ids"], "finish": c.get("finish_reason"),
+                      "reward": float(grid is not None and grid == sol), "has_grid": grid is not None,
                       "grid_h": hashlib.sha1(json.dumps(grid).encode()).hexdigest()[:10] if grid is not None else None,
                       "version": v, "version_end": state["version"], "seconds": round(time.time() - t0, 1)})
         rerate(o, sum(x["reward"] for x in g) / len(g))
@@ -222,7 +259,8 @@ def main(argv=None) -> int:
         if time.time() - last_log > 60:
             last_log = time.time()
             log(json.dumps({"in_flight": len(workers), "sent": state["sent"], "groups_done": state["groups"],
-                            "version": state["version"], "ready_backlog": len(list(ready.glob("*.json")))}))
+                            "version": state["version"], "ready_backlog": len(list(ready.glob("*.json"))),
+                            "augmented": state["aug"], "pool_exhausted": bool(state.get("exhausted"))}))
         time.sleep(1)
 
 
