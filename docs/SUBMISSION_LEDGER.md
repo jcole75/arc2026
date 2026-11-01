@@ -70,3 +70,11 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - **Bundle** `jcole75/arc2fnx-k256v2rl-bundle`: the r64v2 bundle with names k256rl*, skip-4 ON by default, stop-token bias −3 by default, and box_overlay_s48.py's RL-adapter merge (after the prune, before the requant; 156 tensors).
 - **Overlay kernel** (kernels/arc2fnx_k256rl_overlay_build): mounts the adapter dataset. For now that is jcole75/arc2fnx-k192-rl-overlay, the step-47 adapter, as a plumbing test only: the attention shapes match. Swap in jcole75/arc2fnx-k256-rl-overlay once the B300 run has an adapter.
 - **Entry** `arc2026-fnx-k256rl-ovl-20261101`: built with build_fnx_only_ensemble_entry.py --no-ensemble --v2-bundle jcole75/arc2fnx-k256v2rl-bundle --overlay-kernel jcole75/arc2fnx-k256rl-overlay-build --lanes 64 --tail-tries 99 --agree-then-passes.
+
+**11-01 02:10 CST: keep256 RL step-8 entry staged (not run).**
+- **Holdout28 x3, matched (box judge, eos −3, skip-4):** step 8 scored 28/47 submitted (19/20/24/24/26 at 2.5–6M); keep256 base 22 (11/13/16/17/18); step 16 23.
+- **Replicates queued:** a second seed for s8 and base, plus step 12; s24 and s31 also pending.
+- **Adapter dataset:** `jcole75/arc2fnx-k256-rl-overlay` (step 8, 156 tensors).
+- **Overlay kernel:** kernels/arc2fnx_k256rl_overlay_build now mounts it.
+- **Entry:** `arc2026-fnx-k256rl-ovl-20261101` (bundle jcole75/arc2fnx-k256v2rl-bundle: v2 stack + skip-4 + server bias −3, 64 lanes, Jack's ensemble settings).
+- **Remaining, after Jack's OK on quota:** push the overlay kernel (~45 min), then the entry's visible run (~45–60 min), then submit before 16:00 CT.
