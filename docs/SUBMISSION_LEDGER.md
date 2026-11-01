@@ -89,3 +89,5 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - `arc2026-fnx-k256rl-ovl-20261101` v3: keep256 + RL step 24, v2 stack, no skip-4, bias −3, 64 lanes, ensemble flags.
 - Visible run: acceptance passed, 6 filled, 0 of 10 no-grid, 1,318 tok/s, 0 preemptions.
 - The 120k variant `arc2026-fnx-k256rl24-ctx120k` v1 is in its visible run.
+
+**11-01 10:45 CST: step-24 120k entry submit-ready:** `arc2026-fnx-k256rl24-ctx120k` v1 (server max_model_len 122880 confirmed in the log; bundle jcole75/arc2fnx-k256v2rl120-bundle; client resume_total 122880). Acceptance passed, 8 filled, 1 of 9 no-grid, 1,314 tok/s, 0 preemptions.
