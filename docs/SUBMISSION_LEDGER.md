@@ -98,3 +98,6 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - **Host memory** peaked at 185.8 GB, the container limit, even at HOST_TIER=16.
 - **Recommendation:** leave reload out of today's entries.
 - **Pre-built, not run:** 150k and 261k reload variants (`-reload-c153k`, `-reload-c261k`).
+
+## 2026-11-01 12:58 CT — submitted step-24 98k (k256rl-ovl v3)
+`jcole75/arc2026-fnx-k256rl-ovl-20261101` v3 submitted 18:58:33 UTC on Jack's go (Discord, conditional on Son; Son agreed 12:43). Status PENDING. The 6 pm CST slot is Son's pick.
