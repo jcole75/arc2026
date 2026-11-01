@@ -53,9 +53,9 @@ PY
     echo $key >> $DONE
   done < $KEYS
 }
-submit_newest() {
+submit_newest() {   # submit_newest [STEP]: that step, or the newest in GCS
   TOK=$(gcloud auth print-access-token --impersonate-service-account=fnx-cache-rw@arc-challenge-research-409722.iam.gserviceaccount.com 2>/dev/null) || return
-  s=$(curl -s -H "Authorization: Bearer $TOK" "https://storage.googleapis.com/storage/v1/b/arc2026-fnx-cache/o?prefix=b300_async_20261101/runs/D0/rl/adapter_step&fields=items(name)" \
+  s=${1:-}; [ -n "$s" ] || s=$(curl -s -H "Authorization: Bearer $TOK" "https://storage.googleapis.com/storage/v1/b/arc2026-fnx-cache/o?prefix=b300_async_20261101/runs/D0/rl/adapter_step&fields=items(name)" \
       | python3 -c "import json,sys,re; it=json.load(sys.stdin).get('items',[]); s=sorted({int(re.search(r'step(\d+)/adapter.safetensors',i['name']).group(1)) for i in it if i['name'].endswith('adapter.safetensors')}); print(s[-1] if s else '')")
   [ -n "$s" ] || return; key=x3h28-b300async-s$s-eos3; grep -qx $key $KEYS && return
   U=$W/judge_up_s$s/s$s; mkdir -p $U
@@ -67,9 +67,10 @@ submit_newest() {
     && echo $key >> $KEYS && echo "$(ct) submitted $key" >> $W/loop.txt
 }
 last=$(date +%s)
+for s_ in ${STEPS_ONCE:-}; do submit_newest $s_; done   # STEPS_ONCE="31 24" (11-01: Keith's node pre-empted at step 31); EVERY_H=0 then stops new submissions
 while true; do
   collect
-  [ $(( $(date +%s) - last )) -ge $(( EVERY_H * 3600 )) ] && { submit_newest; last=$(date +%s); }
+  [ "$EVERY_H" != 0 ] && [ $(( $(date +%s) - last )) -ge $(( EVERY_H * 3600 )) ] && { submit_newest; last=$(date +%s); }
   [ -f $W/STOP ] && break
   sleep 600
 done
