@@ -140,19 +140,24 @@ def main(argv=None) -> int:
     rng = random.Random(a.seed)
 
     def cooldown():
-        f = a.queue / "cooldown.json"
-        try:
-            return set(json.loads(f.read_text()))
-        except (OSError, ValueError):
-            return set()
+        """union of every trainer rank's cooldown (Codex 10-31: rank 0's alone missed the other ranks' groups)"""
+        out = set()
+        for f in a.queue.glob("cooldown*.json"):
+            try:
+                out |= set(json.loads(f.read_text()))
+            except (OSError, ValueError):
+                pass
+        return out
 
     def pick():
         cd = cooldown()
         with lock:
-            avail = [o for o in outs if f"{o[0]}:{o[1]}" not in cd and o not in state["inflight"] and weight(o) > 0]
-            if not avail and a.augment:   # every output cooled down: augmented copies of the rest instead of idling
+            fresh = [o for o in outs if f"{o[0]}:{o[1]}" not in cd and weight(o) > 0]
+            avail = [o for o in fresh if o not in state["inflight"]]
+            exhausted = not fresh and a.augment   # every output cooled down (not merely in flight): augmented copies of the rest
+            if exhausted:
                 avail = [o for o in outs if o not in state["inflight"] and weight(o) > 0]
-                state["exhausted"] = True
+            state["exhausted"] = exhausted   # per draw, not sticky (Codex 10-31)
             if not avail:
                 return None
             tot = sum(weight(o) for o in avail)
@@ -161,18 +166,18 @@ def main(argv=None) -> int:
                 acc += weight(o)
                 if acc >= x:
                     state["inflight"].add(o)
-                    return o
+                    return o, exhausted
             state["inflight"].add(avail[-1])
-            return avail[-1]
+            return avail[-1], exhausted
 
-    def one(o):
+    def one(o, exhausted=False):
         t, i = o
         v = state["version"]
         with lock:
             n_prev = state["drawn"].get(o, 0)
             state["drawn"][o] = n_prev + 1
         task, sol, label = CH[t], SOL[t][i], f"{t}:{i}"
-        if a.augment and (n_prev > 0 or state.get("exhausted")):
+        if a.augment and (n_prev > 0 or exhausted):
             task, sol, tag = augmented(t, i, random.Random(f"{a.seed}:{t}:{i}:{n_prev}"))
             label += "~" + tag
             with lock:
@@ -251,7 +256,7 @@ def main(argv=None) -> int:
         if len(workers) < slots and not (a.max_ready and backlog >= a.max_ready):
             o = pick()
             if o is not None:
-                w = threading.Thread(target=one, args=(o,), daemon=True)
+                w = threading.Thread(target=one, args=o, daemon=True)
                 w.start()
                 workers.append(w)
                 state["sent"] += 1

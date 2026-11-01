@@ -864,6 +864,10 @@ def main(argv=None) -> int:
                 if zero_var(g):
                     cooldown[g[0]["output"].split("~")[0]] = step + 1 + a.zero_var_cooldown
             rec["cooldown"] = sorted(o for o, until in cooldown.items() if until > step + 1)
+            if a.async_queue:   # every rank publishes its own cooldown; generators read the union (Codex 10-31)
+                cf = a.async_queue / f".cooldown_rank{a.dp_rank}.json"
+                cf.write_text(json.dumps(rec["cooldown"]))
+                os.replace(cf, a.async_queue / f"cooldown_rank{a.dp_rank}.json")
         if base:   # paired readout: each sampled output against its own base screen (coordinator 10-26)
             per = []
             for g in groups:
