@@ -84,3 +84,8 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - **v2 (step 8, skip-4 off, bundle version 2): submit-ready.** Acceptance passed, 8 filled, 1 of 9 no-grid, 1,324 tok/s, 0 preemptions.
 - **Step-24 overlay** (the best checkpoint) is building. A step-24 entry version follows.
 - **Two-seed holdout28 x3 means** (submitted /47): base 23.5, step 8 26.0, step 24 27.5, step 31 23.5. A third seed of step 24 and base is due ~12:30.
+
+**11-01 10:20 CST: step-24 98k entry submit-ready.**
+- `arc2026-fnx-k256rl-ovl-20261101` v3: keep256 + RL step 24, v2 stack, no skip-4, bias −3, 64 lanes, ensemble flags.
+- Visible run: acceptance passed, 6 filled, 0 of 10 no-grid, 1,318 tok/s, 0 preemptions.
+- The 120k variant `arc2026-fnx-k256rl24-ctx120k` v1 is in its visible run.
