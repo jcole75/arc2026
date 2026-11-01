@@ -1,4 +1,4 @@
-# Son's Flash-Next progress, 28 Oct – 1 Nov 2026
+# Son's Flash-Next progress, 28 Oct – 1 Nov 2026 (last update 1 Nov, 12:45 PM ET)
 
 This branch syncs the local Flash-Next tree (fnx, after 2052877) into `flashnext_vllm/`, adds the notebook builders and
 entries, and records results. Everything in this note was measured on arc2-jobs boxes or offline from their outputs.
@@ -94,6 +94,96 @@ Speed arms, 29 Oct (L4 eval60, entry client, T 0.6, 125-min window, scored 30 Oc
   The follow-ups found 2 new right outputs. In minutes 40–100, prefill ran at 800–1,500 tok/s and per-lane decode fell
   from 20.8 to 9–13. Chained inputs pay their way: 8 of 14 right on ~17k tokens each, against 28 of 60 on ~61k for
   first inputs.
+
+## 1 Nov: lossless speed levers and Jack's step 24 (status at 12:45 PM ET)
+
+Nothing below has a box result yet. Every piece is env-gated and off unless set, and every one passes its CPU stub or
+mock test. The box runs that measure them are in "Running" below.
+
+| Lever | Env / flag | State |
+|---|---|---|
+| P2P all-reduce gate | `ARC2_FNX_P2P_GATE=rs` (with `ARC2_FNX_P2P=ag,rs,ar`) | built; same-box A/B running |
+| State reload on the v2 stack | `ARC2_FNX_HOST_TIER=<GiB>`, `ARC2_FNX_STATE_RELOAD=1`; client `--state-reload` | built; step-24 sweep running |
+| No stop-token drafts | `ARC2_FNX_NO_STOP_DRAFT=248046,248044` | built (stub test) |
+| Saves at the soft cap, for tail resumes | client `--state-reload` with `--adaptive-cap` and `--tail-resume` | built (mock test) |
+| Prebuilt RL checkpoint on the box harness | `FNX_ACC_FINAL_OVERLAY=<safetensors>`, `_TENSORS=<n>` | used by the step-24 sweep |
+
+**P2P incast (the largest lossless lever found).** `arc2fnx-kprof2-1029` profiled r64 at 64 lanes x 39k: 92 ms per
+step. The P2P `_sum_kernel` took 18.2 ms of that, against a 6.0 ms floor (149 calls x 40 us). A trace analysis (scripts
+in `p2p_wait/`) found the waiting is a PCIe stall, not compute skew:
+- When one DP pair ends its MoE reduce-scatter first, its post-MoE TP all-reduce pushes into the other pair's GPUs
+  while that pair's reduce-scatter transfer is still in flight.
+- That transfer then spins 150-650 us. This happens in 26% of reduce-scatters: 64% stall with such a push within 60 us
+  of them, and 0 of 847 stall without one.
+- A fix is worth about 8.1 ms per step, minus about 1.3 ms of lost pre-staging: **~7% of the step**.
+- `ARC2_FNX_P2P_GATE=rs` (p2p_comm.py): the all-reduce that directly follows a reduce-scatter on a rank first trades an
+  arrival flag with its TP peer, then pushes. Same pushes and sums, so the results are bit-identical. Each IPC buffer
+  now has data flags plus arrival flags. The boot self-test also runs a gated all-reduce. fnx_acc arm modifier: `-gate`.
+- Real MoE skew is smaller: 2.1 ms per step (EP0/1 443 vs 411-426 us per layer).
+- Ruled out: static expert placement for keep256 at 128 rows (~1%), and P2P CTA counts (8-16 CTAs ~40 us, 32 slower:
+  a latency floor).
+
+**State reload on v2.** host_tier.py "V2 layouts":
+- With `ARC2_FNX_STATE_SLOTS` / `_GDN_SPEC_PRIVATE` / `_GDN_REPLAY` the tier serves reload saves only and needs
+  `ARC2_FNX_STATE_RELOAD=1`; preemptions stay stock.
+- A save is made canonical in place on the worker before its copy-out. Per GDN layer under replay, the counted buffer
+  entries are flushed into column 0 (replay's flush, fresh=0) and the conv window is shifted by acc - 1. The PLE's
+  private slots shift like pool columns.
+- Only column 0 travels: its pool block, plus the private rows (PLE column 0, indexer ring) in one extra host slot.
+- The load writes the rows into the new private slots and empties every new GDN buffer (flush, fresh=1).
+- Test: `fnx/plugins/tests/test_stub_state_reload_v2.py` (fake replay flush, private PLE / ring / GDN buffers; in-flight
+  and settled saves; preemption stays stock; length-capped saves; no stop-token drafts).
+
+**No stop-token drafts.** `state_reload.install_no_stop_draft` wraps `DraftModelSpeculator.sample_draft`'s greedy
+branch. This is exact: a greedy draft is verified as a one-hot proposal. It removes the 31-Oct refusals, where 56 saves
+were lost because an accepted draft was the stop token and the step in flight fed the token after it.
+
+**Saves at the soft cap.** With `--state-reload`, a soft first pass carries `arc2_save_cap` and the server stops it at
+`--adaptive-cap` (finish length).
+- The server keeps a length-capped turn only with `arc2_save_cap`, for one use. A stopped turn with `arc2_save_uses 0`
+  is not kept, so a turn that may or may not reach the cap holds no unused save.
+- Client `past_cap()`: if a long lane is free and no fresh job waits, the turn keeps thinking in place. That is a
+  `/v1/completions` continuation over its exact ids that reloads the save. Otherwise it is cut, and the tail's resume
+  reloads it on the engine that holds it (`resume_reload`).
+- Use `ARC2_FNX_STATE_RELOAD_TTL=7200` so a save survives until the tail.
+- Test: `jobs/fnx_tail_ab/test_state_reload_client.py` (plain; `CAPTEST=1` in place; `CAPTEST=1 CAPTEST_CUT=1` cut and
+  resumed).
+
+**For the entry client.** `jobs/fnx_tail_ab/direct_arm_ens_reload.py` is dev's `direct_arm_ens.py` (4cddbae6) with the
+reload protocol; `direct_arm_ens_reload.patch` is the same change against dev.
+- It covers chained test inputs, second guesses and the tail's follow-ups (including `--followup-on-agree`, where the
+  main pass's second guess is skipped, so no save is asked for it).
+- A turn that `repair_eos` rewrote is not reloaded.
+- `jobs/fnx_tail_ab/test_ens_reload_client.py` passes with the base flags and with `ENS=1` (`--vote-slots
+  --agree-then-passes --followup-on-agree`).
+- The soft-cap saves are not in this port yet; they are in `direct_arm_reload.py` only.
+- The server side for an entry: `ARC2_FNX_HOST_TIER=16..24`, `ARC2_FNX_STATE_RELOAD=1`,
+  `ARC2_FNX_STATE_RELOAD_TTL=7200`, `ARC2_FNX_NO_STOP_DRAFT=248046,248044`. These pin host RAM, so check it against
+  Kaggle's 185.8 GB container limit, which counts page cache.
+
+**Jack's keep256 RL step 24 on the box.** It is Jack's best checkpoint by his ledger: holdout28 x3, two seeds, 27.5 vs
+base 23.5. Son's accounts cannot read the adapter (gs://arc2026-fnx-cache returns 403 and impersonation is denied;
+Kaggle forbids `jcole75/arc2fnx-k256-rl-overlay`). The overlay-build kernel's output is readable:
+- Its `overlay-00001-of-00001.safetensors` holds the 1,335 final tensors (445 x qweight / qzeros / scales).
+- It was built with the same `keep256_reap` mask (same sha256), the step-24 merge (receipt 156) and the same q8lmhcd
+  requant (rel_err_median 0.00821 in both).
+- `FNX_ACC_FINAL_OVERLAY` writes them over the harness's own requanted checkpoint with `apply_dense_overlay.py`. Every
+  tensor must replace one of the same name, dtype and shape, and the receipt must say 1,335.
+
+**Running** (submit scripts and arm env in `submit_1101/`; eval60, 125-min window, seed 20261101 unless noted):
+
+| Job | What | Expected |
+|---|---|---|
+| `arc2fnx-kprof-p2pgate-1101` | P2P gate off vs on, same box, 64 lanes x 45k, v2 no skip-4 | ~2:30 PM ET |
+| `arc2fnx-kprof-v2ns-1101` | step profile of the entry config (v2, no skip-4, bias) at 64 x 30k / 60k | ~2 PM ET |
+| `arc2fnx-e60h-v2nosg{-r2,120-r2,150,261}-1101` | keep256 base, no second guess: 98k / 120k reruns, 150k, 261k | ~2-4 PM ET |
+| `arc2fnx-e60h-k256rl24-{r98,r120,r150,r210,r261}-1101` | step 24, no second guess, reload on, 98k-261k | ~4-6 PM ET |
+| `arc2fnx-e60h-k256rl24-c98-1101` | the same at 98k with reload off (the reload gain is r98 vs c98) | ~4-6 PM ET |
+
+All the step-24 arms: v2 stack, no skip-4, server stop bias -3, util 0.96, 64 lanes, MTP-1; reload arms with a 24 GiB
+host tier. Contexts are multiples of the 1,280-token KV block. 261,120 is the largest under the model's 262,144
+positions. In a 125-min window an output started at minute 0 reaches ~140k tokens at most (~19 tok/s per lane), so the
+arms above 150k mostly test whether more room hurts.
 
 ## 30–31 Oct: keep192 RL, state reload, stop-token bias
 
@@ -312,6 +402,8 @@ over ~98k tokens into outputs that never answer. A lossy lever passes only on ev
       temperature);
     - `FNX_ACC_SECOND_GUESS=0`;
     - the host-tier log and the reload smoke (`FNX_ACC_SMOKE_ONLY=1` runs only the smoke, then stops).
+    - 1-Nov: the `-gate` arm modifier (ARC2_FNX_P2P_GATE=rs) and `FNX_ACC_FINAL_OVERLAY` (prebuilt final tensors
+      over the requanted checkpoint).
   - `jobs/fnx_tail_ab/`:
     - `direct_arm_cv.py` (`--code-verify`) and `code_verify.py`;
     - `direct_arm_reload.py` (`--state-reload`);
@@ -320,6 +412,7 @@ over ~98k tokens into outputs that never answer. A lossy lever passes only on ev
     - `make_bundle.py`, and `rewheel_bundle.py` (copies a box bundle and rebuilds its plugin wheel from the tree);
     - `ctx_breakdown.py` (where two eval60 runs' right outputs come from: slots, chained inputs, tail tries,
       tokens).
+    - `direct_arm_ens_reload.py` + `test_ens_reload_client.py` (the entry client with state reload, 1-Nov).
 - **Kaggle stacks:** `jobs/fnx_s48_kaggle/` (r64 / r64d3 / r64r / r64k / r64fly configs, rehearse_r64.py).
 - **Notebook builders:**
   - `scripts/notebook_fnx_s48.py --stack r64|r64d3|r64k|r64fly` (NVARC + FN) and `scripts/notebook_fnx_only.py --stack

@@ -43,9 +43,17 @@ and state. Stock recompute is not bit-identical to that either way (its re-prefi
 first computed by decode kernels).
 Falls back to stock recompute when: the host tier is full, the victim is still prefilling (num_computed < num_tokens -
 1), drop_stale_output, block counts are unexpected, or the in-flight output is not what the swap expected. Refused with
-ARC2_FNX_ROLL (kv_roll moves tokens and blocks of PREEMPTED requests itself), ARC2_FNX_STATE_SLOTS and
-ARC2_FNX_GDN_SPEC_PRIVATE (state columns outside the pool), ARC2_FNX_GDN_REPLAY (column 1 is its token buffer) and
-ARC2_FNX_GDN_STATE (int8 state + scale views). V2 model runner only.
+ARC2_FNX_ROLL (kv_roll moves tokens and blocks of PREEMPTED requests itself) and ARC2_FNX_GDN_STATE (int8 state +
+scale views). V2 model runner only.
+V2 layouts (ARC2_FNX_STATE_SLOTS, ARC2_FNX_GDN_SPEC_PRIVATE, ARC2_FNX_GDN_REPLAY; 1-Nov): the tier serves
+state_reload.py's saves only (needs ARC2_FNX_STATE_RELOAD=1; preemptions stay stock). Those layouts keep state outside
+the pool or give column 1 another meaning, so a save is canonicalised in place on the worker before its copy-out
+(the request has finished; its blocks are about to be freed): per GDN layer under replay, the acc-counted buffer
+entries are flushed into column 0 (gdn_replay's / gdn_spec_private's flush, fresh=0: the buffer is emptied) and the conv
+window shifted by acc - 1; other state groups (and the PLE's private slots) as canonicalize below. Then only column 0
+travels: its pool block, plus the private rows (state_slots' PLE column 0 and indexer ring) in one extra host slot per
+save. At the load the rows go into the continuation's new private slots and every GDN layer's new column-1 buffer is
+emptied (flush, fresh=1), so its first step reads column 0 as a fresh request's does.
 Env: ARC2_FNX_HOST_TIER=<GiB per engine>, page-locked at its exact size (mmap + cudaHostRegister) and split over the
 engine's TP ranks; ARC2_FNX_HOST_TIER_ENGINES=<dp ranks> (e.g. 0: only engine 0 swaps, an in-server A/B; every engine
 logs the same counters); ARC2_FNX_HOST_TIER_LOG=<file>: JSON lines (install, out, commit, in, stock, fallback, gone,
@@ -65,11 +73,14 @@ log = logging.getLogger("vllm.arc2_fnx_plugins")
 SUMMARY_EVERY_S = 60.0
 TEXT_BEFORE, TEXT_AFTER, TEXT_MAX = 160, 320, 12
 OP_ATTR = "arc2_host_tier"
-# kv_roll rewrites PREEMPTED requests' tokens and blocks itself; state_slots / gdn_spec_private keep state columns
-# outside the pool; GDN replay gives column 1 another meaning; int8 GDN state adds scale views per layer
-REFUSED_WITH = ("ARC2_FNX_ROLL", "ARC2_FNX_STATE_SLOTS", "ARC2_FNX_GDN_SPEC_PRIVATE", "ARC2_FNX_GDN_REPLAY",
-                "ARC2_FNX_GDN_STATE")
-_STATE ={"on": False, "gib": 0.0, "engines": None, "path": None, "check": False, "text": False}
+# kv_roll rewrites PREEMPTED requests' tokens and blocks itself; int8 GDN state adds scale views per layer
+REFUSED_WITH = ("ARC2_FNX_ROLL", "ARC2_FNX_GDN_STATE")
+# state_slots / gdn_spec_private keep state columns outside the pool; GDN replay gives column 1 another meaning: with
+# any of them the tier serves state reload saves only ("V2 layouts" above)
+V2_WITH = ("ARC2_FNX_STATE_SLOTS", "ARC2_FNX_GDN_SPEC_PRIVATE", "ARC2_FNX_GDN_REPLAY")
+_STATE = {"on": False, "gib": 0.0, "engines": None, "path": None, "check": False, "text": False, "v2": False,
+          "slots": False, "replay": 0, "replay_flush": None}
+PRIV_ALIGN = 256  # bytes: each private row's offset in a save's extra host slot
 _TOK: dict = {}
 
 
@@ -126,22 +137,38 @@ def capacity(kv_cache_config, tp: int, gib: float) -> tuple[int, int]:
 
 
 # ----------------------------------------------------------------------------------------------- scheduler side
+def type_name(t) -> str:
+    """MambaType.GDN_ATTN / "GDN_ATTN" / None -> "GDN_ATTN" / "" (enum names and their reprs alike)."""
+    return str(getattr(t, "name", t) if t is not None else "").rsplit(".", 1)[-1].upper()
+
+
 def _classify(sched) -> tuple[list[dict], int]:
-    """Per KV cache group: kind (token / mamba / ring) and its block counts; raises for groups the tier cannot move."""
+    """Per KV cache group: kind (token / mamba / ring, and with V2 layouts private) and its block counts; raises for
+    groups the tier cannot move."""
     from vllm.v1.kv_cache_interface import MambaSpec
 
     groups = []
+    num_spec = int(getattr(sched, "num_spec_tokens", 0) or 0)
     for gid, mgr in enumerate(sched.kv_cache_manager.coordinator.single_type_managers):
         spec = layer_spec(mgr.kv_cache_spec)
         name = type(spec).__name__
-        if hasattr(mgr, "arc2_take") or getattr(mgr, "_arc2_private", None):
-            raise ValueError(f"group {gid} holds private state slots (state_slots.py)")
+        private = getattr(mgr, "_arc2_private", None) or ("slots" if hasattr(mgr, "arc2_take") else None)
+        if private:
+            if not _STATE["v2"]:
+                raise ValueError(f"group {gid} holds private state slots (state_slots.py)")
+            # state_slots' PLE (one slot per MTP column) or indexer ring (one slot): slot ids, not pool blocks
+            groups.append({"kind": "private", "sub": str(private), "per_req": 1 + num_spec if private == "ple" else 1,
+                           "type": str(getattr(spec, "mamba_type", "") or "")})
+            continue
         if isinstance(spec, MambaSpec):
             mode = str(getattr(spec, "mamba_cache_mode", "none") or "none")
             if mode != "none":
                 raise ValueError(f"group {gid}: mamba_cache_mode {mode}")
+            # gdn_spec_private's managers keep the spec's 1 + n columns, column 1 a private slot id
             groups.append({"kind": "mamba", "per_req": 1 + int(getattr(spec, "num_speculative_blocks", 0) or 0),
-                           "type": str(getattr(spec, "mamba_type", ""))})
+                           "type": str(getattr(spec, "mamba_type", "")),
+                           "gdn": type_name(getattr(spec, "mamba_type", None)) == "GDN_ATTN",
+                           "col1_private": bool(getattr(mgr, "_arc2_gdn_spec_mgr", False))})
         elif "CircularBuffer" in name or "KpoolTail" in name:
             groups.append({"kind": "ring", "per_req": 1})
         elif any(k in name for k in ("SlidingWindow", "ChunkedLocal", "HiSparse", "CrossAttention", "Sink")):
@@ -168,6 +195,8 @@ def plan_out(sched, st, request, drop_stale_output: bool):
     """Reserve host slots for a preemption victim (its blocks are still allocated). (op, rec) or (None, reason)."""
     if not st["enabled"]:
         return None, "engine off"
+    if _STATE["v2"]:
+        return None, "v2 layout: reload saves only"
     if drop_stale_output:
         return None, "drop_stale_output"
     rid = request.request_id
@@ -424,7 +453,7 @@ def install_scheduler() -> str:
 
     def __init__(self, *args, **kwargs):
         stock_init(self, *args, **kwargs)
-        info = {"event": "install", "gib": _STATE["gib"]}
+        info = {"event": "install", "gib": _STATE["gib"], "v2": _STATE["v2"]}
         try:
             info["dp"] = dp = _dp_index(self.vllm_config)
             if not getattr(self, "use_v2_model_runner", False):
@@ -594,6 +623,39 @@ def _state_kinds(runner, groups) -> dict:
     return kinds
 
 
+def _private_kind(spec):
+    """With ARC2_FNX_STATE_SLOTS: "ple" / "ring" for the groups state_slots.py moves out of the pool (its
+    _is_private_spec), else None."""
+    if not _STATE["slots"]:
+        return None
+    s = layer_spec(spec)
+    name = type(s).__name__
+    if "CircularBuffer" in name:
+        return "ring"
+    if name == "MambaSpec" and type_name(getattr(s, "mamba_type", None)) == "SHORT_CONV":
+        return "ple"
+    return None
+
+
+def _layer_tensors(layer) -> list:
+    cache = getattr(layer, "kv_cache", None)
+    return [t for t in (cache if isinstance(cache, (list, tuple)) else [cache]) if getattr(t, "ndim", 0)]
+
+
+def _replay_flush():
+    """gdn_replay.replay_flush(ssm, slot0, slot1, acc, fresh, B), looked up at call time: gdn_spec_private swaps its
+    own (column 1 in the private buffer) into that module global."""
+    fn = _STATE["replay_flush"]
+    if fn is None:
+        from . import gdn_replay as gr
+
+        def fn(*args):
+            return gr.replay_flush(*args)
+
+        _STATE["replay_flush"] = fn
+    return fn
+
+
 class WorkerTier:
     """One TP rank's host slots and the pool's [num_blocks, bytes] view."""
 
@@ -607,7 +669,9 @@ class WorkerTier:
             raise ValueError("no KV caches")
         storage = caches[0].untyped_storage()
         ptrs = {c.untyped_storage().data_ptr() for c in caches}
-        if ptrs != {storage.data_ptr()}:
+        if _STATE["v2"] and len(ptrs) > 1:  # private state tensors (state_slots) beside the pool: the pool is the largest
+            storage = max((c.untyped_storage() for c in caches), key=lambda s: s.nbytes())
+        elif ptrs != {storage.data_ptr()}:
             raise ValueError(f"KV caches in {len(ptrs)} allocations")
         nb = int(runner.kv_cache_config.num_blocks)
         if storage.nbytes() != nb * bpb:
@@ -643,12 +707,107 @@ class WorkerTier:
         self.dim_first = bool(mu.is_conv_state_dim_first())
         self.pending: list = []
         self.sums: dict = {}
+        self.gdn: dict = {}  # V2: gid -> each layer's SSM view, for groups whose column 1 is replay's buffer
+        self.priv: dict = {}  # V2: gid -> [(private [S, ...] tensor, offset, bytes)] of a save's row slot
+        self.priv_bytes = 0
+        if _STATE["v2"]:
+            self._init_v2(groups, ctx)
         try:
             from vllm.distributed import get_tensor_model_parallel_rank
 
             self.tp_rank = int(get_tensor_model_parallel_rank())
         except Exception:  # noqa: BLE001
             self.tp_rank = 0
+
+    def _init_v2(self, groups, ctx) -> None:
+        """V2 layouts: the SSM views of GDN groups under replay, and where each private group's column-0 rows go in a
+        save's extra host slot (raises if they do not fit one slot)."""
+        off = 0
+        for gid, g in enumerate(groups):
+            if _private_kind(g.kv_cache_spec):
+                rows = []
+                for name in g.layer_names:
+                    for t in _layer_tensors(ctx[name]):
+                        n = t[0].numel() * t.element_size()
+                        rows.append((t, off, n))
+                        off += -(-n // PRIV_ALIGN) * PRIV_ALIGN
+                self.priv[gid] = rows
+            elif gid in self.plan and _STATE["replay"] and \
+                    type_name(mamba_type_of(g.kv_cache_spec, g.layer_names[0])) == "GDN_ATTN":
+                self.gdn[gid] = [states[kinds.index("temporal")] for kinds, states in self.plan[gid]]
+        if off > self.bpb:
+            raise ValueError(f"private state rows take {off} B, more than one {self.bpb}-byte host slot")
+        self.priv_bytes = off
+
+    def _flush(self, gid: int, s0: int, s1: int, acc: int, fresh: int) -> int:
+        """Replay flush of one request's rows in every layer of a GDN group (fresh=0: buffer -> column 0, then empty;
+        fresh=1: empty only)."""
+        import torch
+
+        layers = self.gdn[gid]
+        dev = layers[0].device
+        args = [torch.tensor([int(v)], dtype=torch.int32).to(dev, non_blocking=self.cuda) for v in (s0, s1, acc, fresh)]
+        fn = _replay_flush()
+        for ssm in layers:
+            fn(ssm, *args, int(_STATE["replay"]))
+        return len(layers)
+
+    def canon_v2(self, v2: dict) -> int:
+        """In place, before a save's copy-out: each state group's valid column into column 0 (GDN under replay: its
+        buffer flushed into the checkpoint), conv windows to offset 0. v2: {"acc", "mamba": {gid: ids}, "priv":
+        {gid: slot ids}} (every column's id; the PLE's private slots canonicalise like a pool group's blocks)."""
+        acc = int(v2["acc"])
+        o, n = acc - 1, 0
+        cols = {int(g): list(ids) for g, ids in (v2.get("mamba") or {}).items()}
+        cols.update({int(g): list(ids) for g, ids in (v2.get("priv") or {}).items() if int(g) in self.plan})
+        for gid, ids in cols.items():
+            if gid not in self.plan:
+                raise RuntimeError(f"state group {gid} unknown to this worker (its Mamba groups: {sorted(self.plan)})")
+            if acc > len(ids):
+                raise RuntimeError(f"group {gid}: {len(ids)} state columns, {acc} accepted")
+            b0 = ids[0]
+            if gid in self.gdn:
+                n += self._flush(gid, b0, ids[1], acc, 0)
+            for kinds, states in self.plan[gid]:
+                for state, kind in zip(states, kinds):
+                    if kind == "temporal":
+                        if gid in self.gdn or acc <= 1:
+                            continue
+                        state[b0].copy_(state[ids[acc - 1]])
+                    elif acc <= 1:
+                        continue
+                    elif self.dim_first:
+                        w = state.shape[2]
+                        state[b0, :, :w - o].copy_(state[b0, :, o:].clone())
+                    else:
+                        w = state.shape[1]
+                        state[b0, :w - o].copy_(state[b0, o:].clone())
+                    n += 1
+        return n
+
+    def priv_out(self, priv: dict, slot: int) -> int:
+        """Each private group's column-0 row (slot ids[0]) into host slot `slot`."""
+        import torch
+
+        n = 0
+        for gid, ids in priv.items():
+            for t, off, nb in self.priv[int(gid)]:  # (a state view may be strided: its row is gathered first)
+                self.host[slot, off:off + nb].copy_(t[int(ids[0])].contiguous().view(-1).view(torch.uint8),
+                                                    non_blocking=True)
+                n += 1
+        return n
+
+    def priv_in(self, priv: dict, slot: int) -> int:
+        """Host slot `slot` into each private group's new column-0 row."""
+        import torch
+
+        n = 0
+        for gid, ids in priv.items():
+            for t, off, nb in self.priv[int(gid)]:
+                row = t[int(ids[0])]
+                row.copy_(self.host[slot, off:off + nb].view(t.dtype).view(row.shape), non_blocking=True)
+                n += 1
+        return n
 
     def close(self) -> None:
         import torch
@@ -719,10 +878,15 @@ class WorkerTier:
             if op.get("kind") != phase:
                 continue
             info = {"event": "copy_" + phase, "req": op["req"], "blocks": len(op["pairs"])}
+            v2 = op.get("v2")
             try:
                 ev = self._events()
                 if phase == "out":
+                    if v2:  # a reload save: canonical in place first (the request has finished)
+                        info["states"] = self.canon_v2(v2)
                     self.copy_out(op["pairs"])
+                    if v2 and v2.get("priv_slot") is not None:
+                        info["priv"] = self.priv_out(v2.get("priv") or {}, int(v2["priv_slot"]))
                     if _STATE["check"]:
                         self.sums[op["req"]] = ({s: i for i, (_, s) in enumerate(op["pairs"])},
                                                 self._sums([g for g, _ in op["pairs"]]))
@@ -732,6 +896,11 @@ class WorkerTier:
                     self.copy_in(op["pairs"])
                     if _STATE["check"]:
                         info["check"] = self.check(op)
+                    if v2:
+                        if v2.get("priv_slot") is not None:
+                            info["priv"] = self.priv_in(v2.get("priv") or {}, int(v2["priv_slot"]))
+                        info["emptied"] = sum(self._flush(int(g), c[0], c[1], 1, 1)
+                                              for g, c in (v2.get("gdn") or {}).items())
                     info["states"] = self.canonicalize(op.get("mamba") or {}, int(op.get("acc", 1)))
                     info["acc"] = int(op.get("acc", 1))
                 if ev is not None:
@@ -795,7 +964,8 @@ def install_worker() -> str:
         info = {"event": "worker_install", "dp": _dp_index(self.vllm_config), "tp_rank": wt.tp_rank, "host_slots": cap,
                 "block_bytes": bpb, "host_gb": round(cap * bpb / 1e9, 3), "host": wt.host_kind,
                 "alloc_s": wt.alloc_s, "mamba_groups": sorted(wt.plan), "conv_dim_first": wt.dim_first,
-                "group_specs": wt.group_specs}
+                "group_specs": wt.group_specs, "v2": _STATE["v2"], "replay_groups": sorted(wt.gdn),
+                "private_groups": sorted(wt.priv), "private_row_bytes": wt.priv_bytes}
         record(info)
         log.warning("arc2_fnx_plugins: host tier worker %s (pid %d)", info, os.getpid())
         return out
@@ -832,14 +1002,21 @@ def install() -> None:
         if os.environ.get(other):
             log.warning("arc2_fnx_plugins: host tier NOT installed: not with %s", other)
             return
+    v2 = [k for k in V2_WITH if os.environ.get(k)]
+    if v2 and os.environ.get("ARC2_FNX_STATE_RELOAD") != "1":
+        log.warning("arc2_fnx_plugins: host tier NOT installed: with %s it serves state reload saves only "
+                    "(ARC2_FNX_STATE_RELOAD=1)", v2)
+        return
     eng = os.environ.get("ARC2_FNX_HOST_TIER_ENGINES", "").strip()
     _STATE.update(on=True, gib=gib, engines={int(x) for x in eng.split(",") if x.strip()} if eng else None,
                   path=os.environ.get("ARC2_FNX_HOST_TIER_LOG") or None,
                   check=os.environ.get("ARC2_FNX_HOST_TIER_CHECK") == "1",
-                  text=os.environ.get("ARC2_FNX_HOST_TIER_TEXT") == "1")
+                  text=os.environ.get("ARC2_FNX_HOST_TIER_TEXT") == "1", v2=bool(v2),
+                  slots=bool(os.environ.get("ARC2_FNX_STATE_SLOTS")),
+                  replay=int(os.environ.get("ARC2_FNX_GDN_REPLAY", "0") or 0))
     sched = install_scheduler()
     worker = install_worker()
-    record({"event": "install_process", "scheduler": sched, "worker": worker, "gib": gib,
+    record({"event": "install_process", "scheduler": sched, "worker": worker, "gib": gib, "v2": _STATE["v2"],
             "engines": sorted(_STATE["engines"]) if _STATE["engines"] is not None else "all"})
     if sched != "on" or worker != "on":
         log.warning("arc2_fnx_plugins: host tier: scheduler %s, worker %s", sched, worker)

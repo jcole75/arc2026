@@ -30,6 +30,13 @@ DP padding makes them so). Anything else goes to the stock path (NCCL / custom a
 on shapes all ranks of the group share, so both ranks always take the same path.
   ARC2_FNX_P2P_CTAS   CTAs per kernel: one number, or per op "ag=16,rs=16,ar=8" (default 16, at most 64)
   ARC2_FNX_P2P_CHECK  the first N eager calls of each op also run the stock op and log whether the bits match
+  ARC2_FNX_P2P_GATE   "rs": the TP all-reduce that directly follows a DP reduce-scatter on this rank (the post-MoE
+                      one) first trades an arrival flag with its peer and pushes only once both have arrived; "all":
+                      every all-reduce; unset: none (1-Nov, from arc2fnx-kprof2-1029's traces: when one DP pair ends
+                      its reduce-scatter first, its post-MoE all-reduce pushes into the other pair's GPUs while their
+                      reduce-scatter transfer is in flight, and that transfer then stalls 150-650 us in about 26% of
+                      calls; 64% stall with such a push within 60 us of it, 0 of 847 without one. ~8 ms of a 92 ms
+                      step at 64 lanes, minus ~1.3 ms of lost pre-staging). Same pushes, same sums: bit-identical.
 """
 from __future__ import annotations
 
@@ -46,10 +53,16 @@ KINDS = ("ag", "rs", "ar")
 GROUP_OF = {"ag": "dp", "rs": "dp", "ar": "tp"}
 MAX_CTAS = 64
 FLAG_BYTES = 4 * MAX_CTAS
+HEADER_BYTES = 2 * FLAG_BYTES  # per op kind: MAX_CTAS data flags, then MAX_CTAS arrival flags (ARC2_FNX_P2P_GATE)
 AG_BLOCK = 1024  # int32 words per CTA iteration (4 KB)
 SUM_BLOCK = 2048  # bf16 elements per CTA iteration (4 KB)
 HIDDEN = 2560
 SPIN = int(os.environ.get("ARC2_FNX_P2P_SPIN", str(1 << 26)))
+GATE = os.environ.get("ARC2_FNX_P2P_GATE", "").strip().lower()
+if GATE not in ("", "0", "rs", "all"):
+    raise ValueError(f"ARC2_FNX_P2P_GATE={GATE!r}: expected rs, all or unset")
+_LAST = {"op": None}  # this process's last P2P op ("rs" before the post-MoE all-reduce): both TP ranks run the same
+# sequence, so a gate decided from it is the same on both (and fixed in a captured graph)
 
 
 def ctas_for(kind: str, spec: str | None = None) -> int:
@@ -133,11 +146,15 @@ def _ag_kernel(s0, s1, s2, o0, o1, o2, n0, n1, n2, b1, b2, buf, delta, slot, cou
 
 @triton.jit
 def _sum_kernel(send, keep, out, n, data, ddelta, slot, flags, fdelta, counter, err,
-                BLOCK: tl.constexpr, SPIN: tl.constexpr):
-    """out = keep + (what the peer sent): push send to the peer's slot, then add the received slice to keep."""
+                BLOCK: tl.constexpr, SPIN: tl.constexpr, GATE: tl.constexpr, NFLAG: tl.constexpr):
+    """out = keep + (what the peer sent): push send to the peer's slot, then add the received slice to keep.
+    GATE: first raise this CTA's arrival flag on the peer and wait for the peer's, so the push starts only once both
+    ranks are here (no push into a GPU that is still in another pair's transfer)."""
     pid = tl.program_id(0)
     step = tl.num_programs(0) * BLOCK
     cnt = tl.load(counter + pid) + 1
+    if GATE:
+        _signal_and_wait(flags + NFLAG + fdelta + pid, flags + NFLAG + pid, err, cnt, SPIN)
     my_recv = data + (cnt & 1) * slot
     peer_recv = my_recv + ddelta
     lane = tl.arange(0, BLOCK)
@@ -182,7 +199,8 @@ def _agree(cpu_group, ok: bool) -> bool:
 class Pair:
     """IPC buffers and the three ops for one 2-rank group (cpu_group: its gloo group, rank: rank in the group).
 
-    Per op kind one IPC allocation: MAX_CTAS int32 flags, then two receive slots of `max_rows` rows each.
+    Per op kind one IPC allocation: MAX_CTAS int32 data flags, MAX_CTAS arrival flags, then two receive slots of
+    `max_rows` rows each.
     Setup runs the same collectives on both ranks whatever fails locally, and both ranks agree (all-reduce MIN over
     cpu_group) after each stage, so a box without working peer access raises P2PUnavailable on both ranks, never a
     hang: (1) torch.cuda.can_device_access_peer to the peer's GPU, (2) the IPC buffers (allocate, exchange handles,
@@ -220,7 +238,7 @@ class Pair:
         ok = True
         with torch.cuda.device(self.device):
             for k in self.kinds:
-                nbytes = FLAG_BYTES + 2 * self.slot_bytes[k]
+                nbytes = HEADER_BYTES + 2 * self.slot_bytes[k]
                 ptr = handle = None
                 try:
                     ptr, handle = ops.allocate_shared_buffer_and_handle(nbytes)
@@ -274,6 +292,7 @@ class Pair:
             ok &= bool((self.reduce_scatter(torch.cat([one, one])) == 3).all())
         if "ar" in self.kinds:
             ok &= bool((self.all_reduce(one) == 3).all()) and not corrupt
+            ok &= bool((self.all_reduce(one, gate=True) == 3).all())
         return ok
 
     def close(self) -> None:
@@ -319,15 +338,17 @@ class Pair:
         _ag_kernel[(self.ctas["ag"],)](
             src[0], src[1], src[2], dst[0], dst[1], dst[2], words[0], words[1], words[2], base[1], base[2],
             buf, self.delta["ag"] // 4, self.slot_bytes["ag"] // 4, self.counter["ag"], self.err, self.rank,
-            FLAGS=MAX_CTAS, BLOCK=AG_BLOCK, SPIN=self.spin, num_warps=4)
+            FLAGS=HEADER_BYTES // 4, BLOCK=AG_BLOCK, SPIN=self.spin, num_warps=4)
+        _LAST["op"] = "ag"
         return outs[0] if single else outs
 
-    def _sum(self, kind: str, send, keep, n: int, out):
+    def _sum(self, kind: str, send, keep, n: int, out, gate: bool = False):
         mine = self.mine[kind]
         _sum_kernel[(self.ctas[kind],)](
-            send, keep, out, n, mine[FLAG_BYTES:].view(torch.bfloat16), self.delta[kind] // 2,
+            send, keep, out, n, mine[HEADER_BYTES:].view(torch.bfloat16), self.delta[kind] // 2,
             self.slot_bytes[kind] // 2, mine.view(torch.int32), self.delta[kind] // 4, self.counter[kind], self.err,
-            BLOCK=SUM_BLOCK, SPIN=self.spin, num_warps=4)
+            BLOCK=SUM_BLOCK, SPIN=self.spin, GATE=bool(gate), NFLAG=MAX_CTAS, num_warps=4)
+        _LAST["op"] = kind
         return out
 
     def reduce_scatter(self, x: torch.Tensor):
@@ -342,14 +363,17 @@ class Pair:
         out = torch.empty((rows,) + tuple(x.shape[1:]), dtype=x.dtype, device=x.device)
         return self._sum("rs", flat[(1 - self.rank) * n:], flat[self.rank * n:], n, out.view(-1)).view(out.shape)
 
-    def all_reduce(self, x: torch.Tensor):
+    def all_reduce(self, x: torch.Tensor, gate: bool | None = None):
+        """gate None: ARC2_FNX_P2P_GATE's rule (rs: right after this process's reduce-scatter; all: always)."""
         if "ar" not in self.kinds or x.dtype != torch.bfloat16 or x.numel() == 0 or x.device != self.device:
             return None
         if 2 * x.numel() > self.slot_bytes["ar"]:
             return None
+        if gate is None:
+            gate = GATE == "all" or (GATE == "rs" and _LAST["op"] == "rs")
         flat = x.contiguous().view(-1)
         out = torch.empty_like(x)
-        self._sum("ar", flat, flat, flat.numel(), out.view(-1))
+        self._sum("ar", flat, flat, flat.numel(), out.view(-1), gate)
         return out
 
 
@@ -439,4 +463,5 @@ def install(spec: str) -> None:
     CC.reduce_scatterv = reduce_scatterv
     CC.all_reduce = all_reduce
     CC._arc2_p2p = kinds
-    log.warning("arc2_fnx_plugins: p2p collectives %s for 2-rank groups (pid %d)", ",".join(kinds), os.getpid())
+    log.warning("arc2_fnx_plugins: p2p collectives %s for 2-rank groups, all-reduce gate %s (pid %d)", ",".join(kinds),
+                GATE or "off", os.getpid())

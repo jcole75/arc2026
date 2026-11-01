@@ -159,6 +159,12 @@ REPAIR_PATCH = os.environ.get("FNX_ACC_REPAIR_PATCH")
 # order; requanting first would silently serve the base weights)
 RL_OVERLAY = os.environ.get("FNX_ACC_RL_OVERLAY")
 RL_TENSORS = 156  # the README's receipt count: 36 GDN x 3 + 12 attention x 4
+# int8 arms with a prebuilt RL checkpoint (Son, 1-Nov: Jack's keep256 RL step 24, whose adapter we cannot read): a
+# safetensors of FINAL tensors (jcole75/arc2fnx-k256rl-overlay-build's overlay: the same keep256_reap prune, the step-24
+# merge with its 156-tensor receipt, the same q8lmhcd requant), written over the arm's requanted checkpoint by
+# apply_dense_overlay.py (every tensor must replace one of the same name, dtype and shape). _TENSORS: the count to require.
+FINAL_OVERLAY = os.environ.get("FNX_ACC_FINAL_OVERLAY")
+FINAL_TENSORS = int(os.environ.get("FNX_ACC_FINAL_OVERLAY_TENSORS", "0") or 0)
 # FNX_ACC_GEN_OVERRIDE: JSON for vLLM's --override-generation-config over the checkpoint's {temperature 1.0, top_k 20,
 # top_p 0.95} (30-Oct entry settings: {"top_p": 1.0}); top_k must stay 20 for -ltk's top-64 logits to be exact
 GEN_OVERRIDE = os.environ.get("FNX_ACC_GEN_OVERRIDE")
@@ -183,7 +189,8 @@ def arm_spec(name: str) -> dict:
     kernels (ARC2_FNX_SKIP_FUSED; same rule up to ties, +5.9% in lev-f) and -ltk all-gathers each TP rank's top-64
     logits instead of the full vocab (ARC2_FNX_LOGITS_TOPK=64; exact at the checkpoint's top_k 20, refused otherwise).
     -p2p: push-based P2P all-gather / reduce-scatter over the DP pair and TP all-reduce (ARC2_FNX_P2P, p2p_comm.py;
-    bit-equal to NCCL / the custom AR, +6.7% decode and +3.1% KV pool in comp-1023c; FNX_ACC_P2P_CTAS). -pl: per-layer
+    bit-equal to NCCL / the custom AR, +6.7% decode and +3.1% KV pool in comp-1023c; FNX_ACC_P2P_CTAS); -gate adds
+    ARC2_FNX_P2P_GATE=rs (the post-MoE all-reduce pushes only once its TP peer has arrived; 1-Nov). -pl: per-layer
     load-balanced EP expert placement (ARC2_FNX_EXPERT_PLACEMENT, the bundled placement_keep340_tau.json; keep340_tau
     only, so not with -rep; rounding-level: only which GPU computes which expert changes).
     -pause: a lane that cannot get KV blocks pauses in place instead of being preempted, and nothing new is admitted
@@ -202,7 +209,7 @@ def arm_spec(name: str) -> dict:
     # -mtpN: the repo's MTP drafter proposes N tokens per lane per step (submit with FNX_DL_MTP=1)
     mt = next(filter(None, (re.fullmatch(r"mtp([1-3])", m) for m in mods)), None)
     bad = set(mods) - {"fp8kv", "bf16kv", "ssm32", "hum", "hcd", "lmh8", "d4", "embed", "mix", "rep", "fuse", "ltk", "pause", "pausem",
-                       "roll", "rollr", "slots", "p2p", "pl", "acap", sk[0] if sk else "", ln[0] if ln else "", cx[0] if cx else "",
+                       "roll", "rollr", "slots", "p2p", "gate", "pl", "acap", sk[0] if sk else "", ln[0] if ln else "", cx[0] if cx else "",
                        mt[0] if mt else ""}
     if skip_topk and skip_topk < skip:
         raise ValueError(f"arm {name!r}: the cap {skip_topk} is below the {skip} own experts")
@@ -225,6 +232,7 @@ def arm_spec(name: str) -> dict:
             "embed": "embed" in mods,
             "mix": "mix" in mods,
             "rep": "rep" in mods, "fuse": "fuse" in mods, "ltk": "ltk" in mods, "p2p": "p2p" in mods, "pl": "pl" in mods,
+            "gate": "gate" in mods,
             "pause": bool({"pause", "pausem"} & set(mods)), "pause_admit": "margin" if "pausem" in mods else "strict",
             "roll": bool({"roll", "rollr"} & set(mods)), "roll_refresh": ROLL_REFRESH if "rollr" in mods else 0,
             "slots": "slots" in mods}
@@ -299,6 +307,27 @@ def apply_rl_overlay() -> dict:
     return out
 
 
+def apply_final_overlay(out: str) -> dict:
+    """FNX_ACC_FINAL_OVERLAY over the requanted checkpoint `out`, once (its OVERLAY_RECEIPT.json marks it done)."""
+    import pathlib
+
+    d = fb.MODELS / out
+    src = pathlib.Path(FINAL_OVERLAY) if os.path.isabs(FINAL_OVERLAY) else fb.JOB / FINAL_OVERLAY
+    receipt = d / "OVERLAY_RECEIPT.json"
+    if not receipt.exists():
+        t = time.time()
+        fb.run([fb.PY, fb.JOB / "apply_dense_overlay.py", d, src], log=fb.OUT / "prep" / "final_overlay.log")
+        fb.event("final_overlay_built", seconds=round(time.time() - t))
+    r = json.loads(receipt.read_text())
+    shutil.copy(receipt, fb.OUT / "prep" / "FINAL_OVERLAY_RECEIPT.json")
+    if FINAL_TENSORS and r.get("tensors") != FINAL_TENSORS:
+        raise RuntimeError(f"final overlay wrote {r.get('tensors')} tensors, expected {FINAL_TENSORS}")
+    out_info = {"file": str(src), "tensors": r.get("tensors"), "overlay_sha256": r.get("overlay_sha256"),
+                "files_rewritten": len(r.get("files_rewritten", [])), "metadata": r.get("metadata")}
+    fb.event("final_overlay", **out_info)
+    return out_info
+
+
 def quant_dir(bits: int, hcd: bool = False, lmh8: bool = False, d4: bool = False) -> str:
     """_q8, _q8lm (+ lm_head), _q8hcd (+ HC down), _q8lmhcd (both): fnx_int8k's names for the same checkpoints;
     a d4 suffix for GDN/QSA at INT4."""
@@ -325,6 +354,8 @@ def prep(bits: int, hcd: bool = False, lmh8: bool = False, rep: bool = False, d4
         fb.event("requant", keep=dp.KEEP, bits=bits, d4=d4, rc=rc, seconds=round(time.time() - t))
         if not (fb.MODELS / out / "REQUANT_RECEIPT.json").exists():
             raise RuntimeError(f"requant --bits {bits} failed")
+    if FINAL_OVERLAY and bits != 4:
+        apply_final_overlay(out)
     return out
 
 
@@ -412,6 +443,10 @@ def arm(name: str) -> None:
     if spec["p2p"]:
         server_env.update(ARC2_FNX_P2P="ag,rs,ar", ARC2_FNX_P2P_CHECK="20",
                           ARC2_FNX_P2P_CTAS=os.environ.get("FNX_ACC_P2P_CTAS", "ag=8,rs=8,ar=16"))
+        if spec["gate"]:
+            server_env["ARC2_FNX_P2P_GATE"] = "rs"
+    elif spec["gate"]:
+        raise ValueError(f"arm {name!r}: -gate needs -p2p")
     if spec["pl"]:
         table = fb.JOB / "placement_keep340_tau.json"
         if not table.exists():
@@ -492,6 +527,8 @@ def arm(name: str) -> None:
         summary["repair"] = {"mask": REPAIR_MASK, "patch": REPAIR_PATCH, "pruned": dp.PRUNED}
         if RL_OVERLAY:
             summary["rl_overlay"] = json.loads((fb.OUT / "prep" / "OVERLAY_RECEIPT.json").read_text())
+        if FINAL_OVERLAY:
+            summary["final_overlay"] = json.loads((fb.OUT / "prep" / "FINAL_OVERLAY_RECEIPT.json").read_text())
     summary.update(fb.server_facts(d / "server.log", d / "server_facts.txt"))
     if not ready:
         fb.stop_server()

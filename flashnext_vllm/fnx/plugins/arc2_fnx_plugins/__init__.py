@@ -50,7 +50,10 @@ vLLM loads `register` in every process (engine and workers) through the `vllm.ge
                                    tokens) and goes on, reusing its KV and GDN state (kv_roll.py; _ROLL_LOG, _ROLL_MAXPOS)
   ARC2_FNX_QSA_PROBE=<dir>[,p,b]  probe: QSA selected groups for b consecutive calls every p, per layer (eager only)
   ARC2_FNX_STATE_RELOAD=1          with ARC2_FNX_HOST_TIER: a finished turn's KV + state saved to host slots and restored
-                                   for the request that continues it (vllm_xargs arc2_save / arc2_load; state_reload.py)
+                                   for the request that continues it (vllm_xargs arc2_save / arc2_load; state_reload.py;
+                                   on v2's state layouts too, where the tier then takes no preemption swaps)
+  ARC2_FNX_NO_STOP_DRAFT=<ids>     e.g. 248046,248044: the greedy MTP drafter never proposes these (exact; a stop token
+                                   then comes last in its step, so state reload can save the turn)
   ARC2_FNX_STATE_SLOTS=<lanes>     PLE + indexer-ring states in private [slots, ...] tensors, not pool blocks: 3 more
                                    blocks of context per lane (state_slots.py; <lanes> ~ 3 x max-num-seqs)
 """
@@ -237,10 +240,16 @@ def register() -> None:
 
         install_roll()
     if os.environ.get("ARC2_FNX_HOST_TIER"):  # last: preempted requests swap KV + state to pinned host RAM (host_tier.py;
-        from .host_tier import install as install_host_tier  # _ENGINES, _LOG, _CHECK, _TEXT; not with _ROLL / _STATE_SLOTS)
+        from .host_tier import install as install_host_tier  # _ENGINES, _LOG, _CHECK, _TEXT; not with _ROLL; with v2's
+        # _STATE_SLOTS / _GDN_SPEC_PRIVATE / _GDN_REPLAY it serves state reload saves only)
 
         install_host_tier()
     if os.environ.get("ARC2_FNX_STATE_RELOAD"):  # after the host tier: a finished turn's KV + state for its continuation
         from .state_reload import install as install_state_reload  # (state_reload.py; _FRAC, _TTL; client --state-reload)
 
         install_state_reload()
+    if os.environ.get("ARC2_FNX_NO_STOP_DRAFT"):  # the greedy MTP drafter never proposes these ids (exact; lets a
+        from .state_reload import install_no_stop_draft  # stopped turn's state be saved: its stop token comes last)
+
+        log.warning("arc2_fnx_plugins: no stop-token drafts %s: %s", os.environ["ARC2_FNX_NO_STOP_DRAFT"],
+                    install_no_stop_draft([int(x) for x in os.environ["ARC2_FNX_NO_STOP_DRAFT"].split(",") if x.strip()]))

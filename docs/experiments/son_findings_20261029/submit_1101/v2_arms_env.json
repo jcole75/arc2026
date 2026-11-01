@@ -1,0 +1,52 @@
+{
+ "arc2fnx-e60h-v2-1029": {
+  "BUDGET_SECONDS": "11700",
+  "FNX_ACC_ARMS": "int8-skip4-fuse-lmh8-hcd-embed-mix-rep-ltk-p2p-l64-mtp1-acap-slots",
+  "FNX_ACC_BATCHED": "2048",
+  "FNX_ACC_CLIENT_EXTRA": "--temperature 0.6 --tail-pass --tail-resume --tail-resume-total 98304 --tail-priority finish --tail-max-tries 3 --tail-tokens-per-second 18.0 --long-lanes 24 --tail-force-tokens 4096 --adaptive-answer-tokens 6144",
+  "FNX_ACC_DECODE_GRAPHS": "1",
+  "FNX_ACC_ENTRY": "1",
+  "FNX_ACC_KV_BLOCK": "1280",
+  "FNX_ACC_PANEL": "eval60",
+  "FNX_ACC_REPAIR_MASK": "keep256_reap.json",
+  "FNX_ACC_SERVER_ENV": "ARC2_FNX_HADA_PAD=128,ARC2_FNX_QSA_SPARSE=4:64,2,33,1;8:128,4,17,2;16:128,4,17,2;24:16,1,16,2;28:16,1,16,2;56:16,1,8,1,ARC2_FNX_COMPACT_REJECT=1,ARC2_FNX_GDN_REPLAY=8,ARC2_FNX_GDN_SPEC_PRIVATE=1",
+  "FNX_ACC_THINK_END": "\\n\\nI must stop thinking now and give my final answer.\\n</think>",
+  "FNX_ACC_WINDOW_MINUTES": "125",
+  "FNX_DL_MTP": "1",
+  "FNX_DP2_INDEXER": "fp8",
+  "FNX_ACC_STATE_SLOTS": "96"
+ },
+ "arc2fnx-e60h-v1host-1029": {
+  "BUDGET_SECONDS": "11700",
+  "FNX_ACC_ARMS": "int8-skip4-fuse-lmh8-hcd-embed-mix-rep-ltk-p2p-l64-mtp1-acap",
+  "FNX_ACC_BATCHED": "2048",
+  "FNX_ACC_CLIENT_EXTRA": "--temperature 0.6 --tail-pass --tail-resume --tail-resume-total 98304 --tail-priority finish --tail-max-tries 3 --tail-tokens-per-second 18.0 --long-lanes 24 --tail-force-tokens 4096 --adaptive-answer-tokens 6144",
+  "FNX_ACC_DECODE_GRAPHS": "1",
+  "FNX_ACC_ENTRY": "1",
+  "FNX_ACC_KV_BLOCK": "1280",
+  "FNX_ACC_PANEL": "eval60",
+  "FNX_ACC_REPAIR_MASK": "keep256_reap.json",
+  "FNX_ACC_SERVER_ENV": "ARC2_FNX_HADA_PAD=128,ARC2_FNX_QSA_SPARSE=4:64,2,33,1;8:128,4,17,2;16:128,4,17,2;24:16,1,16,2;28:16,1,16,2;56:16,1,8,1,ARC2_FNX_COMPACT_REJECT=1,ARC2_FNX_HOST_TIER=12",
+  "FNX_ACC_THINK_END": "\\n\\nI must stop thinking now and give my final answer.\\n</think>",
+  "FNX_ACC_WINDOW_MINUTES": "125",
+  "FNX_DL_MTP": "1",
+  "FNX_DP2_INDEXER": "fp8"
+ },
+ "arc2fnx-e60h-v2k192-1029": {
+  "BUDGET_SECONDS": "11700",
+  "FNX_ACC_ARMS": "int8-skip4-fuse-lmh8-hcd-embed-mix-rep-ltk-p2p-l64-mtp1-acap-slots",
+  "FNX_ACC_BATCHED": "2048",
+  "FNX_ACC_CLIENT_EXTRA": "--temperature 0.6 --tail-pass --tail-resume --tail-resume-total 98304 --tail-priority finish --tail-max-tries 3 --tail-tokens-per-second 18.0 --long-lanes 24 --tail-force-tokens 4096 --adaptive-answer-tokens 6144",
+  "FNX_ACC_DECODE_GRAPHS": "1",
+  "FNX_ACC_ENTRY": "1",
+  "FNX_ACC_KV_BLOCK": "1280",
+  "FNX_ACC_PANEL": "eval60",
+  "FNX_ACC_REPAIR_MASK": "keep192_reap.json",
+  "FNX_ACC_SERVER_ENV": "ARC2_FNX_HADA_PAD=128,ARC2_FNX_QSA_SPARSE=4:64,2,33,1;8:128,4,17,2;16:128,4,17,2;24:16,1,16,2;28:16,1,16,2;56:16,1,8,1,ARC2_FNX_COMPACT_REJECT=1,ARC2_FNX_GDN_REPLAY=8,ARC2_FNX_GDN_SPEC_PRIVATE=1",
+  "FNX_ACC_THINK_END": "\\n\\nI must stop thinking now and give my final answer.\\n</think>",
+  "FNX_ACC_WINDOW_MINUTES": "125",
+  "FNX_DL_MTP": "1",
+  "FNX_DP2_INDEXER": "fp8",
+  "FNX_ACC_STATE_SLOTS": "96"
+ }
+}

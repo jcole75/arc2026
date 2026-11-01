@@ -1,0 +1,407 @@
+--- a/flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py
++++ b/flashnext_vllm/jobs/fnx_acc/farm/direct_arm_ens.py
+@@ -455,6 +455,13 @@
+                     help="override the model's generation-config temperature (Tufa's Duck harness uses 0.6)")
+     ap.add_argument("--deadline-seconds", type=int, default=0, help="stop launching new requests after this")
+     ap.add_argument("--targets", default=None, help="JSON list of [task_id, test_index]; default = every test input")
++    ap.add_argument("--state-reload", action="store_true",
++                    help="the server keeps a finished turn's KV + state (ARC2_FNX_STATE_RELOAD, state_reload.py): "
++                         "turns that may continue ask it to save (vllm_xargs arc2_save, return_token_ids), and the "
++                         "continuations (second guesses, chained test inputs, tail follow-ups) go to /v1/completions as "
++                         "the turn's exact token ids + the new turn (arc2_load), on the same DP engine "
++                         "(X-data-parallel-rank, one engine per lane item), so only the new turn is prefilled")
++    ap.add_argument("--dp-engines", type=int, default=2, help="--state-reload: the server's data-parallel engines")
+     ap.add_argument("--hard-deadline-seconds", type=int, default=0,
+                     help="wall clock at which the caller kills this process; with --stream-tokens-per-second, late "
+                          "launches get a cap they can finish and launches that could not reach --min-useful-tokens are skipped")
+@@ -738,12 +745,140 @@
+             with lock:
+                 branchable[(t, j)] = saved
+ 
++    # --state-reload: each lane item (a main job or a tail try) is one conversation on one DP engine, the least busy
++    # one when it starts, because the server keeps a turn's state on the engine that ran it
++    tls = threading.local()
++    eng_busy, eng_lock = [0] * max(1, args.dp_engines), threading.Lock()
++
++    def eng_enter():
++        if args.state_reload:
++            with eng_lock:
++                tls.eng = min(range(len(eng_busy)), key=eng_busy.__getitem__)
++                eng_busy[tls.eng] += 1
++
++    def eng_exit():
++        e = getattr(tls, "eng", None)
++        if e is not None:
++            with eng_lock:
++                eng_busy[e] -= 1
++            tls.eng = None
++
++    def headers():
++        h = {"Content-Type": "application/json"}
++        if getattr(tls, "eng", None) is not None:
++            h["X-data-parallel-rank"] = str(tls.eng)
++        return h
++
+     def post_path(path, body, timeout=86400):
+-        req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(),
+-                                     headers={"Content-Type": "application/json"})
++        req = urllib.request.Request(args.base_url + path, data=json.dumps(body).encode(), headers=headers())
+         gate = _NoGate() if path == "/tokenize" else GATE
+         with gated_urlopen(gate, req, timeout) as r:
+             return json.load(r)
++    reload_cache, reload_lock, reload_n = {}, threading.Lock(), [0]
++
++    def save_args(t, j, a, uses):
++        """vllm_xargs + return_token_ids for a turn whose state the server keeps for `uses` continuations."""
++        if not args.state_reload or uses <= 0:
++            return {}, None
++        with reload_lock:
++            reload_n[0] += 1
++            key = f"{t}:{j}:{a}:{reload_n[0]}"
++        return {"vllm_xargs": {"arc2_save": key, "arc2_save_uses": uses}, "return_token_ids": True}, key
++
++    def tok(text):
++        return post_path("/tokenize", {"model": args.model, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
++
++    def gen_prompt_ids():
++        """The chat template's generation prompt ("<|im_start|>assistant\\n" + its think opening), as token ids."""
++        with reload_lock:
++            if "gen" in reload_cache:
++                return reload_cache["gen"]
++        kw = {"model": args.model, "messages": [{"role": "user", "content": "Z"}],
++              "chat_template_kwargs": ({"enable_thinking": False} if args.no_think else {"reasoning_effort": args.effort})}
++        with_gen = post_path("/tokenize", {**kw, "add_generation_prompt": True}, 120)["tokens"]
++        without = post_path("/tokenize", {**kw, "add_generation_prompt": False}, 120)["tokens"]
++        if with_gen[:len(without)] != without:
++            raise RuntimeError("chat template: the generation prompt does not extend the turn")
++        g = with_gen[len(without):]
++        with reload_lock:
++            reload_cache.update(gen=g, im_end=tok("<|im_end|>"))
++        return g
++
++    def cont_ids(conv, user_text):
++        """A finished turn's exact ids (prompt + output, ending <|im_end|>) + the next user turn + generation prompt,
++        as the chat template renders a conversation."""
++        g = gen_prompt_ids()
++        ids = list(conv["ids"])
++        if ids[-len(reload_cache["im_end"]):] != reload_cache["im_end"]:
++            ids += reload_cache["im_end"]
++        return ids + tok("\n<|im_start|>user\n" + user_text + "<|im_end|>\n") + g
++
++    def turn_ids(resp):
++        """{prompt, out} token ids of a chat response asked with return_token_ids, or None."""
++        tid = resp.get("token_ids") or {}
++        if tid.get("prompt") and tid.get("out"):
++            return list(tid["prompt"]) + list(tid["out"])
++        c = (resp.get("choices") or [{}])[0]
++        if resp.get("prompt_token_ids") and c.get("token_ids"):
++            return list(resp["prompt_token_ids"]) + list(c["token_ids"])
++        return None
++
++    def cont_post(ids, max_tokens, seed, xargs, soft=False):
++        """A continuation as one streamed /v1/completions request over exact token ids (the prompt ends inside the new
++        think block). soft: --adaptive-cap's cut at --adaptive-cap generated tokens (as adaptive_post) and its forced
++        answer before the room runs out. Returns post()'s response shape + token_ids (+ adaptive)."""
++        room = max(1, min(max_tokens, args.context_tokens - len(ids) - 64))
++        b = {"model": args.model, "prompt": ids, "max_tokens": room, "seed": seed, "skip_special_tokens": False,
++             "stream": True, "stream_options": {"include_usage": True, "continuous_usage_stats": True},
++             "return_token_ids": True, "vllm_xargs": xargs,
++             **({"temperature": args.temperature} if args.temperature is not None else {})}
++        if soft and args.adaptive_cap:
++            b["thinking_token_budget"] = max(256, room - args.adaptive_answer_tokens)
++        b = with_bias(b)
++        req = urllib.request.Request(args.base_url + "/v1/completions", data=json.dumps(b).encode(), headers=headers())
++        text, oids, finish, usage, n, cut, long_held = [], [], None, {}, 0, False, False
++        try:
++            with gated_urlopen(GATE, req, 86400) as r:
++                for raw in r:
++                    line = raw.decode("utf-8", "replace").strip()
++                    if not line.startswith("data:"):
++                        continue
++                    data = line[5:].strip()
++                    if data == "[DONE]":
++                        break
++                    chunk = json.loads(data)
++                    if chunk.get("usage"):
++                        usage = chunk["usage"]
++                        n = usage.get("completion_tokens") or n
++                    for c in chunk.get("choices") or []:
++                        text.append(c.get("text") or "")
++                        oids += c.get("token_ids") or []
++                        if c.get("finish_reason"):
++                            finish = c["finish_reason"]
++                    if soft and args.adaptive_cap and finish is None and not long_held and n >= args.adaptive_cap:
++                        if queue or not long_enter():
++                            cut, finish = True, "length"
++                            break
++                        long_held = True
++        finally:
++            if long_held:
++                long_exit()
++        out_text = "".join(text)
++        if out_text.startswith("<think>"):  # the generation prompt did not open the think block: the model did
++            out_text = out_text[len("<think>"):]
++        reasoning, _, content = out_text.partition("</think>")
++        for end in ("<|im_end|>", "<|endoftext|>"):
++            content = content.split(end, 1)[0]
++        if not usage:
++            usage = {"prompt_tokens": len(ids), "completion_tokens": n, "total_tokens": len(ids) + n}
++        resp = {"choices": [{"message": {"content": content.lstrip("\n") if _ else "", "reasoning": reasoning},
++                             "finish_reason": finish}], "usage": usage, "token_ids": {"prompt": ids, "out": oids},
++                "reload": {"prompt": len(ids), "load": xargs.get("arc2_load")}}
++        if soft:
++            resp["adaptive"] = {"room": room, "thinking_budget": b.get("thinking_token_budget"), "cut_at_soft_cap": cut,
++                                "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}
++        return resp
++
+ 
+     def resume_capped(rec, saved, max_tokens, drop=0):
+         """Continue a request from its own reasoning: chat prompt + reasoning as a raw completion prompt. drop > 0
+@@ -807,7 +942,7 @@
+         a "hedge" block."""
+         b = dict(body, stream=True, stream_options={"include_usage": True, "continuous_usage_stats": True})
+         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
+-                                     headers={"Content-Type": "application/json"})
++                                     headers=headers())
+         content, reasoning, finish, usage, n, stop, todo = [], [], None, {}, 0, None, list(hedge_points)
+         with gated_urlopen(GATE, req, 86400) as r:
+             for raw in r:
+@@ -900,7 +1035,7 @@
+                      stream_options={"include_usage": True, "continuous_usage_stats": True},
+                      thinking_token_budget=max(256, room - args.adaptive_answer_tokens))
+             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
+-                                         headers={"Content-Type": "application/json"})
++                                         headers=headers())
+             return b, room, gated_urlopen(GATE, req, 86400)
+ 
+         n_in, resp, last = n_prompt, None, ""
+@@ -925,6 +1060,7 @@
+         if resp is None:
+             raise RuntimeError(f"chat request refused (400): {last}")
+         content, reasoning, finish, usage, n, cut, long_held = [], [], None, {}, 0, False, False
++        pids, oids = None, []  # return_token_ids (--state-reload saves): prompt ids in the first chunk, output deltas
+         try:
+             with resp as r:
+                 for raw in r:
+@@ -938,7 +1074,10 @@
+                     if chunk.get("usage"):
+                         usage = chunk["usage"]
+                         n = usage.get("completion_tokens") or n
++                    if chunk.get("prompt_token_ids"):
++                        pids = chunk["prompt_token_ids"]
+                     for c in chunk.get("choices") or []:
++                        oids += c.get("token_ids") or []
+                         d = c.get("delta") or {}
+                         if d.get("content"):
+                             content.append(d["content"])
+@@ -959,6 +1098,7 @@
+             usage = {"prompt_tokens": n_prompt, "completion_tokens": n, "total_tokens": n_prompt + n}
+         return {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning)},
+                              "finish_reason": finish}], "usage": usage,
++                "token_ids": {"prompt": pids, "out": oids},
+                 "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
+                              "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
+ 
+@@ -975,7 +1115,7 @@
+         body = with_bias(body)
+         for _ in range(4):
+             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
+-                                         headers={"Content-Type": "application/json"})
++                                         headers=headers())
+             try:
+                 with gated_urlopen(GATE, req, 86400) as r:
+                     resp = json.load(r)
+@@ -1009,8 +1149,9 @@
+         est = sum(len(m.get("content") or "") for m in slim) // 2  # chars / 2 overestimates JSON grid tokens
+         return slim, min(cap, args.context_tokens - est - len(followup) // 2 - 2048), True
+ 
+-    def second_guess(t, j, a, history, first, hist_tokens):
+-        """Same-conversation follow-up asking for a different interpretation; its grid fills attempt_{a + 2}."""
++    def second_guess(t, j, a, history, first, hist_tokens, conv=None):
++        """Same-conversation follow-up asking for a different interpretation; its grid fills attempt_{a + 2}. conv
++        (--state-reload): the turn's saved state {key, ids}, so the follow-up reloads it instead of re-reading."""
+         top = NVARC_TOP.get((t, j))
+         skip = "wait_for_agreement" if args.followup_on_agree else (
+             "nvarc_top_differs" if top is not None and top != frame.inverse(first) else None)
+@@ -1051,7 +1192,12 @@
+                **({"slim_history": True} if slim else {})}
+         started = time.time(); grid = None
+         try:
+-            resp = post(body); c = resp["choices"][0]
++            if conv is not None:
++                resp = cont_post(cont_ids(conv, followup), max_tokens, body["seed"], {"arc2_load": conv["key"]})
++                rec["reload"] = resp["reload"]
++            else:
++                resp = post(body)
++            c = resp["choices"][0]
+             content = c["message"].get("content") or ""
+             reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+             grid = parse_grid(content)
+@@ -1082,6 +1228,7 @@
+     def run_chain(t, idxs, a):
+         """One output per request; requests after the first carry the earlier turns (reasoning + answer) as history."""
+         messages, rule, hist_tokens = [], None, 0
++        conv = None  # --state-reload: the last turn's saved state {key, ids}, for this step and its second guess
+         for k, j in enumerate(idxs):
+             if args.deadline_seconds and time.time() - t0 > args.deadline_seconds:
+                 return
+@@ -1128,17 +1275,28 @@
+                 body["top_logprobs"] = args.top_logprobs
+             rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens, "chain_step": k,
+                    **frame.metadata(), "seed": body["seed"]}
++            # saved for this step's second guess and the next test input
++            # (--followup-on-agree skips the main pass's second guess: no save for it)
++            xa, key = save_args(t, j, a, int(bool(args.second_guess and not args.followup_on_agree)) + int(k < len(idxs) - 1))
+             started = time.time(); grid = None; grid2 = None
+             try:
+-                if args.adaptive_cap:
++                if conv is not None and len(msgs) > 1 and not args.rule_transfer:
++                    resp = cont_post(cont_ids(conv, user), args.context_tokens if args.adaptive_cap else max_tokens,
++                                     body["seed"], {"arc2_load": conv["key"], **(xa.get("vllm_xargs") or {})}, soft=True)
++                    rec["reload"] = resp["reload"]
++                    if "adaptive" in resp:
++                        rec["adaptive"] = resp["adaptive"]
++                elif args.adaptive_cap:
+                     # with history, the prompt is at least the earlier turn's prompt + completion + this input
+-                    resp = adaptive_post(body, True, min_prompt=hist_tokens + len(user) // 2 if len(msgs) > 1 else 0)
++                    resp = adaptive_post({**body, **xa}, True,
++                                         min_prompt=hist_tokens + len(user) // 2 if len(msgs) > 1 else 0)
+                     rec["adaptive"] = resp["adaptive"]
+                 elif hedge_points:
+-                    resp = hedge_post(body)
++                    resp = hedge_post(body)  # (not saved: its cut and forced answer are not one turn)
+                     rec["hedge"] = resp["hedge"]
++                    xa, key = {}, None
+                 else:
+-                    resp = post(body)
++                    resp = post({**body, **xa})
+                 if resp.get("clamped_max_tokens"):
+                     rec["max_tokens"] = resp["clamped_max_tokens"]
+                 c = resp["choices"][0]
+@@ -1161,6 +1319,8 @@
+                     with gzip.open(out / "traces" / f"{t}_{j}_a{a + 1}.json.gz", "wt") as fh:
+                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
+                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
++                if grid is None:  # (repair_eos may answer a grid-less turn: then it is not the saved turn)
++                    key = None
+                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
+                 keep_capped(t, j, rec, msgs, reasoning, grid)
+                 u = rec.get("repair_usage") or resp.get("usage") or {}
+@@ -1168,8 +1328,10 @@
+                 # keep the turn as history only when it ended normally with an answer
+                 messages = (msgs + [{"role": "assistant", "content": content, "reasoning_content": reasoning}]
+                             if grid is not None and rec.get("finish") == "stop" else [])
++                ids = turn_ids(resp) if key and messages else None
++                conv = {"key": key, "ids": ids} if ids else None
+             except Exception as e:  # noqa: BLE001
+-                rec.update(error=repr(e)[:300]); messages = []
++                rec.update(error=repr(e)[:300]); messages = []; conv = None
+             rec["seconds"] = round(time.time() - started, 1)
+             final_grid = frame.record(rec, grid, grid2)
+             with lock:
+@@ -1183,7 +1345,7 @@
+                     fh.write(json.dumps(rec) + "\n")
+                 print(json.dumps(rec), flush=True)
+             if args.second_guess and messages:  # history is kept only for a stopped turn with a grid
+-                second_guess(t, j, a, messages, grid, hist_tokens)
++                second_guess(t, j, a, messages, grid, hist_tokens, conv=conv)
+ 
+     def run(job):
+         t, j, a = job
+@@ -1219,8 +1381,11 @@
+         if args.top_logprobs:
+             body["logprobs"] = True
+             body["top_logprobs"] = args.top_logprobs
++        xa, key = (save_args(t, j, a, int(bool(args.second_guess and not args.followup_on_agree)))
++                   if not isinstance(j, tuple) else ({}, None))
++        body.update(xa)
+         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
+-                                     headers={"Content-Type": "application/json"})
++                                     headers=headers())
+         started = time.time(); grid2 = None
+         rec = {"task": t, "test_index": list(j) if isinstance(j, tuple) else j, "attempt": a + 1, "max_tokens": max_tokens,
+                **frame.metadata(), "seed": body["seed"]}
+@@ -1267,6 +1432,8 @@
+                                **({"seed": body["seed"], "hint_sha256": rec["hint_sha256"],
+                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
+             if not isinstance(j, tuple):
++                if grid is None:  # (repair_eos may answer a grid-less turn: then it is not the saved turn)
++                    key = None
+                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
+                 keep_capped(t, j, rec, body["messages"], reasoning_text, grid)
+         except Exception as e:  # noqa: BLE001
+@@ -1295,7 +1462,9 @@
+         if args.second_guess and not isinstance(j, tuple) and grid is not None and rec.get("finish") == "stop":
+             u = rec.get("usage") or {}
+             history = body["messages"] + [{"role": "assistant", "content": content, "reasoning_content": reasoning_text}]
+-            second_guess(t, j, a, history, grid, (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0))
++            ids = turn_ids(resp) if key else None
++            second_guess(t, j, a, history, grid, (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0),
++                         conv={"key": key, "ids": ids} if ids else None)
+ 
+     # Work queue: every lane takes the next main job; with --tail-pass a lane that finds the main queue empty takes a
+     # tail attempt instead, so leftover clock (and the long tail of the main phase) is never idle.
+@@ -1408,8 +1577,14 @@
+                "second_guess": True, "max_tokens": max_tokens, **frame.metadata(), "seed": body["seed"],
+                **({"slim_history": True} if slim else {})}
+         started, grid = time.time(), None
++        conv, tls.tail_conv = getattr(tls, "tail_conv", None), None  # --state-reload: this lane's rerun, saved
+         try:
+-            resp = post(body); c = resp["choices"][0]
++            if conv is not None:
++                resp = cont_post(cont_ids(conv, followup), max_tokens, body["seed"], {"arc2_load": conv["key"]})
++                rec["reload"] = resp["reload"]
++            else:
++                resp = post(body)
++            c = resp["choices"][0]
+             grid = parse_grid(c["message"].get("content") or "")
+             rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                        same_as_first=(grid == first))
+@@ -1588,23 +1763,29 @@
+                     capped[(t, j)] = saved
+                     tries[(t, j)] = n  # next_item counted this try; n is the count before it
+                 return
++        tls.tail_conv = None
+         try:
+             if saved is not None:
+                 grid = resume_capped(rec, saved, max_tokens)
+             elif branch is not None:
+                 grid = resume_capped(rec, branch, max_tokens, drop=args.tail_branch)
+             else:
++                # saved for finish_record's follow-up in this lane (--tail-priority finish, --second-guess)
++                xa, key = save_args(t, j, f"t{n + 1}w{which}", int(bool(args.second_guess and args.tail_priority == "finish")))
+                 if args.adaptive_cap:
+-                    resp = adaptive_post(body, False, cap=max_tokens)
++                    resp = adaptive_post({**body, **xa}, False, cap=max_tokens)
+                     rec["adaptive"] = resp["adaptive"]
+                 else:
+-                    resp = post(body)
++                    resp = post({**body, **xa})
+                 c = resp["choices"][0]
+                 content = c["message"].get("content") or ""
+                 reasoning = c["message"].get("reasoning") or c["message"].get("reasoning_content") or ""
+                 grid = parse_grid(content)
+                 rec.update(finish=c.get("finish_reason"), usage=resp.get("usage"), parsed=grid is not None,
+                            reasoning_chars=len(reasoning))
++                # only a turn that answered as it stands is reloaded (repair_eos rewrites grid-less turns)
++                ids = turn_ids(resp) if key and grid is not None and c.get("finish_reason") == "stop" else None
++                tls.tail_conv = {"key": key, "ids": ids} if ids else None
+                 grid, content, reasoning = repair_eos(rec, body["messages"], reasoning, content, grid, body["seed"])
+         except Exception as e:  # noqa: BLE001
+             rec.update(error=repr(e)[:300])
+@@ -1699,6 +1880,7 @@
+             kind, x = item
+             idx = threading.get_ident()
+             job_thread_busy[idx] = True
++            eng_enter()  # --state-reload: this item's conversation stays on one DP engine
+             try:
+                 if kind == "main":
+                     run(x)
+@@ -1714,6 +1896,7 @@
+                         with lock:
+                             inflight.discard((x[0], x[1]))
+             finally:
++                eng_exit()
+                 job_thread_busy[idx] = False
+ 
+     job_thread_busy, errors = {}, []

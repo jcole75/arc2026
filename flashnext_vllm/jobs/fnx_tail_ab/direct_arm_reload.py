@@ -652,11 +652,15 @@ def main():
 
     capped = {}  # (t, j) -> the capped first request and its reasoning, for --tail-resume
 
-    def keep_capped(t, j, rec, msgs, reasoning, grid):
+    def keep_capped(t, j, rec, msgs, reasoning, grid, resp=None):
         if args.tail_pass and args.tail_resume and grid is None and rec.get("finish") == "length" and reasoning:
+            saved = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
+                     "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
+            ids = turn_ids(resp) if resp is not None and resp.get("cap_key") else None
+            if ids:  # --state-reload: the server kept this turn at its cap (arc2_save_cap), on this lane's engine
+                saved["conv"] = {"key": resp["cap_key"], "ids": ids, "eng": getattr(tls, "eng", None)}
             with lock:
-                capped[(t, j)] = {"messages": msgs, "reasoning": reasoning, "seed": rec.get("seed"),
-                                  "tokens": (rec.get("usage") or {}).get("completion_tokens") or 0}
+                capped[(t, j)] = saved
 
     # --state-reload: each lane item (a main job or a tail try) is one conversation on one DP engine, the least busy
     # one when it starts, because the server keeps a turn's state on the engine that ran it
@@ -689,14 +693,17 @@ def main():
 
     reload_cache, reload_lock, reload_n = {}, threading.Lock(), [0]
 
-    def save_args(t, j, a, uses):
-        """vllm_xargs + return_token_ids for a turn whose state the server keeps for `uses` continuations."""
-        if not args.state_reload or uses <= 0:
+    def save_args(t, j, a, uses, cap=False):
+        """vllm_xargs + return_token_ids for a turn whose state the server keeps for `uses` continuations; cap (a soft
+        first pass under --adaptive-cap): the server also keeps it, for one continuation, if it stops at the cap. The
+        key comes back only when uses > 0 (the stopped turn's continuations look for it)."""
+        if not args.state_reload or (uses <= 0 and not cap):
             return {}, None
         with reload_lock:
             reload_n[0] += 1
             key = f"{t}:{j}:{a}:{reload_n[0]}"
-        return {"vllm_xargs": {"arc2_save": key, "arc2_save_uses": uses}, "return_token_ids": True}, key
+        xa = {"arc2_save": key, "arc2_save_uses": uses, **({"arc2_save_cap": 1} if cap else {})}
+        return {"vllm_xargs": xa, "return_token_ids": True}, key if uses > 0 else None
 
     def tok(text):
         return post_path("/tokenize", {"model": args.model, "prompt": text, "add_special_tokens": False}, 120)["tokens"]
@@ -736,19 +743,24 @@ def main():
             return list(resp["prompt_token_ids"]) + list(c["token_ids"])
         return None
 
-    def cont_post(ids, max_tokens, seed, xargs, soft=False):
+    def cont_post(ids, max_tokens, seed, xargs, soft=False, cut=None):
         """A continuation as one streamed /v1/completions request over exact token ids (the prompt ends inside the new
         think block). soft: --adaptive-cap's cut at --adaptive-cap generated tokens (as adaptive_post) and its forced
-        answer before the room runs out. Returns post()'s response shape + token_ids (+ adaptive)."""
+        answer before the room runs out (cut=False: the forced answer only). With xargs arc2_save_cap the server
+        stops the request at the cap instead (past_cap). Returns post()'s response shape + token_ids (+ adaptive)."""
         room = max(1, min(max_tokens, args.context_tokens - len(ids) - 64))
-        b = {"model": args.model, "prompt": ids, "max_tokens": room, "seed": seed, "skip_special_tokens": False,
+        server_cap = bool(soft and args.adaptive_cap and xargs.get("arc2_save_cap") and cut is not False)
+        b = {"model": args.model, "prompt": ids, "max_tokens": min(room, args.adaptive_cap) if server_cap else room,
+             "seed": seed, "skip_special_tokens": False,
              "stream": True, "stream_options": {"include_usage": True, "continuous_usage_stats": True},
              "return_token_ids": True, "vllm_xargs": xargs,
              **({"temperature": args.temperature} if args.temperature is not None else {})}
         if soft and args.adaptive_cap:
             b["thinking_token_budget"] = max(256, room - args.adaptive_answer_tokens)
+        if cut is None:
+            cut = soft and not server_cap
         req = urllib.request.Request(args.base_url + "/v1/completions", data=json.dumps(b).encode(), headers=headers())
-        text, oids, finish, usage, n, cut, long_held = [], [], None, {}, 0, False, False
+        text, oids, finish, usage, n, cut_now, long_held = [], [], None, {}, 0, False, False
         try:
             with urllib.request.urlopen(req, timeout=86400) as r:
                 for raw in r:
@@ -767,15 +779,15 @@ def main():
                         oids += c.get("token_ids") or []
                         if c.get("finish_reason"):
                             finish = c["finish_reason"]
-                    if soft and args.adaptive_cap and finish is None and not long_held and n >= args.adaptive_cap:
+                    if cut and args.adaptive_cap and finish is None and not long_held and n >= args.adaptive_cap:
                         if queue or not long_enter():
-                            cut, finish = True, "length"
+                            cut_now, finish = True, "length"
                             break
                         long_held = True
         finally:
             if long_held:
                 long_exit()
-        out_text = "".join(text)
+        out_text = raw_text = "".join(text)
         if out_text.startswith("<think>"):  # the generation prompt did not open the think block: the model did
             out_text = out_text[len("<think>"):]
         reasoning, _, content = out_text.partition("</think>")
@@ -785,17 +797,56 @@ def main():
             usage = {"prompt_tokens": len(ids), "completion_tokens": n, "total_tokens": len(ids) + n}
         resp = {"choices": [{"message": {"content": content.lstrip("\n") if _ else "", "reasoning": reasoning},
                              "finish_reason": finish}], "usage": usage, "token_ids": {"prompt": ids, "out": oids},
-                "reload": {"prompt": len(ids), "load": xargs.get("arc2_load")}}
+                "reload": {"prompt": len(ids), "load": xargs.get("arc2_load")}, "text": raw_text}
         if soft:
-            resp["adaptive"] = {"room": room, "thinking_budget": b.get("thinking_token_budget"), "cut_at_soft_cap": cut,
-                                "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}
+            resp["adaptive"] = {"room": room, "thinking_budget": b.get("thinking_token_budget"),
+                                "cut_at_soft_cap": cut_now, "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}
+        if server_cap:
+            resp = past_cap(resp, n, room, xargs, seed)
         return resp
+
+    def past_cap(resp, n, room, xargs, seed):
+        """--state-reload: a soft first pass the server stopped at --adaptive-cap (finish "length", kept with
+        arc2_save_cap). If a long lane is free and no fresh job waits, it keeps thinking in place: a continuation that
+        reloads the save (and saves again under the same key for the turn's own continuations). Else it ends here, cut,
+        and keep_capped keeps the save for the tail's resume (resp["cap_key"]). Returns the turn's response."""
+        c = resp["choices"][0]
+        ids = turn_ids(resp)
+        if c.get("finish_reason") != "length" or n < args.adaptive_cap or room <= n + 256 or not ids:
+            return resp
+        key, uses = xargs["arc2_save"], int(xargs.get("arc2_save_uses") or 0)
+        if queue or not long_enter():
+            resp["adaptive"]["cut_at_soft_cap"] = True
+            resp["cap_key"] = key
+            return resp
+        try:
+            xa = {"arc2_load": key, **({"arc2_save": key, "arc2_save_uses": uses} if uses > 0 else {})}
+            r2 = cont_post(ids, room - n, seed, xa, soft=True, cut=False)
+        finally:
+            long_exit()
+        m1, c2 = c["message"], r2["choices"][0]
+        m2 = c2["message"]
+        if m1.get("content"):  # the cap fell after the thinking: the continuation is answer text
+            reasoning, content = m1.get("reasoning") or "", (m1.get("content") or "") + r2["text"].split("<|im_end|>", 1)[0]
+        else:
+            reasoning, content = (m1.get("reasoning") or "") + (m2.get("reasoning") or ""), m2.get("content") or ""
+        u1, u2 = resp.get("usage") or {}, r2.get("usage") or {}
+        n2 = int(u2.get("completion_tokens") or 0)
+        p1 = int(u1.get("prompt_tokens") or 0)
+        return {"choices": [{"message": {"content": content, "reasoning": reasoning}, "finish_reason": c2.get("finish_reason")}],
+                "usage": {"prompt_tokens": p1, "completion_tokens": n + n2, "total_tokens": p1 + n + n2},
+                "token_ids": {"prompt": resp["token_ids"]["prompt"], "out": list(resp["token_ids"]["out"]) + list(r2["token_ids"]["out"])},
+                "adaptive": dict(resp["adaptive"], cut_at_soft_cap=False, past_soft_cap=True, completion_tokens=n + n2,
+                                 in_place_reload=r2.get("reload")),
+                "reload": resp.get("reload"), "text": resp.get("text", "") + r2["text"]}
 
     def resume_capped(rec, saved, max_tokens):
         """Continue a capped request from its own reasoning: chat prompt + reasoning as a raw completion prompt. With
         --tail-force-tokens, room for a forced answer is held back, and a resume that still thinks at its limit gets
         FORCE_ANSWER appended (one more request over the same text) and answers."""
         kw = {"model": args.model}
+        if saved.get("conv") and args.state_reload:
+            return resume_reload(rec, saved, max_tokens)
         prompt = post_path("/tokenize", {**kw, "messages": saved["messages"], "add_generation_prompt": True,
                                          "chat_template_kwargs": {"reasoning_effort": args.effort}}, 120)["tokens"]
         text = saved["reasoning"]
@@ -831,6 +882,39 @@ def main():
                                prior=chain_prog.get(rec["task"]))
         return grid
 
+    def resume_reload(rec, saved, max_tokens):
+        """resume_capped over the cut turn's exact ids with the server's save (arc2_load), on the engine that holds it;
+        the forced answer (--tail-force-tokens) is a plain request over the same ids."""
+        conv = saved["conv"]
+        ids, force = list(conv["ids"]), args.tail_force_tokens
+        extra = min(max_tokens, args.tail_resume_total - saved["tokens"], args.context_tokens - len(ids) - 64 - force)
+        rec.update(resumed=True, first_pass_tokens=saved["tokens"], max_tokens=extra)
+        if extra < args.tail_min_tokens:
+            rec.update(finish="no_room", parsed=False)
+            return None
+        mine = getattr(tls, "eng", None)
+        tls.eng = conv.get("eng", mine)  # (the lane item's own engine pick is restored below)
+        try:
+            r = cont_post(ids, extra, rec["seed"], {"arc2_load": conv["key"]})
+            rec["reload"] = r["reload"]
+            out_text, usage, finish = r["text"], r.get("usage") or {}, r["choices"][0].get("finish_reason")
+            if force and "</think>" not in out_text and finish == "length":
+                more = tok(FORCE_ANSWER)
+                f = cont_post(ids + list(r["token_ids"]["out"]) + more, force, rec["seed"], {})
+                out_text += FORCE_ANSWER + f["text"]
+                fu = f.get("usage") or {}
+                usage = {k: (usage.get(k) or 0) + (fu.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
+                rec.update(forced=True, force_finish=f["choices"][0].get("finish_reason"))
+                finish = f["choices"][0].get("finish_reason")
+        finally:
+            tls.eng = mine
+        content = out_text.split("</think>", 1)[1] if "</think>" in out_text else ""
+        grid = parse_grid(content.split("<|im_end|>", 1)[0])
+        rec.update(finish=finish, usage=usage, parsed=grid is not None, answered_after_think="</think>" in out_text)
+        grid, _, _ = code_pick(rec["task"], rec["test_index"], content.split("<|im_end|>", 1)[0], grid, rec,
+                               prior=chain_prog.get(rec["task"]))
+        return grid
+
     long_lanes = {"n": 0}  # requests past --adaptive-cap tokens right now (in-place first passes + tail resumes)
     long_lock = threading.Lock()
 
@@ -861,12 +945,15 @@ def main():
         n_prompt = max(int(tok["count"]), int(min_prompt or 0))
         limit = min(args.context_tokens, int(tok.get("max_model_len") or args.context_tokens))
 
+        xa = body.get("vllm_xargs") or {}
+        server_cap = bool(soft and args.state_reload and xa.get("arc2_save_cap"))  # past_cap decides at the cap
+
         def request(n_in):
             room = limit - n_in - 64
             if cap is not None:
                 room = min(room, cap)
             room = max(1, room)
-            b = dict(body, max_tokens=room, stream=True,
+            b = dict(body, max_tokens=min(room, args.adaptive_cap) if server_cap else room, stream=True,
                      stream_options={"include_usage": True, "continuous_usage_stats": True},
                      thinking_token_budget=max(256, room - args.adaptive_answer_tokens))
             req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(b).encode(),
@@ -921,7 +1008,7 @@ def main():
                             reasoning.append(rd)
                         if c.get("finish_reason"):
                             finish = c["finish_reason"]
-                    if soft and finish is None and not long_held and n >= args.adaptive_cap:
+                    if soft and not server_cap and finish is None and not long_held and n >= args.adaptive_cap:
                         if queue or not long_enter():
                             cut, finish = True, "length"
                             break
@@ -931,11 +1018,15 @@ def main():
                 long_exit()
         if not usage:
             usage = {"prompt_tokens": n_prompt, "completion_tokens": n, "total_tokens": n_prompt + n}
-        return {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning)},
-                             "finish_reason": finish}], "usage": usage,
-                "token_ids": {"prompt": pids, "out": oids},
-                "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
-                             "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
+        out = {"choices": [{"message": {"content": "".join(content), "reasoning": "".join(reasoning)},
+                            "finish_reason": finish}], "usage": usage,
+               "token_ids": {"prompt": pids, "out": oids},
+               "adaptive": {"room": room, "thinking_budget": b["thinking_token_budget"], "cut_at_soft_cap": cut,
+                            "past_soft_cap": n > args.adaptive_cap, "completion_tokens": n}}
+        if server_cap:
+            out["text"] = "".join(reasoning) + ("</think>" + "".join(content) if content else "")
+            out = past_cap(out, n, room, xa, body.get("seed"))
+        return out
 
     def post(body):
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
@@ -1083,7 +1174,8 @@ def main():
             rec = {"task": t, "test_index": j, "attempt": a + 1, "max_tokens": max_tokens, "chain_step": k,
                    **frame.metadata(), "seed": body["seed"]}
             # saved for this step's second guess and the next test input
-            xa, key = save_args(t, j, a, int(bool(args.second_guess)) + int(k < len(idxs) - 1))
+            xa, key = save_args(t, j, a, int(bool(args.second_guess)) + int(k < len(idxs) - 1),
+                                cap=bool(args.adaptive_cap and args.tail_resume))
             started = time.time(); grid = None; grid2 = None
             try:
                 if conv is not None and len(msgs) > 1 and not args.rule_transfer:
@@ -1120,7 +1212,7 @@ def main():
                         json.dump({"task": t, "test_index": j, "attempt": a + 1, "chain_step": k, "messages": msgs,
                                    "reasoning": reasoning, "content": content, "finish": c.get("finish_reason")}, fh)
                 grid, content, reasoning = repair_eos(rec, msgs, reasoning, content, grid, body["seed"])
-                keep_capped(t, j, rec, msgs, reasoning, grid)
+                keep_capped(t, j, rec, msgs, reasoning, grid, resp)
                 grid, alt, report = code_pick(t, j, content, grid, rec, prior=chain_prog.get(t))
                 code_state[(t, j)] = {"alt": alt, "report": report}
                 u = rec.get("repair_usage") or resp.get("usage") or {}
@@ -1181,7 +1273,8 @@ def main():
         if args.top_logprobs:
             body["logprobs"] = True
             body["top_logprobs"] = args.top_logprobs
-        xa, key = save_args(t, j, a, int(bool(args.second_guess))) if not isinstance(j, tuple) else ({}, None)
+        xa, key = (save_args(t, j, a, int(bool(args.second_guess)), cap=bool(args.adaptive_cap and args.tail_resume))
+                   if not isinstance(j, tuple) else ({}, None))
         body.update(xa)
         req = urllib.request.Request(args.base_url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                      headers=headers())
@@ -1228,7 +1321,7 @@ def main():
                                    "usage": resp.get("usage"), "max_tokens": max_tokens} if args.hint_file else {})}, fh)
             if not isinstance(j, tuple):
                 grid, content, reasoning_text = repair_eos(rec, body["messages"], reasoning_text, content, grid, body["seed"])
-                keep_capped(t, j, rec, body["messages"], reasoning_text, grid)
+                keep_capped(t, j, rec, body["messages"], reasoning_text, grid, resp)
                 grid, alt, report = code_pick(t, j, content, grid, rec)
                 code_state[(t, j)] = {"alt": alt, "report": report}
         except Exception as e:  # noqa: BLE001

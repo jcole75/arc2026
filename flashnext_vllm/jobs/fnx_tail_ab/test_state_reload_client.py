@@ -53,8 +53,11 @@ def render(messages, gen):
 STATE = {"saves": {}, "loads": [], "errors": [], "chat": 0, "comp": 0, "lock": threading.Lock()}
 
 
-def answer_text(n):
-    return f"thinking about it {n}\n</think>\n\n[[1, 2], [3, {n % 10}]]"
+CAPTEST = os.environ.get("CAPTEST") == "1"  # first passes think long: the client's --adaptive-cap stops them
+
+
+def answer_text(n, first=False):
+    return ("x" * 150 if CAPTEST and first else "") + f"thinking about it {n}\n</think>\n\n[[1, 2], [3, {n % 10}]]"
 
 
 class H(BaseHTTPRequestHandler):
@@ -92,8 +95,12 @@ class H(BaseHTTPRequestHandler):
         with STATE["lock"]:
             n = STATE["chat"] + STATE["comp"]
             STATE["chat" if "chat" in self.path else "comp"] += 1
-        text = answer_text(n)
+        text = answer_text(n, first=self.path == "/v1/chat/completions")
         out_ids = tokenize(text) + [SPECIAL["<|im_end|>"]]
+        finish = "stop"
+        if body.get("max_tokens") and len(out_ids) > body["max_tokens"]:  # vLLM stops at max_tokens: "length"
+            out_ids, finish = out_ids[:body["max_tokens"]], "length"
+            text = detok(out_ids)
         if self.path == "/v1/chat/completions":
             prompt = tokenize(render(body["messages"], True))
         else:
@@ -109,25 +116,32 @@ class H(BaseHTTPRequestHandler):
                         tail = detok(prompt[len(saved["ids"]):])
                         if not ok:
                             STATE["errors"].append(f"{key}: prefix differs")
-                        if not (tail.startswith("\n<|im_start|>user\n") and tail.endswith("<|im_end|>\n" + GEN)):
+                        if saved.get("capped"):  # a capped turn continues as it stands
+                            if tail:
+                                STATE["errors"].append(f"{key}: capped turn continued with {tail[:40]!r}")
+                        elif not (tail.startswith("\n<|im_start|>user\n") and tail.endswith("<|im_end|>\n" + GEN)):
                             STATE["errors"].append(f"{key}: new turn {tail[:60]!r}...{tail[-40:]!r}")
                         if saved["eng"] != eng:
                             STATE["errors"].append(f"{key}: saved on engine {saved['eng']}, loaded on {eng}")
                         STATE["loads"].append(key)
-        if xa.get("arc2_save"):
+        # the server keeps a stopped turn for arc2_save_uses continuations, a length-capped one only with arc2_save_cap
+        keep = (finish == "stop" and int(xa.get("arc2_save_uses", 1) or 0) > 0) or (finish == "length" and xa.get("arc2_save_cap"))
+        if xa.get("arc2_save") and keep:
             with STATE["lock"]:
-                STATE["saves"][xa["arc2_save"]] = {"ids": prompt + out_ids, "eng": eng, "uses": xa.get("arc2_save_uses")}
+                STATE["saves"][xa["arc2_save"]] = {"ids": prompt + out_ids, "eng": eng, "uses": xa.get("arc2_save_uses"),
+                                                   "capped": finish == "length"}
+                STATE["capped_n"] = STATE.get("capped_n", 0) + (finish == "length")
         if body.get("stream"):
             if self.path == "/v1/chat/completions":
                 reasoning, _, content = text.partition("</think>")
                 chunks = [{"prompt_token_ids": prompt if body.get("return_token_ids") else None, "choices": []}]
                 chunks += [{"choices": [{"delta": {"reasoning": reasoning}, "token_ids": out_ids[:len(tokenize(reasoning))]}]},
                            {"choices": [{"delta": {"content": content}, "token_ids": out_ids[len(tokenize(reasoning)):],
-                                         "finish_reason": "stop"}]}]
+                                         "finish_reason": finish}]}]
             else:
                 half = len(text) // 2
                 chunks = [{"choices": [{"text": text[:half], "token_ids": out_ids[:half]}]},
-                          {"choices": [{"text": text[half:], "token_ids": out_ids[half:], "finish_reason": "stop"}]}]
+                          {"choices": [{"text": text[half:], "token_ids": out_ids[half:], "finish_reason": finish}]}]
             chunks.append({"choices": [], "usage": {"prompt_tokens": len(prompt), "completion_tokens": len(out_ids),
                                                     "total_tokens": len(prompt) + len(out_ids)}})
             return self._stream(chunks)
@@ -156,6 +170,11 @@ def main():
            "--adaptive-cap", "65536", "--adaptive-answer-tokens", "6144", "--temperature", "0.6",
            "--tail-pass", "--tail-priority", "finish", "--tail-max-tries", "1", "--min-useful-tokens", "1024",
            "--tail-min-tokens", "1024", "--state-reload", "--dp-engines", "2"]
+    if CAPTEST:  # cap at 60 tokens; CAPTEST_CUT=1: one lane, so main jobs wait and capped passes are cut for the tail
+        cut = os.environ.get("CAPTEST_CUT") == "1"
+        cmd = [x if not (x == "65536" and cmd[i - 1] == "--adaptive-cap") else "60" for i, x in enumerate(cmd)]
+        cmd += ["--tail-resume", "--tail-resume-total", "98304", "--tail-force-tokens", "0"] + \
+            (["--concurrency", "1"] if cut else [])
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     if r.returncode:
         print(r.stdout[-3000:], r.stderr[-3000:])
@@ -167,6 +186,22 @@ def main():
     print({"records": len(recs), "second_guesses": len(sg), "chained": len(chained), "reloaded": len(reloaded),
            "saves": len(STATE["saves"]), "loads": len(STATE["loads"]), "errors": STATE["errors"][:5]})
     assert not STATE["errors"], STATE["errors"]
+    if CAPTEST:
+        first = [x for x in recs if not x.get("second_guess") and not x.get("tail") and not x.get("skipped")]
+        inplace = [x for x in recs if (x.get("adaptive") or {}).get("in_place_reload")]
+        resumed = [x for x in recs if x.get("resumed")]
+        capped = STATE.get("capped_n", 0)  # (an in-place continuation saves again under the same key)
+        print("CAPTEST", {"first": len(first), "in_place": len(inplace), "resumed": len(resumed),
+                          "resumed_reloaded": sum(bool(x.get("reload")) for x in resumed), "capped_saves": capped})
+        assert capped, "no length-capped save"
+        assert all(x.get("reload") for x in resumed), [x for x in resumed if not x.get("reload")]
+        if os.environ.get("CAPTEST_CUT") == "1":
+            assert resumed, "nothing cut and resumed"
+        else:
+            assert len(inplace) >= 2, inplace  # the chat first passes (chained steps go to /v1/completions)
+        assert all(x.get("parsed") for x in first + resumed if x.get("finish") != "length"), first + resumed
+        print("STATE RELOAD CAP CHECK OK")
+        return
     assert all(x.get("reload") for x in sg + chained), [x for x in sg + chained if not x.get("reload")]
     assert len(chained) == 2 and len(sg) >= 4, (len(chained), len(sg))
     uses = {k: v["uses"] for k, v in STATE["saves"].items()}

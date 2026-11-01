@@ -15,7 +15,9 @@ Anything that does not match (no save, evicted, other engine, a prompt that diff
 new token) is an ordinary request: full prefill, same output distribution.
 
 Server, on top of host_tier's machinery (its host slot heap, its "out" / "in" ops and its worker, unchanged):
-  save  Scheduler._free_request of a FINISHED_STOPPED request with arc2_save, before the stock free: its blocks get host
+  save  Scheduler._free_request of a FINISHED_STOPPED (or, 1-Nov, FINISHED_LENGTH_CAPPED: the client's first pass ends at
+        its soft cap, and the capped output continues from the save in place or in the tail) request with arc2_save,
+        before the stock free: its blocks get host
         slots (oldest unused saves are evicted for room; saves hold at most ARC2_FNX_STATE_RELOAD_FRAC of the slots, so
         preemption swaps keep room) and an "out" op rides on the next SchedulerOutput. host_tier's worker runs it before
         the stock update_requests (whose zeroer may clear these blocks for their next owner) and after every step that
@@ -33,6 +35,12 @@ Lossless for the target model: the restored bytes are the computed bytes. The MT
 written with the token sampled after the stop (in-flight case), so early draft acceptance can differ; drafts are
 verified, so outputs keep the target distribution. Saves are released after their last use (arc2_save_uses, default
 1), on eviction, or after ARC2_FNX_STATE_RELOAD_TTL seconds (default 900).
+V2 layouts (state_slots, gdn_spec_private, GDN replay; host_tier's "V2 layouts"): a save lists every state column's id
+and the private slots; the worker canonicalises them in place before the copy-out (GDN replay buffers flushed into
+column 0), so only column 0 travels (its pool block, plus the private rows in one extra host slot); the load restores
+the rows into the continuation's new slots and empties its new GDN buffers. The in op then has acc 1.
+ARC2_FNX_NO_STOP_DRAFT (install_no_stop_draft below) keeps the stop token out of MTP drafts, so the in-flight refusal
+above stops happening.
 Env: ARC2_FNX_STATE_RELOAD=1; _FRAC (0.75); _TTL (900). Logs go to ARC2_FNX_HOST_TIER_LOG (events save, save_skip,
 load, load_miss, load_in, in_error, evict, expire, reload_summary). Refused unless host_tier installed on the engine.
 """
@@ -69,7 +77,8 @@ def _count(st, key, why=None) -> None:
 
 
 def _slots(rec) -> list:
-    return [s for ss in rec["slots"] for s in ss]
+    extra = [rec["priv_slot"]] if rec.get("priv_slot") is not None else []
+    return [s for ss in rec["slots"] for s in ss] + extra
 
 
 def _retire(st, hst, rec, now: bool) -> None:
@@ -115,8 +124,18 @@ def plan_save(sched, st, hst, request) -> None:
 
     if not hst["enabled"]:
         return skip("engine off")
-    if request.status != RequestStatus.FINISHED_STOPPED:
+    # a turn that stopped (kept for arc2_save_uses continuations; 0: none), or one that reached its max_tokens with
+    # arc2_save_cap (the client's first pass stops at its soft cap; kept for one continuation, in place or the tail's
+    # resume, whatever arc2_save_uses says, so a turn that may or may not reach the cap holds no unused save)
+    capped = request.status == getattr(RequestStatus, "FINISHED_LENGTH_CAPPED", object())
+    raw_uses = _xarg(request, "arc2_save_uses")
+    uses = 1 if capped else (1 if raw_uses is None else int(raw_uses))
+    if capped and not _xarg(request, "arc2_save_cap"):
+        return skip("length capped without arc2_save_cap")
+    if request.status != RequestStatus.FINISHED_STOPPED and not capped:
         return skip(f"status {request.status}")
+    if uses <= 0:
+        return
     if st["cur"] is None:
         return skip("not from a step output")
     n = int(request.num_tokens)
@@ -125,7 +144,7 @@ def plan_save(sched, st, hst, request) -> None:
     if pre is None or kept is None or kept < 1:
         return skip("no output this step")
     if inflight:
-        if pre != kept:
+        if pre != kept:  # (the stop token, or max_tokens, trimmed the output: the step in flight fed a later token)
             return skip("stop token not the last sampled, next step in flight")
         c, acc = n, 1
     else:
@@ -133,7 +152,8 @@ def plan_save(sched, st, hst, request) -> None:
     if acc > hst["num_spec"] + 1 or c < 1:
         return skip(f"acc {acc}, c {c}")
     mgrs = sched.kv_cache_manager.coordinator.single_type_managers
-    blocks = []
+    v2 = bool(ht._STATE.get("v2"))
+    blocks, cols, priv = [], {}, {}
     for gid, g in enumerate(hst["groups"]):
         bl = list(mgrs[gid].req_to_blocks.get(rid) or ())
         if any(getattr(b, "is_null", False) for b in bl):
@@ -145,8 +165,13 @@ def plan_save(sched, st, hst, request) -> None:
             bl = bl[:need]
         elif len(bl) != g["per_req"]:
             return skip(f"group {gid}: {len(bl)} state blocks, expected {g['per_req']}")
-        blocks.append([int(b.block_id) for b in bl])
-    total = sum(len(b) for b in blocks)
+        ids = [int(b.block_id) for b in bl]
+        if v2 and g["kind"] == "mamba":  # canonicalised into column 0 on the worker; only that pool block travels
+            cols[gid], ids = ids, ids[:1]
+        elif g["kind"] == "private":  # state_slots ids: canonicalised in place, column 0's rows in the extra slot
+            priv[gid], ids = ids, []
+        blocks.append(ids)
+    total = sum(len(b) for b in blocks) + (1 if priv else 0)
     if st["held"] + total > _CFG["frac"] * hst["cap"]:
         # older saves first; then the cap on what saves may hold
         while st["saves"] and st["held"] + total > _CFG["frac"] * hst["cap"]:
@@ -163,20 +188,25 @@ def plan_save(sched, st, hst, request) -> None:
     import heapq
 
     slots = [[heapq.heappop(hst["free"]) for _ in b] for b in blocks]
+    pslot = heapq.heappop(hst["free"]) if priv else None
     st["held"] += total
     ids = list(request.all_token_ids)[:c] if hasattr(request, "all_token_ids") else list(request._all_token_ids)[:c]
     rec = {"key": key, "src": rid, "ids": ids, "c": c, "acc": acc, "blocks": blocks, "slots": slots,
-           "uses": max(1, int(_xarg(request, "arc2_save_uses") or 1)), "pins": 0, "t": time.monotonic(),
-           "inflight": inflight}
+           "priv_slot": pslot, "uses": uses, "capped": capped, "pins": 0,
+           "t": time.monotonic(), "inflight": inflight}
     old = st["saves"].pop(key, None)
     if old is not None:
         _retire(st, hst, old, now=False)
     st["saves"][key] = rec
-    hst["ops"].append({"kind": "out", "req": "save:" + rid, "pairs": [(b, s) for bl, sl in zip(blocks, slots)
-                                                                       for b, s in zip(bl, sl)]})
+    op = {"kind": "out", "req": "save:" + rid, "pairs": [(b, s) for bl, sl in zip(blocks, slots) for b, s in zip(bl, sl)]}
+    if v2:
+        op["v2"] = {"acc": acc, "mamba": cols, "priv": priv, "priv_slot": pslot}
+    hst["ops"].append(op)
     _count(st, "saves")
+    if capped:
+        _count(st, "capped_saves")
     st["stats"]["save_blocks"] = st["stats"].get("save_blocks", 0) + total
-    ht.record({"event": "save", "req": rid, "key": key, "tokens": n, "c": c, "acc": acc, "inflight": inflight,
+    ht.record({"event": "save", "req": rid, "key": key, "tokens": n, "c": c, "acc": acc, "inflight": inflight, "capped": capped,
                "blocks": total, "uses": rec["uses"], "held": st["held"], "host_free": len(hst["free"]),
                "saves": len(st["saves"]), "dp": st["dp"]})
 
@@ -261,6 +291,8 @@ def emit_loads(sched, st, hst, out) -> None:
         nct, c = int(nrd.num_computed_tokens), rec["c"]
         new = [list(b) for b in nrd.block_ids]
         pairs, mamba, why = [], {}, None
+        v2 = bool(ht._STATE.get("v2"))
+        gdn, priv = {}, {}  # V2: GDN groups' new (column 0, column 1) to empty; private groups' new slot ids
         if nct != c:
             why = f"admitted at {nct} computed, committed {c}"
         for gid, (g, old, sl) in enumerate(zip(hst["groups"], rec["blocks"], rec["slots"])):
@@ -271,6 +303,14 @@ def emit_loads(sched, st, hst, out) -> None:
                 k = ht._cdiv(c, g["block"])
                 if k > len(old) or k > len(nb):
                     why = f"group {gid}: {k} blocks to restore, {len(old)} saved, {len(nb)} new"
+            elif v2 and g["kind"] in ("mamba", "private"):
+                k = len(old)  # mamba: column 0's pool block; private: none (its rows ride the extra slot)
+                if len(nb) != g["per_req"]:
+                    why = f"group {gid}: {len(nb)} new state ids, {g['per_req']} expected"
+                elif g["kind"] == "private":
+                    priv[gid] = [int(b) for b in nb]
+                elif g.get("gdn") and ht._STATE.get("replay"):
+                    gdn[gid] = [int(nb[0]), int(nb[1])]
             else:
                 k = len(old)
                 if len(nb) != k:
@@ -284,7 +324,10 @@ def emit_loads(sched, st, hst, out) -> None:
             ht.record({"event": "in_error", "req": rid, "key": rec["key"], "why": why, "dp": st["dp"]})
             _count(st, "in_errors")
         else:
-            ops.append({"kind": "in", "req": "save:" + rec["src"], "pairs": pairs, "acc": rec["acc"], "mamba": mamba})
+            op = {"kind": "in", "req": "save:" + rec["src"], "pairs": pairs, "acc": rec["acc"], "mamba": mamba}
+            if v2:  # canonical since the save: no column moves here
+                op.update(acc=1, mamba={}, v2={"gdn": gdn, "priv": priv, "priv_slot": rec.get("priv_slot")})
+            ops.append(op)
             _count(st, "loads")
             st["stats"]["load_tokens"] = st["stats"].get("load_tokens", 0) + c
             ht.record({"event": "load_in", "req": rid, "key": rec["key"], "c": c, "blocks": len(pairs),
@@ -399,6 +442,39 @@ def install_scheduler() -> str:
     _free_request._arc2_sr = True
     cls.__init__, cls.add_request, cls.update_from_output = __init__, add_request, update_from_output
     cls._update_request_with_output, cls._free_request, cls.schedule = _update_request_with_output, _free_request, schedule
+    return "on"
+
+
+def install_no_stop_draft(ids: list[int]) -> str:
+    """ARC2_FNX_NO_STOP_DRAFT=<id>[,<id>...] (e.g. 248046,248044): the greedy MTP drafter never proposes these
+    tokens (their draft logits set to -inf before the argmax). v1reload-1031 refused 56 of its saves because an
+    accepted draft was the stop token, so the step in flight fed the token after it. Exact: a greedy draft is verified
+    as a one-hot proposal (accepted with the target's probability of that token, else the residual is sampled), so any
+    draft choice leaves the output distribution unchanged; a stop token then comes as the step's last sampled token.
+    Costs a rejected draft where the target stops. Probabilistic drafting and local-argmax drafters run stock."""
+    from vllm.v1.worker.gpu.spec_decode import speculator as sp
+
+    cls = sp.DraftModelSpeculator
+    if getattr(cls.sample_draft, "_arc2_nsd", False):
+        return "on"
+    stock = cls.sample_draft
+
+    def sample_draft(self, hidden_states, sample_src_positions, idx_mapping, temperature, seeds, draft_step,
+                     draft_logits, *args, **kwargs):
+        if draft_logits is not None or getattr(self, "use_local_argmax_reduction", False) or args or kwargs:
+            return stock(self, hidden_states, sample_src_positions, idx_mapping, temperature, seeds, draft_step,
+                         draft_logits, *args, **kwargs)
+        logits = self.model.compute_logits(hidden_states)  # the stock greedy branch, plus the mask
+        for t in ids:
+            if t < logits.shape[-1]:
+                logits[:, t] = float("-inf")
+        sampled = logits.argmax(dim=-1)
+        self._maybe_predict_acceptance(logits, idx_mapping, draft_step)
+        return sampled
+
+    sample_draft._arc2_nsd = True
+    sample_draft.__wrapped_original__ = stock
+    cls.sample_draft = sample_draft
     return "on"
 
 
