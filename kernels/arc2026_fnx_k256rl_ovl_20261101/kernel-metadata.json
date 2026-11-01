@@ -1,0 +1,29 @@
+{
+  "id": "jcole75/arc2026-fnx-k256rl-ovl-20261101",
+  "title": "arc2026-fnx-k256rl-ovl-20261101",
+  "code_file": "arc2026-fnx-k256rl-ovl-20261101.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "machine_shape": "NvidiaL4",
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461",
+  "dataset_sources": [
+    "jcole75/arc2fnx-k256v2rl-bundle",
+    "mirzamilanfarabi/qwen3-8-flash-next-w4a16-fp8ple-albucino"
+  ],
+  "model_sources": [],
+  "kernel_sources": [
+    "sonphamorg/arc2fnx-venv-vllm030",
+    "jcole75/arc2fnx-k256rl-overlay-build",
+    "sonphamorg/arc2fnx-mtp-drafter"
+  ],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ],
+  "keywords": [
+    "gpu"
+  ]
+}

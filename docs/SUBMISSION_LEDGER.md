@@ -65,3 +65,8 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 - The final slot opens at 18:01 CST.
 - The plan is to drop the B300 async-RL model in tomorrow.
 
+
+**10-31 20:40 CT: keep256 RL entry path built, not run yet.**
+- **Bundle** `jcole75/arc2fnx-k256v2rl-bundle`: the r64v2 bundle with names k256rl*, skip-4 ON by default, stop-token bias −3 by default, and box_overlay_s48.py's RL-adapter merge (after the prune, before the requant; 156 tensors).
+- **Overlay kernel** (kernels/arc2fnx_k256rl_overlay_build): mounts the adapter dataset. For now that is jcole75/arc2fnx-k192-rl-overlay, the step-47 adapter, as a plumbing test only: the attention shapes match. Swap in jcole75/arc2fnx-k256-rl-overlay once the B300 run has an adapter.
+- **Entry** `arc2026-fnx-k256rl-ovl-20261101`: built with build_fnx_only_ensemble_entry.py --no-ensemble --v2-bundle jcole75/arc2fnx-k256v2rl-bundle --overlay-kernel jcole75/arc2fnx-k256rl-overlay-build --lanes 64 --tail-tries 99 --agree-then-passes.
