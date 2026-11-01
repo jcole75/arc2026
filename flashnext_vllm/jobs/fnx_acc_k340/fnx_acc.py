@@ -501,6 +501,13 @@ def arm(name: str) -> None:
     fb.smoke(dp.BASE, d / "smoke.json")
     if server_env.get("ARC2_FNX_STATE_RELOAD"):
         summary["reload_smoke"] = reload_smoke()
+        if os.environ.get("FNX_ACC_SMOKE_ONLY") == "1":  # the reload check alone, no client window
+            fb.stop_server()
+            if (d / "host_tier.jsonl").exists():
+                summary.update(host_tier_stats(d / "host_tier.jsonl"))
+            (d / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+            fb.mark(f"acc_{name}", ok="error" not in summary["reload_smoke"])
+            return
     if KPROF:
         kprof(name, d, model, summary, argv, server_env)
         return
@@ -626,15 +633,24 @@ def reload_smoke() -> dict:
                 "return_token_ids": True, "skip_special_tokens": False}
         r1 = post("/v1/completions", {**body, "vllm_xargs": {"arc2_load": "smoke-a"}})["choices"][0]
         r2 = post("/v1/completions", body)["choices"][0]
-        t1, t2 = r1.get("token_ids") or [], r2.get("token_ids") or []
-        n = min(len(t1), len(t2))
-        match = next((i for i in range(n) if t1[i] != t2[i]), n)
-        lp1 = (r1.get("logprobs") or {}).get("token_logprobs") or []
-        lp2 = (r2.get("logprobs") or {}).get("token_logprobs") or []
-        diffs = [abs(x - y) for x, y in zip(lp1[:match], lp2[:match]) if x is not None and y is not None]
+        r3 = post("/v1/completions", body)["choices"][0]  # fresh again: the run-to-run floor at this batch size
+
+        def cmp(x, y):
+            tx, ty = x.get("token_ids") or [], y.get("token_ids") or []
+            n = min(len(tx), len(ty))
+            match = next((i for i in range(n) if tx[i] != ty[i]), n)
+            lx = (x.get("logprobs") or {}).get("token_logprobs") or []
+            ly = (y.get("logprobs") or {}).get("token_logprobs") or []
+            diffs = [abs(a - b) for a, b in zip(lx[:match], ly[:match]) if a is not None and b is not None]
+            return match, n, round(max(diffs), 5) if diffs else None
+
+        match, n, lpd = cmp(r1, r2)
+        ff = cmp(r2, r3)
         out = {"turn_finish": c.get("finish_reason"), "saved_ids": len(ids), "prompt": len(prompt),
-               "match_tokens": match, "of": n, "max_logprob_diff": round(max(diffs), 5) if diffs else None,
-               "text_reload": (r1.get("text") or "")[:160], "text_fresh": (r2.get("text") or "")[:160]}
+               "match_tokens": match, "of": n, "max_logprob_diff": lpd,
+               "fresh_fresh": {"match_tokens": ff[0], "of": ff[1], "max_logprob_diff": ff[2]},
+               "text_reload": (r1.get("text") or "")[:160], "text_fresh": (r2.get("text") or "")[:160],
+               "text_fresh2": (r3.get("text") or "")[:160]}
     except Exception as exc:  # noqa: BLE001 - diagnosis only: the arm runs either way
         out["error"] = repr(exc)[:400]
     fb.event("reload_smoke", **out)

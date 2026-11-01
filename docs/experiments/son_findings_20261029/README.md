@@ -1,4 +1,4 @@
-# Son's Flash-Next progress, 28–31 Oct 2026
+# Son's Flash-Next progress, 28 Oct – 1 Nov 2026
 
 This branch syncs the local Flash-Next tree (fnx, after 2052877) into `flashnext_vllm/`, adds the notebook builders and
 entries, and records results. Everything in this note was measured on arc2-jobs boxes or offline from their outputs.
@@ -7,10 +7,10 @@ entries, and records results. Everything in this note was measured on arc2-jobs 
 
 | Date (UTC) | Entry | Score |
 |---|---|---|
-| 27 Oct | `arc2026-nvarc38-fnx-r64-v030-20261026`: NVARC38 + FN r64 (REAP-256 + MTP-1, 64 lanes) | **46.39** |
+| 27 Oct | `arc2026-nvarc38-fnx-r64-v030-20261026`: NVARC38 + FN r64 (REAP-256 + MTP-1, 64 lanes) | 46.39 |
 | 28 Oct | `arc2026-nvarc38-fnx-r64r-v030-20261028`: r64 + in-server roll + compact rejection | 39.03 |
 | 29 Oct | 46.39 notebook + temperature 0.6 on every client request | 25.28 |
-| 30 Oct | FN-only r64 notebook + temperature 0.6 + top_p 1.0 on every request | pending (31 Oct) |
+| 30 Oct | FN-only r64 notebook + temperature 0.6 + top_p 1.0 on every request | **47.08** |
 
 25.28 is about what NVARC alone scores, so FN's half probably produced little on the hidden run. The cause has not
 been looked into.
@@ -113,7 +113,8 @@ built on the box after the prune, then requanted. The receipt says 156 tensors.
 - On the v2 stack (eval60): 41.67 vs 50.0. First answers were right on 22 of the 74 both runs reached, against 36. Steady
   tok/s was 846.7 vs 823.1 (+2.9%), and 21% of replies had no grid.
 - Of the 20 eval120 outputs only r64 got right, 7 were no-grid stops and 13 were wrong grids. With a grid, RL was right
-  29/62 vs 37/57. Verdict: faster, but it fails the solve gate; REAP-256 stays.
+  29/62 vs 37/57. Verdict for step 39 with skip-4: faster, but it fails the solve gate. Step 44 without skip-4 ties
+  keep256 (results below).
 - Lane rule (total KV / 69k): RL 4.38M gives 63.5, so 64 lanes fit; r64 3.71M gives 54, so 64 lanes preempt.
 
 **Stop-token bias** (Jack: -3 on `<|im_end|>` 248046 and `<|endoftext|>` 248044).
@@ -144,12 +145,80 @@ input, or a tail follow-up. The continuation then prefills only its new turn.
 - First box arm `arc2fnx-e60h-v1reload-1031`: base v1 + host tier 16 GiB, second guesses on.
 - Not yet with v2: host_tier refuses state slots, gdn_spec_private and GDN replay, so the port comes after this arm.
 
-Running 31 Oct (L4 eval60, against v2's 50.0 / 884):
-- `arc2fnx-e60h-v2nosg-1031`: v2 without the follow-up second guess (`FNX_ACC_SECOND_GUESS=0`).
-- `arc2fnx-e60h-v2nosg72-1031`: the same at 72 lanes.
-- `arc2fnx-e60h-v2nosg120-1031`: the same at a 122,880 context (`-ctx122880`, tail resumes to it).
-- `arc2fnx-e60h-v2k192bias-1031`: v2 + keep192 RL + the stop-token bias.
-- `arc2fnx-e60h-v1reload-1031`: state reload.
+### Results, 31 Oct (L4 eval60, entry client, T 0.6, 125-min window)
+
+**keep192 RL step 44 without skip-4, plus the stop bias, ties keep256 on v2:**
+
+| Arm (v2 stack) | Score | Right after 2 tries | First answers right / reached | No-grid stops | Tokens per first answer | Steady / whole tok/s |
+|---|---|---|---|---|---|---|
+| keep256 + skip-4 (`v2od-1029`) | 50.00 | 40 | 36 / 74 | 2 | 52.6k | 823 / 885 |
+| **keep192 step 44, no skip-4, bias -3, util 0.95** (`v2k192s44ns-1031`) | 47.50 | **40** | 34 / 80 | 4 | 40.9k | 844 / 891 |
+| keep192 step 39 + skip-4, no bias (`v2k192rl-1031`) | 41.67 | 34 | 24 / 82 | 17 | 38.8k | 847 / 896 |
+| keep192 step 39 + skip-4 + bias (`v2k192bias-1031`) | 33.33 | 28 | 24 / 80 | 7 | 42.1k | 842 / 894 |
+
+- Skip-4 is what cost keep192 its solves (Jack's finding): first answers right went from 24 to 34 with it off. The
+  checkpoint also moved from step 39 to 44, so not all of that is skip-4.
+- The bias cuts no-grid stops: 17 → 7 at step 39, and 4 at step 44.
+- Without skip-4, keep192's speed gain is gone: tok/s matches keep256.
+- Step 44 adapter: merged after the prune and before the INT8 requant (receipt 156 tensors); KV 2.57M per engine, MTP
+  acceptance 0.821.
+
+**Speed: v2 without the follow-up second guess is the first run past 1,000 tok/s.**
+
+| Arm (v2, keep256) | Score | Right after 2 tries | Steady / whole tok/s | Prompt tok/s | Preemptions |
+|---|---|---|---|---|---|
+| v2 (`v2od-1029`) | 50.00 | 40 | 823 / 885 | 753 | 0 |
+| **no second guess** (`FNX_ACC_SECOND_GUESS=0`, `v2nosg-1031`) | 44.17 | 37 | **1,091 / 1,112** | 322 | 0 |
+| same, 72 lanes (`v2nosg72-1031`) | 45.00 | 37 | 995 / 1,004 | 282 | 0 |
+| same, 122,880 context (`v2nosg120-1031`, `-ctx122880`) | 46.67 | 41 | 1,057 / 1,087 | 362 | 0 |
+
+- Prompt tokens fell from 5.70M to 2.47M; slot 2 comes from tail reruns instead.
+- 72 lanes is slower than 64.
+
+**120k vs 98k context.** The data is in `ctx120k_vs_98k.json`: the table below plus every record of both runs, trimmed
+to its token counts, budget and whether it was right. It comes from `flashnext_vllm/jobs/fnx_tail_ab/ctx_breakdown.py`.
+
+| v2, no second guess, 64 lanes | 98k | 120k |
+|---|---|---|
+| Right after 2 tries | 37 | **41** |
+| First answers right | 32 | 31 |
+| Median first-pass thinking budget | 84k | 108k |
+| Chained test inputs right | 9 of 16 | 10 of 19 |
+| Tail rerun tries right | 44 of 108 | 44 of 118 |
+| Right only in slot 2 | 5 | 10 |
+| First-pass outputs over 80k tokens, right | 2 of 23 | 4 of 29 |
+| Outputs past 98k tokens, right | 1 of 3 (a tail resume) | 0 of 19 |
+| Steady tok/s | **1,091** | 1,057 |
+
+- The adaptive cap gives each output room up to the context limit, so 120k raises every thinking budget. Chained inputs
+  get more room too (median ~24k vs ~16k thinking budget).
+- Even so, first answers, chained inputs and right tail tries barely move. The +4 is all in slot 2: more of the right
+  tail reruns landed on outputs whose slot 1 was wrong. That is within the ±5 noise of a single run.
+- **Not settled: one run each.** A repeat of both arms (~2.5 h, $10–28 Spot) would decide it. 120k costs 3% steady
+  tok/s and had 0 preemptions at 64 lanes.
+
+**State reload** (`v1reload-1031`: base v1 + host tier 16 GiB, second guesses on):
+
+| Arm | Score | Right after 2 tries | Steady / whole tok/s | Preemptions |
+|---|---|---|---|---|
+| base v1 | 40.83 | 33 | 798 / 854 | 5 |
+| v1 + host tier | 40.83 | 35 | 830 / 882 | 12, swapped |
+| **v1 + host tier + state reload** | 41.67 | 36 | **916 / 955** | 3 |
+
+- +10% steady over the host tier alone. Chained test inputs were right 8 of 11 times. 34 continuations were reloaded,
+  skipping 1.88M tokens of prefill, with 0 restore errors.
+- 56 saves were refused: the stop token came as an accepted MTP draft, so the step already in flight fed the token
+  after it and overwrote the state. The fix, not built yet: never draft a stop token. The output distribution stays
+  exact, at one extra token per request.
+- Reload check (`arc2fnx-reloadsmoke2-1031`, `FNX_ACC_SMOKE_ONLY=1`, $3.08). Greedy T 0 isn't reproducible on this
+  stack even without skip-4, so the reload is compared against two fresh prefills of the same continuation:
+
+| Arm | Reload vs fresh: first tokens that match | Fresh vs fresh | Restore errors |
+|---|---|---|---|
+| no skip-4 | 15 of 23 | 15 of 23 | 0 |
+| skip-4 | 26 of 26 | 12 of 26 | 0 |
+
+  A broken reload would split within a token or two. Only the CPU stub test shows the restore is bit-exact.
 
 ## Earlier results, 23–28 Oct (not pushed before)
 
@@ -242,13 +311,15 @@ over ~98k tokens into outputs that never answer. A lossy lever passes only on ev
     - `FNX_ACC_GEN_OVERRIDE` (`--override-generation-config`, e.g. `{"top_p": 1.0}`; the client only sends the
       temperature);
     - `FNX_ACC_SECOND_GUESS=0`;
-    - the host-tier log and the reload smoke.
+    - the host-tier log and the reload smoke (`FNX_ACC_SMOKE_ONLY=1` runs only the smoke, then stops).
   - `jobs/fnx_tail_ab/`:
     - `direct_arm_cv.py` (`--code-verify`) and `code_verify.py`;
     - `direct_arm_reload.py` (`--state-reload`);
     - `score_harness.py` (eval60 scores plus cross-arm unions) and `score_e120.py` (eval120, no-grid, and a
       first-pass comparison on common outputs);
-    - `make_bundle.py`, and `rewheel_bundle.py` (copies a box bundle and rebuilds its plugin wheel from the tree).
+    - `make_bundle.py`, and `rewheel_bundle.py` (copies a box bundle and rebuilds its plugin wheel from the tree);
+    - `ctx_breakdown.py` (where two eval60 runs' right outputs come from: slots, chained inputs, tail tries,
+      tokens).
 - **Kaggle stacks:** `jobs/fnx_s48_kaggle/` (r64 / r64d3 / r64r / r64k / r64fly configs, rehearse_r64.py).
 - **Notebook builders:**
   - `scripts/notebook_fnx_s48.py --stack r64|r64d3|r64k|r64fly` (NVARC + FN) and `scripts/notebook_fnx_only.py --stack
