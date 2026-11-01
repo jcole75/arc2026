@@ -75,7 +75,7 @@ def main() -> int:
     print(json.dumps({"latest": latest["version"], "steps": [r["step"] for r in logs], "async": [r.get("async") for r in logs],
                       "claimed": len(claimed), "versions_seen": versions}))
     assert latest["version"] == 3 and [r["step"] for r in logs] == [1, 2, 3]
-    assert all(r["async"]["groups"] == 3 for r in logs) and len(claimed) >= 9
+    assert all(r["async"]["informative"] == 3 and r["async"]["groups"] >= 3 for r in logs) and len(claimed) >= 9
     assert (q / "cooldown.json").exists()
     # 2. two DP ranks on one queue
     q, rc = run("dp", 2)

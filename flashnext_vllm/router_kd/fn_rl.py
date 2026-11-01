@@ -599,9 +599,13 @@ def main(argv=None) -> int:
         want = -(-a.async_groups // a.dp_world)   # this rank's share of the global batch
         got, stale, t0 = [], 0, time.time()
         (a.async_queue / "rejected").mkdir(parents=True, exist_ok=True)
-        while len(got) < want:
+        # B300 10-31: count only groups with both right and wrong answers toward the batch (all-right / all-wrong groups are
+        # still claimed so they cool down, but they train nothing; 5 of 6 early groups were all-right); at most 8x the share
+        informative = lambda: sum(len({bool(x["reward"]) for x in g}) == 2 for g in got)  # noqa: E731
+        enough = lambda: informative() >= want or len(got) >= 8 * want  # noqa: E731
+        while not enough():
             for f in sorted(rd.glob("*.json")):
-                if len(got) >= want:
+                if enough():
                     break
                 dst = mine / f.name
                 try:
@@ -626,10 +630,10 @@ def main(argv=None) -> int:
                     stale += 1
                     continue
                 got.append(g)
-            if len(got) < want:
+            if not enough():
                 time.sleep(3)
         lag = [step - int(g[0].get("version", 0)) for g in got]
-        return got, {"groups": len(got), "dropped_stale": stale, "wait_s": round(time.time() - t0),
+        return got, {"groups": len(got), "informative": informative(), "dropped_stale": stale, "wait_s": round(time.time() - t0),
                      "staleness_mean": round(sum(lag) / max(1, len(lag)), 2), "staleness_max": max(lag) if lag else 0}
 
     def publish_async(step_done):
