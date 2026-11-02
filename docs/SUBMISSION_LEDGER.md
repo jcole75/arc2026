@@ -109,3 +109,9 @@ their mean over draws and by holdout30 mechanism evidence, not by one score.
 ## 2026-11-01 18:00 CST (2026-11-02 00:00:06 UTC) — FINAL entry submitted
 `jcole75/arc2026-fnx-k256rl24-p2pgate120` v1 (Jack's go in chat: "Submit step 24 at 6:01"; Son: "120k ... a good final submission"): keep256 + async RL step 24, Son's v2 stack + `ARC2_FNX_P2P_GATE=rs` (bundle `arc2fnx-k256v2rlg120-bundle`, 7c8e2ddd wheel, reload off), 122,880 context, no skip-4, stop bias −3, 64 lanes, T 0.6, second guess on, `--vote-slots --agree-then-passes`, tail tries 99. Visible run: acceptance passed, 10 filled, 0/10 no-grid, 1,381 tok/s, KV 0.572, 0 preemptions. Accepted on the first try by a systemd timer at 00:00:05 UTC; PENDING.
 Not submitted: follow-up-on-agree variant (flag didn't skip first-pass second guesses; 2/5 no-grid), 153,600 gate (passed, 0/10 no-grid), 261,120 gate (passed, 2/8 no-grid). Step-27/30 overlays and entries are being built in case of later use.
+
+**11-01 19:05 CST: ready but not submitted (no slots left).** All passed acceptance on Kaggle visible runs (64 lanes, KV ~0.57, 0 preemptions, ~1,372–1,375 tok/s):
+- `arc2026-fnx-k256rl24-p2pgate150` (153,600): 8 filled, 0/10 no-grid. `…p2pgate210` (215,040): 6 filled, 1/9. `…p2pgate255` (261,120): 6 filled, 2/8.
+- `arc2026-fnx-k256rl27-p2pgate120` (step 27; overlay `arc2fnx-k256rl27-overlay-build`, 156-tensor merge): 7 filled, 1/9.
+- `arc2026-fnx-k256rl30-p2pgate120` (step 30; overlay `arc2fnx-k256rl30-overlay-build`, 156-tensor merge): 8 filled, 0/10.
+Kaggle showed all three pending entries (k192 step 47, k256 step 24 98k, final) as "Notebook Running" at ~19:00 CST.
