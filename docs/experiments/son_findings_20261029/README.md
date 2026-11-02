@@ -1,4 +1,4 @@
-# Son's Flash-Next progress, 28 Oct – 1 Nov 2026 (last update 1 Nov, 3:50 PM ET)
+# Son's Flash-Next progress, 28 Oct – 1 Nov 2026 (last update 1 Nov, 7:45 PM ET)
 
 This branch syncs the local Flash-Next tree (fnx, after 2052877) into `flashnext_vllm/`, adds the notebook builders and
 entries, and records results. Everything in this note was measured on arc2-jobs boxes or offline from their outputs.
@@ -95,18 +95,22 @@ Speed arms, 29 Oct (L4 eval60, entry client, T 0.6, 125-min window, scored 30 Oc
   from 20.8 to 9–13. Chained inputs pay their way: 8 of 14 right on ~17k tokens each, against 28 of 60 on ~61k for
   first inputs.
 
-## 1 Nov: lossless speed levers and Jack's step 24 (status at 3:50 PM ET)
+## 1 Nov: lossless speed levers and Jack's step 24 (final results, 7:45 PM ET)
+
+**Best measured config: Jack's step 24 at a 120k context with state reload: 60.00 on eval60, 49 right after 2
+tries.** That is the best eval60 run so far. The main risk is a GPU out-of-memory crash in the GDN metadata build at
+util 0.96 without skip-4. It killed 3 of the 7 step-24 arms ("Step-24 sweep" below).
 
 **The P2P all-reduce gate is confirmed: +16.5% decode tok/s, bit-identical results.** Turn it on in an entry with
 `ARC2_FNX_P2P_GATE=rs`; the code is in the plugin wheel since 7c8e2ddd, so no rebuild. Everything else below is
-env-gated, off unless set, and passes its CPU stub or mock test; the box runs that measure it are in "Running".
+env-gated, off unless set, and passes its CPU stub or mock test; the box results are under "Step-24 sweep".
 
 | Lever | Env / flag | State |
 |---|---|---|
-| P2P all-reduce gate | `ARC2_FNX_P2P_GATE=rs` (with `ARC2_FNX_P2P=ag,rs,ar`) | **confirmed** on a box (below); full eval run queued |
-| State reload on the v2 stack | `ARC2_FNX_HOST_TIER=16`, `ARC2_FNX_STATE_RELOAD=1`; client `--state-reload` | built; step-24 sweep running (16 GiB: 24 OOMs on boxes) |
-| No stop-token drafts | `ARC2_FNX_NO_STOP_DRAFT=248046,248044` | built (stub test) |
-| Saves at the soft cap, for tail resumes | client `--state-reload` with `--adaptive-cap` and `--tail-resume` | built (mock test) |
+| P2P all-reduce gate | `ARC2_FNX_P2P_GATE=rs` (with `ARC2_FNX_P2P=ag,rs,ar`) | **confirmed** on a box (below); its full eval run went 82 min clean, then was preempted and OOM'd on restart |
+| State reload on the v2 stack | `ARC2_FNX_HOST_TIER=16`, `ARC2_FNX_STATE_RELOAD=1`; client `--state-reload` | **box-proven**: exact, 0 restore errors; same tok/s, more work done (below) |
+| No stop-token drafts | `ARC2_FNX_NO_STOP_DRAFT=248046,248044` | in every reload arm; 0 save skips (31 Oct: 56) |
+| Saves at the soft cap, for tail resumes | client `--state-reload` with `--adaptive-cap` and `--tail-resume` | box-run; 10-21 loads miss per run (below) |
 | Prebuilt RL checkpoint on the box harness | `FNX_ACC_FINAL_OVERLAY=<safetensors>`, `_TENSORS=<n>` | used by the step-24 sweep |
 
 **P2P incast (the largest lossless lever found).** `arc2fnx-kprof2-1029` profiled r64 at 64 lanes x 39k: 92 ms per
@@ -200,27 +204,68 @@ Kaggle forbids `jcole75/arc2fnx-k256-rl-overlay`). The overlay-build kernel's ou
 
 **Context, keep256 base, no second guess** (eval60, 125-min window; 98k = 98,304):
 
-| Context | Run | Score | Right after 2 tries | First answers right | Whole / steady tok/s |
-|---|---|---|---|---|---|
-| 98k | `v2nosg-1031` | 44.17 | 37 | 32 | 1,112 / 1,091 |
-| 120k | `v2nosg120-1031` | 46.67 | 41 | 31 | 1,087 / 1,057 |
-| 120k | `v2nosg120-r2-1101` (seed 20261101) | 50.00 | 41 | 38 | 1,107 / 1,087 |
+| Context | Run | Score | Right after 2 tries | First answers right | Whole / steady tok/s | Past 98k (right) |
+|---|---|---|---|---|---|---|
+| 98k | `v2nosg-1031` | 44.17 | 37 | 32 | 1,112 / 1,091 | 0 |
+| 120k | `v2nosg120-1031` | 46.67 | 41 | 31 | 1,087 / 1,057 | |
+| 98k | `v2nosg-r2-1101` (seed 20261101) | 48.33 | 42 | 36 | 1,109 / 1,087 | 4 (1) |
+| 120k | `v2nosg120-r2-1101` (seed 20261101) | 50.00 | 41 | 38 | 1,107 / 1,087 | 18 (2) |
+| 150k | `v2nosg150-1101` (seed 20261101) | 43.33 | 37 | 32 | 1,055 / 1,017 | 27 (4) |
+| 261k | `v2nosg261-1101` | cancelled after 4 Spot preemptions | | | | |
 
-120k has 41 twice against one 98k run's 37, at the same speed this time. The same-seed 98k rerun is still running.
+**Step-24 sweep** (`arc2fnx-e60h-k256rl24-*-1101`; submit script and arm env in `submit_1101/`). Every arm: v2 stack,
+no skip-4, server stop bias -3, util 0.96, 64 lanes, MTP-1, no follow-up second guess, eval60, 125-min window, seed
+20261101. Reload arms: `ARC2_FNX_HOST_TIER=16`, `ARC2_FNX_STATE_RELOAD=1`, `ARC2_FNX_STATE_RELOAD_TTL=7200`,
+`ARC2_FNX_NO_STOP_DRAFT=248046,248044`, client `--state-reload`.
 
-**Running** (submit scripts and arm env in `submit_1101/`; eval60, 125-min window, seed 20261101):
+| Arm | Score | Right after 2 tries | First answers right | Whole / steady tok/s | First passes done (of 87) | Past 98k (right) | Reload: loads / prefill skipped / misses |
+|---|---|---|---|---|---|---|---|
+| `c98`: 98k, reload off | 45.83 | 37 | 32 | 1,059 / 1,044 | 73 | 0 | — |
+| `r98b`: 98k, reload | 51.67 | 43 | 38 | 1,046 / 1,027 | 80 | 0 | 33 / 2.07M / 21 |
+| **`r120b`: 120k, reload** | **60.00** | **49** | **44** | 1,112 / 1,101 | 87 | 9 (2) | 46 / 3.03M / 10 |
+| `r150b`: 150k, reload | CUDA OOM 5 min into the client | | | | | | |
+| `r210b`: 210k, reload | CUDA OOM at client start, on every one of 4 Spot restarts | | | | | | |
+| `r261b`: 261k, reload | 50.83 | 42 | 37 | 1,073 / 1,058 | 78 | 17 (3) | 38 / 2.65M / 11 |
+| `r98g`: 98k, reload + P2P gate | 82 min at 1,128 tok/s, then preempted; CUDA OOM after the restart | | | | | | |
 
-| Job | What | Expected |
-|---|---|---|
-| `arc2fnx-e60h-k256rl24-r98b-1101` (on-demand) | step 24, no second guess, reload on, 98k | ~5:20 PM ET |
-| `arc2fnx-e60h-k256rl24-c98-1101` | the same with reload off (the reload gain is r98b vs c98) | ~5:30 PM ET |
-| `arc2fnx-e60h-k256rl24-{r150b,r210b,r261b}-1101` | the same with reload on, at 150k / 210k / 261k | ~5:30-6:30 PM ET |
-| `arc2fnx-e60h-k256rl24-r120b-1101` | the same at 120k | waiting for a box |
-| `arc2fnx-e60h-k256rl24-r98g-1101` | step 24, reload **and P2P gate**, 98k: the candidate final config | waiting for a box |
-| `arc2fnx-e60h-v2nosg{-r2,150}-1101` | keep256 base, no second guess: the 98k rerun, 150k | running |
+The finished arms had 0 vLLM preemptions. The sweep cost $63.22 (plus $3.26 for the cancelled 24 GiB arms).
 
-All the step-24 arms: v2 stack, no skip-4, server stop bias -3, util 0.96, 64 lanes, MTP-1; reload arms with a 16 GiB
-host tier (the 24 GiB `-1101` arms without `b` died at server start). Contexts are multiples of the 1,280-token KV block. 261,120 is the largest under the model's 262,144
+- **Context: 120k is the best measured setting.** It beat or tied 98k in all three same-seed pairs (step 24: 49 vs
+  43; keep256: 41 vs 42 and 41 vs 37). Its gain is not in outputs past 98k (2 right of 9). It comes from the larger
+  adaptive and chained budgets, which grow with the context: 19 vs 13 right among first passes of 60k+ tokens, and
+  chained budgets of 32-88k against 20-88k. 150k and 261k are worse or no better; outputs past 98k are rarely right
+  (3 of 17 at 261k, 4 of 27 at 150k).
+- **Reload is exact but does not raise tok/s.** Every reload arm had 0 restore errors (`in_errors` 0), and each reload
+  smoke matched as many tokens as two fresh runs (98k 15/48 vs 15/48, 120k 48/48 vs 48/48, 261k 20/48 vs 20/48).
+  Against `c98`, `r98b` has the same tok/s (-1%, inside the ~4% box noise) but finished more work in the window: 80 vs
+  73 first passes and 7.32M vs 7.02M completion tokens. Part of the 43 vs 37 may be luck.
+- **The soft-cap path loses part of the gain.** 10-21 loads per run miss with "prompt not longer than the save". A
+  length-capped turn saved in flight already covers every token the client holds (c = n), so the in-place
+  continuation's prompt is no longer than the save. The miss re-reads the whole ~65k history. A fix would need the
+  save to stop one token short; GDN state cannot step back. Not built. `direct_arm_ens_reload.py` has no soft-cap path,
+  so an entry built on it does not have this problem.
+- **P2P gate in a full run:** `r98g`'s first attempt ran 82 min at 1,128 tok/s (twice the mean per-engine log rate),
+  against 1,040 for `r98b` and 1,091 for `c98` over the same span (different boxes), with 8/8 all-reduce checks same.
+  No eval run has finished with the gate.
+
+**GPU OOM in the GDN metadata build (the open risk).** `r150b`, `r210b` and `r98g` died the same way:
+
+```
+gdn_replay.py:246 build -> vllm/v1/attention/backends/gdn_attn.py:322
+    index = torch.argsort(spec_token_masks, stable=True)
+CUDACachingAllocator: memory allocation failed with OOM ... trying to allocate 83886080 bytes (free: 74-85 MB)
+```
+
+- It hit at 98k (after a Spot restart, on the first batches), at 150k (5 min in) and at 210k (at client start), with and
+  without the gate, so neither the context nor the gate causes it.
+- Every crash was at util 0.96 without skip-4; the keep256 skip-4 arms never hit it. On Kaggle it would take down the FN
+  server mid-run.
+- Untested mitigation: util 0.95 leaves ~230 MB more per GPU, for about 4% less KV.
+
+**Recommendation for an entry:** step 24 at 120k with reload at 16 GiB. The gate is +16.5% and bit-identical in its
+A/B, with 82 clean minutes in a full run. Check util and skip-4 against the OOM above.
+
+Contexts are multiples of the 1,280-token KV block; 261,120 is the largest under the model's 262,144
 positions. In a 125-min window an output started at minute 0 reaches ~140k tokens at most (~19 tok/s per lane), so the
 arms above 150k mostly test whether more room hurts.
 
