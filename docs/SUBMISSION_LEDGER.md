@@ -115,3 +115,5 @@ Not submitted: follow-up-on-agree variant (flag didn't skip first-pass second gu
 - `arc2026-fnx-k256rl27-p2pgate120` (step 27; overlay `arc2fnx-k256rl27-overlay-build`, 156-tensor merge): 7 filled, 1/9.
 - `arc2026-fnx-k256rl30-p2pgate120` (step 30; overlay `arc2fnx-k256rl30-overlay-build`, 156-tensor merge): 8 filled, 0/10.
 Kaggle showed all three pending entries (k192 step 47, k256 step 24 98k, final) as "Notebook Running" at ~19:00 CST.
+
+**11-02 ~19:00 CST: step-24 98k entry (k256rl-ovl v3) scored 50.83 public**, the same as the keep192 RL step-47 entry (50.83). The final entry (step 24, 120k, P2P gate) is still pending after the deadline.
