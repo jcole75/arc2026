@@ -86,6 +86,37 @@ Holdout30 has 50 queries. Scores are the evaluator's task-weighted pass@k.
 - The evidence is one fixed AIRV seed on 50 queries. Differences of one or two queries are
   within noise. The direction, though, is consistent: every arm is at or below the control.
 
+## The primary source, and how these runs compare
+
+The OfficeChai article covers **"Sparks of Weight-Space Programming"** by Rikiya Takehi, Jayden Teoh,
+Alex Zhang and Omar Khattab (MIT CSAIL), published 2026-11-02 as a blog report, not a paper:
+
+- report: <https://rikiyat.github.io/blog/weight-space-programming/>
+- prompts, logs and weight diffs: <https://github.com/RikiyaT/lm_understand-logs>
+- edited Qwen checkpoint: <https://huggingface.co/RikiyaT/Qwen3.5-0.8B-weight-space-programming>
+
+There is no arXiv ID; the alphaXiv page reposts the blog.
+
+Their method: GPT-6 Astra runs through `codex exec` with every built-in tool off. Small networks
+(up to 172k weights) are pasted as text. For larger ones (Go, 1.48M; Qwen3.5-0.8B), Astra gets a
+sandboxed Python kernel with `load(name)` / `save_edit(name, tensor)` plus a fixed budget of
+forward passes (10/25/50), each returning graded generations and optionally activations. It
+iterates hypothesis → edit → paired measurement, and the prompt says to keep an edit only when the
+gain clearly beats its standard error on problems not used to choose it.
+
+| Their experiment | Closest run here | Match |
+|---|---|---|
+| Exp 5/6: write MinAtar / Go policies from rules, starting from zero weights (Go: one 336-line Python script, layer by layer) | Section 1: hand-written ARC transformer | Same idea: rules compiled into weights by a script. On ARC-AGI-2 eval no simple rule applies, so the result is 0. |
+| Exp 8: diagnose Qwen's reasoning loop, then remove one direction in the `mlp.down_proj` of layers 15 and 19 (131k weights, 0.016%) with a 50-pass budget | Section 2 | **Not a reproduction.** Section 2 swept fixed recipes (task-vector scaling, rank truncation, LASER, soup). It did not run an iterative agent with a forward-pass budget that hunts for a failure direction. |
+
+Their own limits fit what we see on the DRM. The 10- and 25-pass Qwen runs barely moved the
+token-limit rate, and Gemma 3 270M did not improve at any budget. In their words, editing "could
+remove an obstacle that hid an ability, but it could not add an ability the model lacked." The
+DRM's holdout30 limit is coverage: the correct grid is among the AIRV-32 candidates for 10/50
+queries, and ranking costs only one query (pass@2 0.172 vs pass@32 0.183). Output size is right
+on 44/50 queries, and the DRM has no looping analogue. A faithful Exp-8-style attempt would need
+an obstacle like that to remove first.
+
 ## Takeaways
 
 - Writing weights directly is real and exact for rules that can be stated, but on ARC-AGI-2
