@@ -117,3 +117,7 @@ Not submitted: follow-up-on-agree variant (flag didn't skip first-pass second gu
 Kaggle showed all three pending entries (k192 step 47, k256 step 24 98k, final) as "Notebook Running" at ~19:00 CST.
 
 **11-02 ~19:00 CST: step-24 98k entry (k256rl-ovl v3) scored 50.83 public**, the same as the keep192 RL step-47 entry (50.83). The final entry (step 24, 120k, P2P gate) is still pending after the deadline.
+
+**11-02 20:19 CST (11-03 02:18 UTC): late no-RL controls submitted** (Jack, Discord: "submit with the checkpoints without RL if they still are accepting"). Overlay builds `arc2fnx-k256base-overlay-build` / `arc2fnx-k192base-overlay-build` = the RL builds without the adapter dataset (no rl_merge.log).
+- `arc2026-fnx-k256base-ovl-20261102` v1: twin of k256rl-ovl v3 (50.83). Visible: acceptance passed, 7 filled, 1/9 no-grid, 1,316.7 tok/s, KV 0.568, 0 preemptions.
+- `arc2026-fnx-k192base-ovl-20261102` v1: twin of k192rl47-ovl (50.83). Visible: acceptance passed, 6 filled, 2/8 no-grid, 1,332.8 tok/s, KV 0.509, 0 preemptions.
