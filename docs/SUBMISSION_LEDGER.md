@@ -121,3 +121,6 @@ Kaggle showed all three pending entries (k192 step 47, k256 step 24 98k, final) 
 **11-02 20:19 CST (11-03 02:18 UTC): late no-RL controls submitted** (Jack, Discord: "submit with the checkpoints without RL if they still are accepting"). Overlay builds `arc2fnx-k256base-overlay-build` / `arc2fnx-k192base-overlay-build` = the RL builds without the adapter dataset (no rl_merge.log).
 - `arc2026-fnx-k256base-ovl-20261102` v1: twin of k256rl-ovl v3 (50.83). Visible: acceptance passed, 7 filled, 1/9 no-grid, 1,316.7 tok/s, KV 0.568, 0 preemptions.
 - `arc2026-fnx-k192base-ovl-20261102` v1: twin of k192rl47-ovl (50.83). Visible: acceptance passed, 6 filled, 2/8 no-grid, 1,332.8 tok/s, KV 0.509, 0 preemptions.
+
+**11-03 05:40 CST: FINAL entry scored 53.61 public** (`arc2026-fnx-k256rl24-p2pgate120`: step-24 RL, v2 stack + P2P gate, 120k). Team best. Late no-RL controls still pending.
+**Verify-repair client (keep256 base, holdout28 x3, seed 20261030, on-demand box): 16/47 submitted** vs keep256 base 22 on the same seed. Programs found in 91 of 128 records; 17 outputs verified, 11 correct (65% precision: training-pair-overfit programs); 48 repair turns; 128 records vs ~200 for the direct client in the same time (code + repair turns cost attempts). The seed-20261101 Spot box was restarted and refused its rerun (no score). Not submitted (Jack: wait for the holdout).
