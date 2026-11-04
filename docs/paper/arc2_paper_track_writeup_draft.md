@@ -64,13 +64,13 @@ We trained a LoRA adapter (rank 32, attention layers only) with group policy-gra
 
 **Holdout effect:** RL raised the holdout from 23.7 to 26.0 of 47 by step 24. Every later checkpoint was within noise of it, and the run drifted back to baseline by step 31.
 
-**Leaderboard effect:** RL **helped the over-pruned 192-expert model** (+3.05), which had a stopping defect for the reward to fix. It **hurt the 256-expert model** (−5.56). Our holdout runs show why. RL sharpened single attempts but made the candidates within a run less diverse, so later passes found fewer new correct answers. In a coverage-limited regime, losing diversity costs more than single-attempt accuracy gains.
+**Leaderboard effect:** RL **helped the over-pruned 192-expert model** (+3.05), which had a stopping defect for the reward to fix. It **hurt the 256-expert model** (−5.56). On our holdout, RL sharpened single attempts but made the candidates within a run less diverse, so later passes found fewer new correct answers. In a coverage-limited regime, losing diversity costs more than single-attempt accuracy gains.
 
 ## 5. Harness
 
 The harness asks for the grid directly. Sampling uses temperature 0.6, which beat 1.0 by 7–13 outputs on 129. The stop token is penalised (−3) to cut replies that end without an answer. Capped attempts can resume up to the full context. Each answer gets one same-conversation "suppose you were wrong" follow-up, which costs about 10% of tokens and solved 2–3 outputs per 47 by itself. After two full passes over every output, any output whose answers agree gets a third attempt. Fresh passes then continue until the clock runs out, and the two most-voted grids are submitted.
 
-**A negative result we think is useful:** we ported the verify-and-repair loop used by top teams. The model writes `transform(grid)`, the program is run on the training pairs, the failing pairs are fed back, and outputs whose program passes stop early. On our holdout it scored 16/47 against 22/47 for the same model without it. Programs passing every training pair were right only 65% of the time, and declaring those outputs solved cut their remaining attempts. Code plus repair turns also cost about a third of the attempts. Verification precision, not verification itself, decides whether early stopping helps.
+**Code-based solving** was our main line before Flash-Next: ARCSmith (an agent that writes, runs and repairs programs against the training pairs) and verified program synthesis on the 27B. After the deadline we tested this on Flash-Next: the model writes `transform(grid)`, failing pairs are fed back, and outputs whose program passes stop early. On our holdout it scored 16/47 against 22/47 without it. Programs passing every training pair were right only 65% of the time, so stopping on them cut needed attempts. Code and repair turns also cost a third of attempts. Verification precision, not verification itself, decides whether early stopping helps.
 
 ## 6. Small models from scratch
 
