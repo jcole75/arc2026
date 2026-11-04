@@ -4,7 +4,7 @@
 
 *Team ARC Mutants: Mark Barney, Son Pham, Ronen Dunlea, Jack Cole. Track: ARC-AGI-2. Linked submission: keep192 RL step 47, 50.83 ([notebook](https://www.kaggle.com/code/jcole75/arc2026-fnx-k192rl47-ovl-20261031?scriptVersionId=364318571)).*
 
-**With thanks to [Lambda](https://lambda.ai), who donated [$AMOUNT] in GPU credits for our ARC work.** Our 192-expert RL ran on a Lambda GH200. The 256-expert RL ran for four hours on rented 8×B300.
+**With thanks to [Lambda](https://lambda.ai), who donated $11,500 in GPU credits for our ARC work.** Our 192-expert RL ran on a Lambda GH200. The 256-expert RL ran for four hours on rented 8×B300.
 
 ## 1. Summary
 
