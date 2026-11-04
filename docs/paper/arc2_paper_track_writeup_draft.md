@@ -8,7 +8,7 @@
 
 We ran Qwen3.8-Flash-Next, a 512-expert mixture-of-experts model, on Kaggle's 4×L4 machine by removing half of its experts, quantizing the rest and building a serving stack that sustains about 1,380 generated tokens per second. A direct-prompting harness asks the model for the output grid, retries each test output as many times as the clock allows, and submits the two most-voted answers.
 
-Our final scored entry reached **53.61** on the public leaderboard. The same configuration without reinforcement learning (RL) later scored **56.39**.
+Our official leaderboard score is **50.83**. Kaggle's GPU queue delayed our last two entries, so they scored after the deadline: **53.61**, and **56.39** for the same model without reinforcement learning (RL).
 
 The central finding is that on this hardware the score is limited by **coverage**: the number of independent attempts each test output receives. On a 47-output holdout drawn from the public evaluation set, the share of outputs answered correctly rose with fresh attempts per output:
 
@@ -19,7 +19,7 @@ The central finding is that on this hardware the score is limited by **coverage*
 | about 2.5 (our full run) | 56% |
 | one more attempt each (estimated) | about 68% |
 
-Almost every change that raised the leaderboard score either bought more attempts per hour or made each attempt cheaper.
+Almost every gain either bought more attempts per hour or made each attempt cheaper.
 
 ## 2. Serving: buying attempts
 
@@ -85,7 +85,7 @@ This explains several results:
 - RL hurt the healthy model: it traded diversity for single-attempt accuracy.
 - Early stopping on verified programs failed: imprecise verification removed attempts from outputs that still needed them.
 
-Next steps, in order of expected value:
+Next steps:
 1. Make state reload work within Kaggle's host-memory limit.
 2. Prune only as deep as the KV budget requires. 256 experts was better than 192, and 384 is pending.
 3. Keep RL away from healthy models unless it explicitly rewards diversity across samples.
