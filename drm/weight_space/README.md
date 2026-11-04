@@ -117,6 +117,76 @@ queries, and ranking costs only one query (pass@2 0.172 vs pass@32 0.183). Outpu
 on 44/50 queries, and the DRM has no looping analogue. A faithful Exp-8-style attempt would need
 an obstacle like that to remove first.
 
+## Diagnosis first, as in their Exp 8 (`trajectory_diagnosis.py`)
+
+Their Qwen edit worked because it targeted one diagnosed obstacle that hid an existing ability.
+Before writing any further edit, I looked for an obstacle like that in the DRM. Every view's
+prediction at each of the 16 denoising steps was saved (`eval_trajectory_mode=all`, AIRV-8).
+
+| | holdout30, TTT-5k | full ARC-2 eval (120 tasks), full-eval TTT (`matched_control`) |
+|---|---:|---:|
+| pass@2 / pass@9 | 0.156 / 0.172 | 0.008 / 0.036 |
+| correct views at step 1 → step 16 | 30 → 31 (of 480) | 15 → 13 (of 1,632) |
+| views correct at some step but not the final one | 10 | 12 |
+| tasks with a correct view: final step / any step | 7 / 7 | 6 / 10 |
+| AUC for view correctness: `q_head` confidence / token probability | 0.82 / 0.50 | 0.89 / 0.80 |
+
+- **No loop or drift.** The number of correct views is flat across the 16 steps, so later steps
+  do not destroy answers the model found. Views that lose a correct grid are balanced by views
+  that gain one. On holdout30, intermediate steps add no task. On full-120 they add 4 tasks at
+  the oracle level, but an earlier study (RESULTS_2026_WRITEUP, "harvesting every intermediate
+  denoising grid") found that ranking such candidates is the hard part.
+- **Ranking is not broken.** The 2×2048 `q_head` used to break vote ties already separates
+  correct views well (AUC 0.82–0.89). No single direction in it is obviously miscalibrated.
+- **Output size is not the problem.** The holdout30 top-1 output size is right on 44/50 queries.
+- The limit is **coverage**: correct grids appear in only 7/30 holdout30 tasks and 4–10/120 full-eval
+  tasks. The paper's Gemma 3 270M follow-up was in the same regime (no hidden ability, no
+  gain from 50-pass editing), so I did not spend a forward-pass budget on blind edits.
+
+Note: the full-eval model scores 0.8% pass@2 at AIRV-8 versus a documented 4.03% at AIRV-32. Its
+pass@9 is 3.6%, so most of the gap is vote ranking with only 9 views, not a configuration
+error. The holdout30 model reproduces its documented AIRV-32 score exactly.
+
+## Follow-up: fewer denoising steps, more views (speed, not a weight edit)
+
+The flat trajectories suggest that most of the 16 denoising steps add no accuracy. This was
+tested with the denoising step count reduced and the saved compute spent on more AIRV views
+(`arch.diffusion_num_inference_steps=S`, same checkpoints, same seed, RTX 3090, batch 96).
+
+holdout30, TTT-5k model (50 queries; evaluator task-weighted pass@k):
+
+| steps × views | step-views per query | pass@1 | pass@2 | best pass@k | wall time |
+|---|---:|---:|---:|---:|---:|
+| 16 × 9 | 144 | 0.156 | 0.156 | 0.172 | ~10 min |
+| 16 × 33 (documented protocol) | 528 | 0.172 | **0.172** | 0.183 | ~35 min est. (50 min while sharing the GPU) |
+| 4 × 33 | 132 | 0.172 | **0.172** | 0.183 | 8.0 min |
+| 2 × 65 | 130 | 0.172 | **0.172** | 0.183 | 7.7 min |
+| 1 × 129 | 129 | 0.128 | 0.161 | 0.172 | 7.6 min |
+
+Full ARC-AGI-2 evaluation (120 tasks, 172 queries) with the full-eval TTT model
+`w2048_post_ttt_20260810/matched_control/step_6250`. That model was adapted on all 120 ARC-2 eval
+tasks plus ARC-1.5 hard100, about 450 support examples per task versus about 2,700 for holdout30
+TTT-5k, which is why it is weaker. Wall times are measured on the 3090 at batch 96:
+
+| steps × views | pass@2 (task-weighted) | queries correct in top 2 (/172) | queries with a correct candidate | wall time |
+|---|---:|---:|---:|---:|
+| 16 × 9 | 0.83% | 1 | 6 | ~40 min |
+| 16 × 33 (local, same suite) | 4.44% | 7 | 10 | 103.6 min |
+| 4 × 33 | 3.61% | 6 | 11 | 26.8 min |
+| 2 × 65 | **4.86%** | **8** | **12** | 26.7 min |
+
+The documented 16 × 33 run on a combined ARC-1.5 + ARC-2 suite scored 4.03% pass@2 and 5.69% pass@32.
+
+- The speedup is not a batch-size effect. Every run used batch 96, and wall time tracks
+  batches × denoising steps at about 6–7 s per batch-step, plus about one minute of model load.
+- With equal views, the denoising steps beyond the first two add little: 16 × 33 and 4 × 33 give
+  the same coverage. Spending the same compute on more views raises coverage (holdout30 9 → 10
+  queries; full-120 6 → 12 versus 16 × 9).
+- At about 1/4 of the wall time, 2 × 65 matches or beats 16 × 33: one more top-2 query and two more
+  covered queries on full-120, and a tie on holdout30. These are one-seed counts, so a difference
+  of one or two queries is within noise.
+- One step is worse at ranking (holdout30 pass@1 0.128 versus 0.172), so 2 steps is the safe floor.
+
 ## Takeaways
 
 - Writing weights directly is real and exact for rules that can be stated, but on ARC-AGI-2
