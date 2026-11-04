@@ -2,7 +2,7 @@
 
 **Subtitle:** Most of our progress came from converting a fixed 12-hour budget into more independent attempts. Pruning depth, reinforcement learning and harness tricks mattered mainly through that lens.
 
-*Team ARC Mutants: Mark Barney, Son Pham, Ronen Dunlea, Jack Cole. Track: ARC-AGI-2. Linked submission: [submission ID, notebook link].*
+*Team ARC Mutants: Mark Barney, Son Pham, Ronen Dunlea, Jack Cole. Track: ARC-AGI-2. Linked submission: keep192 RL step 47, 50.83 ([notebook](https://www.kaggle.com/code/jcole75/arc2026-fnx-k192rl47-ovl-20261031?scriptVersionId=364318571)).*
 
 ## 1. Summary
 
@@ -91,4 +91,4 @@ Next steps:
 3. Keep RL away from healthy models unless it explicitly rewards diversity across samples.
 4. Gate any early stop on agreement between independent attempts, not on one passing program.
 
-*Code: [public notebook link]. Figures: pass curve, pruning-depth bar chart, per-layer expert profile.*
+*Figures: pass curve, pruning-depth bar chart, per-layer expert profile.*
