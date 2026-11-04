@@ -12,7 +12,7 @@ We ran Qwen3.8-Flash-Next, a 512-expert mixture-of-experts model, on Kaggle's 4�
 
 Our official leaderboard score is **50.83**. Kaggle's GPU queue delayed our last two entries, so they scored after the deadline: **53.61**, and **56.39** for the same model without reinforcement learning (RL).
 
-The central finding is that on this hardware the score is limited by **coverage**: the number of independent attempts each test output receives. On a 47-output holdout drawn from the public evaluation set, the share of outputs answered correctly rose with fresh attempts per output:
+The central finding is that on this hardware the score is limited by **coverage**: the number of independent attempts each test output receives. On a 47-output holdout from the public evaluation set, correct outputs rose with fresh attempts per output:
 
 | Fresh attempts per output | Outputs correct |
 |---|---|
@@ -31,7 +31,7 @@ The serving stack runs vLLM 0.30 as two engine copies, each spread across two GP
 - **Quantization and memory:**
   - INT8 dense layers, with the experts in 4-bit weights.
   - INT4 KV cache and an FP8 attention indexer.
-  - Compact rejection of failed draft tokens and replayed recurrent state for the linear-attention layers.
+  - Compact draft rejection and replayed recurrent state.
 - **A gated GPU-to-GPU all-reduce:** profiling showed that one engine's reduction pushed data into the other engine's GPUs while their transfer was still in flight, stalling it 150–650 µs in about a quarter of calls. Making each GPU wait for its peer before pushing removed the stall. Output stayed bit-identical, and decoding was 16.5% faster on a box test.
 - **Exactly 64 parallel request lanes:** the speculative kernel holds 128 rows, which 64 lanes with one draft token each fill exactly. Above that, speed falls off sharply.
 
@@ -75,11 +75,11 @@ The harness asks for the grid directly. Sampling uses temperature 0.6, which bea
 ## 6. Small models from scratch
 
 - **Embedding-free DRM.** We trained a 40M-parameter Denoising Recursion Model (width 1280) with no per-task embeddings. The original DRM, like the Tiny Recursive Model (TRM), learns an embedding vector for every training puzzle and adapts only those embeddings at test time. Ours replaces the table with a shared encoder that reads each task's demonstration pairs, and adapts the whole network on each group of three tasks (1,750 updates). Its answers come from votes across 128 augmented views. It scored **15.69 on two separate submissions**, two months apart. To our knowledge it is the first embedding-free member of the recursion-model family. TRM-style models carry a per-puzzle table outside their advertised size. The official ARC-AGI-2 TRM checkpoint holds 617M values, 610M of them embeddings. NVARC's Kaggle TRM rebuilds a ~16M table for the test tasks on top of a 6.8M trunk. Their best Kaggle scores we found are 10.0 (NVARC) and 6.67 (Trelis). Ours reaches 15.69 with no per-task parameters.
-- **Other routes.** A replication of the Giotto approach reached **18.47**. A modified T5Gemma2 1B-1B encoder-decoder with test-time training reached **10.42**. Both trailed the large-model path by a wide margin under the same hardware budget.
+- **Other routes.** A replication of the Giotto approach reached **18.47**. A modified T5Gemma2 1B-1B encoder-decoder with test-time training reached **10.42**. Both trailed the large-model path.
 
 ## 7. Why it works, and what we would do next
 
-Under a fixed clock, expected score is roughly the sum over outputs of P(a correct answer appears among the attempts made) × P(the vote picks it). Our measured curve is concave but far from flat at 2.5 attempts. Each 40% of throughput buys about one more attempt per output and about 12 points on the holdout.
+The model already holds the skills these tasks need; efficiency is what lets them surface inside the clock. Under a fixed clock, expected score is roughly the sum over outputs of P(a correct answer appears among the attempts made) × P(the vote picks it). Our measured curve is concave but far from flat at 2.5 attempts. Each 40% of throughput buys about one more attempt per output and about 12 points on the holdout.
 
 This explains several results:
 - 120k context beat 98k, because it lets long attempts finish rather than restart.
