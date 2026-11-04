@@ -23,7 +23,7 @@ Almost every gain either bought more attempts per hour or made each attempt chea
 
 ## 2. Serving: buying attempts
 
-The serving stack, built mostly by Son Pham, runs vLLM 0.30 with the four GPUs split two ways: two engine copies, each spread across two GPUs. The main pieces:
+The serving stack runs vLLM 0.30 with the four GPUs split two ways: two engine copies, each spread across two GPUs. The main pieces:
 
 - **Speculative decoding:** a separate small draft model (MTP) proposes one token ahead for the main model to check.
 - **Quantization and memory:**
