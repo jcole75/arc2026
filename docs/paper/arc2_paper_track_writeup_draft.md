@@ -4,7 +4,7 @@
 
 *Team ARC Mutants: Mark Barney, Son Pham, Ronen Dunlea, Jack Cole. Track: ARC-AGI-2. Linked submission: keep192 RL step 47, 50.83 ([notebook](https://www.kaggle.com/code/jcole75/arc2026-fnx-k192rl47-ovl-20261031?scriptVersionId=364318571)).*
 
-**With thanks to [Lambda](https://lambda.ai), who donated $11,500 in GPU credits for our ARC work.** Our 192-expert RL ran on a Lambda GH200. The 256-expert RL ran for four hours on rented 8×B300.
+**With thanks to [Lambda](https://lambda.ai), who donated $24,000 in GPU credits for our ARC work.** Our 192-expert RL ran on a Lambda GH200. The 256-expert RL ran for four hours on rented 8×B300.
 
 ## 1. Summary
 
@@ -68,9 +68,9 @@ We trained a LoRA adapter (rank 32, attention layers only) with group policy-gra
 
 ## 5. Harness
 
-The harness asks for the grid directly. Sampling uses temperature 0.6, which beat 1.0 by 7–13 outputs on 129. The stop token is penalised (−3) to cut replies that end without an answer. Capped attempts can resume up to the full context. Each answer gets one same-conversation "suppose you were wrong" follow-up, which costs about 10% of tokens and solved 2–3 outputs per 47 by itself. After two full passes over every output, any output whose answers agree gets a third attempt. Fresh passes then continue until the clock runs out, and the two most-voted grids are submitted.
+The harness asks for the grid directly. Sampling uses temperature 0.6, which beat 1.0 by 7–13 outputs on 129. The stop token is penalised (−3) to cut replies that end without an answer. Each answer gets one same-conversation "suppose you were wrong" follow-up, which costs about 10% of tokens and solved 2–3 outputs per 47 by itself. After two full passes over every output, any output whose answers agree gets a third attempt. Fresh passes then continue until the clock runs out, and the two most-voted grids are submitted.
 
-**Code-based solving** was our main line before Flash-Next: ARCSmith (an agent that writes, runs and repairs programs against the training pairs) and verified program synthesis on the 27B. After the deadline we tested this on Flash-Next: the model writes `transform(grid)`, failing pairs are fed back, and outputs whose program passes stop early. Holdout result: 16/47 against 22/47 without it. Programs passing every training pair were right only 65% of the time, so stopping on them cut needed attempts. Code and repair turns also cost a third of attempts. Verification precision, not verification itself, decides whether early stopping helps.
+**Code-based solving** was our main line before Flash-Next: ARCSmith (an agent that writes, runs and repairs programs against the training pairs; 7/50 → 11/50 once we lifted OpenCode's hidden 32k output cap) and verified program synthesis on the 27B. After the deadline we tested this on Flash-Next: the model writes `transform(grid)`, failing pairs are fed back, and outputs whose program passes stop early. Holdout result: 16/47 against 22/47 without it. Programs passing every training pair were right only 65% of the time, so stopping on them cut needed attempts. Code and repair turns also cost a third of attempts. Verification precision, not verification itself, decides whether early stopping helps.
 
 ## 6. Small models from scratch
 
