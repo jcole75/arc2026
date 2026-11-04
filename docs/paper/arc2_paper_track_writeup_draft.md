@@ -4,6 +4,8 @@
 
 *Team ARC Mutants: Mark Barney, Son Pham, Ronen Dunlea, Jack Cole. Track: ARC-AGI-2. Linked submission: keep192 RL step 47, 50.83 ([notebook](https://www.kaggle.com/code/jcole75/arc2026-fnx-k192rl47-ovl-20261031?scriptVersionId=364318571)).*
 
+**With thanks to [Lambda](https://lambda.ai), who donated [$AMOUNT] in GPU credits for our ARC work.** Our 192-expert RL ran on a Lambda GH200. The 256-expert RL ran for four hours on rented 8×B300.
+
 ## 1. Summary
 
 We ran Qwen3.8-Flash-Next, a 512-expert mixture-of-experts model, on Kaggle's 4×L4 machine by removing half of its experts, quantizing the rest and building a serving stack that sustains about 1,380 generated tokens per second. A direct-prompting harness asks the model for the output grid, retries each test output as many times as the clock allows, and submits the two most-voted answers.
@@ -35,11 +37,11 @@ The serving stack runs vLLM 0.30 with the four GPUs split two ways: two engine c
 
 **State reload** saves a conversation's model state and restores it when the next request extends that conversation, instead of re-reading the history. It is exact and does not change speed per token. Yet on a 60-task timed evaluation it raised the score from 45.83 to 51.67 at 98k context, and to **60.00** at 120k context. Skipping re-reads let more attempts finish inside the clock. Reload never engaged on Kaggle in time for an entry: host memory sat at the container's limit. It is our clearest unrealised gain.
 
-**What we rejected:** vLLM's prefix caching for hybrid models requires an "align" mode that breaks the KV block packing. In a 3-hour A/B it gave 15 correct versus 29 without it, with three times the preemptions.
+**Rejected:** hybrid prefix caching needs an "align" mode that breaks KV packing; a 3-hour A/B gave 15 correct versus 29 without it.
 
 ## 3. Pruning depth
 
-Expert pruning uses REAP scores: each expert's router-weighted activation, measured on real ARC-2 reasoning traces. The number of experts kept per layer is set by a shared threshold on routing mass. The resulting per-layer profile is strikingly stable: most experts are kept in early layers, with sharp dips at layers 15 and 31 and a taper toward the end. An independent pruning effort elsewhere in our community converged on almost the same profile at the same total of 12,288 experts kept.
+Expert pruning uses REAP scores: each expert's router-weighted activation, measured on real ARC-2 reasoning traces. The number of experts kept per layer is set by a shared threshold on routing mass. The resulting per-layer profile is strikingly stable: most experts are kept in early layers, with sharp dips at layers 15 and 31 and a taper toward the end. An independent pruning effort converged on almost the same profile and total (12,288 experts).
 
 | Experts kept | No RL | With RL |
 |---|---|---|
@@ -53,7 +55,7 @@ Pruning to 192 experts damaged the model mostly in *when it stops*: about a thir
 
 ## 4. Reinforcement learning
 
-We trained a LoRA adapter (rank 32, attention layers only) with group policy-gradient RL. The reward was correctness, minus a penalty for ending without an answer. The task pool was the public evaluation set minus our holdout, plus synthetic tasks from our own concept-recombination generator ("ARC breeding") and from NVARC-style data. On eight B300 GPUs we ran it asynchronously:
+We trained a LoRA adapter (rank 32, attention layers only) with group policy-gradient RL. The reward was correctness, minus a penalty for ending without an answer. The task pool was the public evaluation set minus our holdout, plus synthetic tasks from our own concept-recombination generator ("ARC breeding") and from NVARC-style data. On the B300s it ran asynchronously:
 - separate generator and trainer GPUs;
 - training only on groups that mixed right and wrong answers;
 - a cool-down period for tasks with no answer variation;
