@@ -2,7 +2,7 @@
 
 **Subtitle:** Most of our progress came from converting a fixed 12-hour budget into more independent attempts. Pruning depth, reinforcement learning and harness tricks mattered mainly through that lens.
 
-*Team ARC Mutants: Mark Barney, Son Pham, Ronen Dunlea, Jack Cole. Track: ARC-AGI-2. Linked submission: keep192 RL step 47, 50.83 ([notebook](https://www.kaggle.com/code/jcole75/arc2026-fnx-k192rl47-ovl-20261031?scriptVersionId=364318571)).*
+*Team ARC Mutants: Mark Barney, Ronen Dunlea, Jack Cole; serving stack by teammate Son Pham. Track: ARC-AGI-2. Linked submission: keep192 RL step 47, 50.83 ([notebook](https://www.kaggle.com/code/jcole75/arc2026-fnx-k192rl47-ovl-20261031?scriptVersionId=364318571)).*
 
 **With thanks to [Lambda](https://lambda.ai), who donated $11,500 in GPU credits for our ARC work.** Our 192-expert RL ran on a Lambda GH200. The 256-expert RL ran for four hours on rented 8×B300.
 
@@ -25,7 +25,7 @@ Almost every gain either bought more attempts per hour or made each attempt chea
 
 ## 2. Serving: buying attempts
 
-The serving stack runs vLLM 0.30 with the four GPUs split two ways: two engine copies, each spread across two GPUs. The main pieces:
+The serving stack runs vLLM 0.30 as two engine copies, each spread across two GPUs. The main pieces:
 
 - **Speculative decoding:** a separate small draft model (MTP) proposes one token ahead for the main model to check.
 - **Quantization and memory:**
