@@ -23,7 +23,7 @@ Almost every change that raised the leaderboard score either bought more attempt
 
 ## 2. Serving: buying attempts
 
-The serving stack, built mostly by Son Pham, runs vLLM 0.30 with the four GPUs split two ways: two engine copies (data-parallel), each spread across two GPUs (tensor-parallel). The main pieces:
+The serving stack, built mostly by Son Pham, runs vLLM 0.30 with the four GPUs split two ways: two engine copies, each spread across two GPUs. The main pieces:
 
 - **Speculative decoding:** a separate small draft model (MTP) proposes one token ahead for the main model to check.
 - **Quantization and memory:**
@@ -72,7 +72,7 @@ The harness asks for the grid directly. Sampling uses temperature 0.6, which bea
 
 ## 6. Small models from scratch
 
-- **Embedding-free DRM.** We trained a 40M-parameter Denoising Recursion Model (width 1280) with no per-task embeddings. The original DRM, like the Tiny Recursive Model (TRM), learns an embedding vector for every training puzzle and adapts only those embeddings at test time. Ours replaces the table with a shared encoder that reads each task's demonstration pairs, and adapts the whole network on each group of three tasks (1,750 updates). Its answers come from votes across 128 augmented views. It scored **15.69 on two separate submissions**, two months apart. To our knowledge it is the first embedding-free member of the recursion-model family. TRM-style models carry a per-puzzle table outside their advertised size. The official ARC-AGI-2 TRM checkpoint holds 617M values, 610M of them embeddings. NVARC's Kaggle TRM rebuilds a ~16M table for the test tasks on top of a 6.8M trunk. The best Kaggle scores we found for these models are 10.0 (NVARC) and 6.67 (Trelis). Ours reaches 15.69 with no per-task parameters, so it needs no table built per task.
+- **Embedding-free DRM.** We trained a 40M-parameter Denoising Recursion Model (width 1280) with no per-task embeddings. The original DRM, like the Tiny Recursive Model (TRM), learns an embedding vector for every training puzzle and adapts only those embeddings at test time. Ours replaces the table with a shared encoder that reads each task's demonstration pairs, and adapts the whole network on each group of three tasks (1,750 updates). Its answers come from votes across 128 augmented views. It scored **15.69 on two separate submissions**, two months apart. To our knowledge it is the first embedding-free member of the recursion-model family. TRM-style models carry a per-puzzle table outside their advertised size. The official ARC-AGI-2 TRM checkpoint holds 617M values, 610M of them embeddings. NVARC's Kaggle TRM rebuilds a ~16M table for the test tasks on top of a 6.8M trunk. Their best Kaggle scores we found are 10.0 (NVARC) and 6.67 (Trelis). Ours reaches 15.69 with no per-task parameters.
 - **Other routes.** A replication of the Giotto approach reached **18.47**. A modified T5Gemma2 1B-1B encoder-decoder with test-time training reached **10.42**. Both trailed the large-model path by a wide margin under the same hardware budget.
 
 ## 7. Why it works, and what we would do next
