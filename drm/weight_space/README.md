@@ -187,6 +187,76 @@ The documented 16 × 33 run on a combined ARC-1.5 + ARC-2 suite scored 4.03% pas
   of one or two queries is within noise.
 - One step is worse at ranking (holdout30 pass@1 0.128 versus 0.172), so 2 steps is the safe floor.
 
+## TTT cohort size × fast inference (W1280 step-1.6M, 2026-11-03/04)
+
+The goal was the best end-to-end top-2 from the DRM. The model is W1280 `w1280_eos1_switchback/step_1600000`.
+Saved per-cohort TTT checkpoints were re-inferred with `cohort_fast_inference.py`, which builds
+an N-view suite of each cohort's own tasks and evaluates the cohort's final checkpoint with
+`arch.diffusion_num_inference_steps=S`. TTT weights are therefore identical across the inference
+arms in each block. The metric is exact test outputs in the top 2.
+
+holdout30 (50 queries):
+
+| TTT | inference | top-2 /50 | correct grid in pool |
+|---|---|---:|---:|
+| 3-task cohorts × ≤1,750 steps, batch 12 (drm569 recipe; original run scored 10/50) | 16 × 9 (re-run, new seed) | 8 | 10 |
+| same checkpoints | 2 × 65 | 8 | 12 |
+| same checkpoints | 2 × 129 | 8 | 15 |
+| one 30-task cohort × 3,500 steps, batch 12 (new run, 43 min) | 16 × 9 | 3 | 4 |
+| same checkpoint | 2 × 65 | 4 | 5 |
+| same checkpoint | 2 × 129 | 4 | 6 |
+| votes pooled: 3-task 2 × 65 + 30-task 2 × 65 | | 9 | 12 |
+| votes pooled: 3-task 2 × 129 + 30-task 2 × 129 | | 9 | 15 |
+| 3-task cohorts, same recipe, TTT seed 1 (new run, 3.5 h) | 16 × 9 / 2 × 65 / 2 × 129 | 10 / 10 / 10 | 12 / 11 / 11 |
+| **votes pooled: 3-task seed 0 + seed 1, both 2 × 65** | | **11** | 12 |
+| votes pooled: 3-task seed 0 + seed 1, both 2 × 129 | | 11 | 15 |
+| votes pooled: 3-task seed 0 + seed 1 + 30-task, all 2 × 129 | | 11 | 15 |
+
+Pooling (`pool_votes.py`) sums each run's per-query votes after normalizing them to 1.
+
+Full ARC-2 eval (172 queries), 30-task cohorts × 3,500 steps at batch 8 × accumulation 8 = 64
+(`drm_w1280_g30_s3500_logical64_airv32_fulleval172_20261026`, about 15 h of TTT on the 3090):
+
+| inference | top-2 /172 | correct grid in pool |
+|---|---:|---:|
+| 16 × 33 (original run) | 19 | n/a (no labels in that run) |
+| 2 × 65 | 23 | 29 |
+| 2 × 129 | **25** | 32 |
+
+- The same seed-0 3-task checkpoints give 8/50 or 10/50 depending only on the inference seed,
+  so single-run differences of about ±2 on holdout30 are noise.
+- With 3-task cohorts, more views raise the pool's coverage (10 → 15) but not the top 2. The
+  newly found grids hold only 1–4 of 129 votes. No tested ranking rule (votes, confidence,
+  votes×confidence, log-votes plus confidence) beat plain votes on any of the 11 saved runs.
+- For 30-task cohorts, effective batch matters: batch 12 is weak on holdout30 (4/50), while
+  batch 64 reaches 19–25/172 on the full eval. On the full eval, more views do convert into
+  top-2 hits (+6/172 with no new TTT).
+- Pooling votes across *independent* TTT runs adds about 1 query on holdout30. Two 3-task seeds
+  pooled give 11/50, the best holdout30 top-2 recorded so far (single runs: 8 and 10). Pooling
+  different inference runs of the *same* weights adds nothing.
+
+Full ARC-2 eval (172 queries), 3-task cohorts on all 120 tasks (`wsp_ttt_g3_full120_20261104`,
+drm569 recipe, seed 0, 52,188 TTT steps, 9 h 58 min on the 3090), compared with the 30-task batch-64 run:
+
+| TTT | inference | top-2 /172 | correct grid in pool |
+|---|---|---:|---:|
+| 30-task × 3,500, batch 64 | 16 × 33 (original) | 19 | n/a |
+| 3-task × ≤1,750, batch 12 | 16 × 9 (runner's own AIRV) | 22 | n/a |
+| 30-task × 3,500, batch 64 | 2 × 129 | 25 | 32 |
+| 3-task × ≤1,750, batch 12 | 2 × 129 | 28 | 36 |
+| **3-task × ≤1,750, batch 12** | **2 × 65** | **31 (18.0%)** | 36 |
+| votes pooled: 3-task + 30-task, both 2 × 65 | | 31 | 39 |
+| **votes pooled: 3-task + 30-task, both 2 × 129** | | **32 (18.6%)** | 40 |
+
+- On the full eval, the same 3-task TTT weights go from 22 to 31/172 top-2 by switching
+  inference from 16 steps × 9 views to 2 steps × 65 views. Inference cost stays about the same
+  (2 × 65 ≈ 16 × 9 in step-views).
+- 3-task cohorts beat 30-task cohorts on the full eval as well (31 vs 25 with fast inference),
+  even though the 30-task run used a 5× larger effective batch and more total TTT compute.
+- Pooling the two models adds at most one query (32) while raising the pool's coverage to
+  40/172. Selection, not generation, now limits the gain from pooling.
+- 2 × 129 is not better than 2 × 65 for the 3-task model (28 vs 31), so 65 views is enough.
+
 ## Takeaways
 
 - Writing weights directly is real and exact for rules that can be stated, but on ARC-AGI-2
