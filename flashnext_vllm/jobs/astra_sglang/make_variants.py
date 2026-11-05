@@ -43,6 +43,8 @@ ROUNDS = {
                          "trajectory_tokens": 100000, "turn_tokens": 49152, "thinking_budget": 45000,
                          "attempt_configs": [{}] + [{"trajectory_tokens": 100000, "effort": "xhigh", "max_turns": 16}] * 63}
            for n in (8, 12, 16)},
+    # r3 = r2 resubmitted with the 3,000 s server startup cap (r2 boxes were cancelled before their startup timeout).
+    "r3": None,
     "r1": {"c08": {"max_num_seqs": 8, "concurrency": 8, "mamba_cache": 48},
            "c12": {"max_num_seqs": 12, "concurrency": 12, "mamba_cache": 64},
            "c16": {"max_num_seqs": 16, "concurrency": 16, "mamba_cache": 96},
@@ -70,6 +72,8 @@ def patch_module(nb, name, old, new):
     head = src.split("\n", 1)[0]
     cell["source"] = (head + "\n" + f"(PACKAGE_ROOT/\"arcsolver\"/{name!r}).write_text({code!r})\n").splitlines(keepends=True)
 
+ROUNDS["r3"] = dict(ROUNDS["r2"])
+
 
 def holdout_ids():
     rows = json.loads(subprocess.check_output(["git", "show", HOLDOUT], cwd=REPO))
@@ -94,6 +98,9 @@ def build(round_name, name, hours):
     src = ASTRA / "experiments/efficient-candidate-03"
     nb = json.loads((src / "arc_prize_2026.ipynb").read_text())
     cfg = patch_config(nb, dict(COMMON, **ROUNDS[round_name][name], task_ids=holdout_ids()))
+    # Box disks load the 38 shards at ~160 MB/s (~23 min); Astra's 1,500 s startup cap killed r1-c16fast at the
+    # graph-capture step. Every round gets 3,000 s.
+    patch_module(nb, "serving.py", "timeout = min(deadline, time.time() + 1500)", "timeout = min(deadline, time.time() + 3000)")
     if cfg.get("hicache_gb"):
         patch_module(nb, "serving.py", *HICACHE_PATCH)
     (out / "arc_prize_2026.ipynb").write_text(json.dumps(nb))
