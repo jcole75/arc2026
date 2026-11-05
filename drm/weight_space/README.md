@@ -259,7 +259,14 @@ drm569 recipe, seed 0, 52,188 TTT steps, 9 h 58 min on the 3090), compared with 
 - Against the inference of the 15.69 Kaggle notebook (16 steps × 129 views) on the same 3-task
   weights: **30/172** top-2 in 212 min of inference, versus **31/172** for 2 × 65 in about 20 min.
 
-### Kaggle v5 candidate (built locally, not pushed)
+### Kaggle v5 (submitted 2026-11-05)
+
+Pushed as `jcole75/drm-g3-1750-pool0-fast2step-v64` version 1. The visible run finished in
+about 9 min (structural check passed, 240 placeholder tasks). It was submitted to
+`arc-prize-2026-arc-agi-2` at 13:37 UTC with status PENDING. The receipt and visible verification
+are in `eval_out/drm_v5_fast2step_20261105/` (gitignored).
+
+Build notes:
 
 `dist/kaggle-kernels/drm-g3-1750-pool0-fast2step-v64/` is the 15.69 notebook
 (`jcole75/drm-g3-1750-pool0-airv128-audited` v4) with one settings line changed:
