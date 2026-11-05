@@ -3,7 +3,7 @@
 
 Changes vs arc2026-fnx-k384base-ovl-20261104: no server stop bias; hidden run = astra_arm.py (direct_arm.py as its
 fallback) over the whole clock; visible run = the unchanged four-task direct acceptance, then astra_arm.py on the
-public evaluation tasks for 35 min in place of the direct speed check (visible clock 5,400 s); astra_arm.py and the
+public evaluation tasks for 12 min in place of the direct speed check (visible clock 4,500 s); astra_arm.py and the
 arcsolver package inlined as %%writefile cells with their hashes in INLINE_SOURCE_SHA256.
 """
 import hashlib
@@ -40,22 +40,6 @@ def astra_client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     return argv
 
 
-
-class AstraController(Controller):
-    """First boot with hybrid prefix caching (align mode: the agent re-sends its whole conversation every turn).
-    Any restart, a failed load or a stall, boots the tested configuration without it."""
-
-    def server_argv(self):
-        argv = super().server_argv()
-        if self.watch.restarts == 0:
-            if "--no-enable-prefix-caching" in argv:
-                argv.remove("--no-enable-prefix-caching")
-            argv += ["--enable-prefix-caching", "--mamba-cache-mode", "align"]
-        self.event("astra_prefix_caching", on=self.watch.restarts == 0, restarts=self.watch.restarts)
-        return argv
-
-
-Controller = AstraController
 c25.client_command = astra_client_command
 '''
 
@@ -83,9 +67,9 @@ def main():
            "in a persistent workspace, programs are verified on every training pair, independent searches vote, symmetry "
            "second guesses) as the client of our fast serving stack: keep384 (25% pruned), xhigh for every search, fresh "
            "searches until the clock ends. The direct client remains the fallback if the tool probe fails.\n\n" + text(0))
-    swap(1, [("'max_seconds': 4200", "'max_seconds': 5400")])
-    swap(2, [("'visible_max_seconds': 4200", "'visible_max_seconds': 5400"),
-             ("'visible_speed_minutes': 5", "'visible_speed_minutes': 35"),
+    swap(1, [("'max_seconds': 4200", "'max_seconds': 4500")])
+    swap(2, [("'visible_max_seconds': 4200", "'visible_max_seconds': 4500"),
+             ("'visible_speed_minutes': 5", "'visible_speed_minutes': 12"),
              ("'run_id': 'arc2026-fnx-k384base-ovl-20261104'", f"'run_id': '{RUN_ID}'")])
     swap(11, [("_os.environ['FNX_STACK_LOGIT_BIAS'] = '248046:-3;248044:-3'\n",
                "# Astra client (4-Nov): no server stop bias; tool-call turns must end normally.\n"
