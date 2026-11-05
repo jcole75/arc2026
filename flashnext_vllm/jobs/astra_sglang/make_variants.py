@@ -68,14 +68,36 @@ def build(round_name, name, hours):
     cfg = patch_config(nb, dict(COMMON, **ROUNDS[round_name][name], task_ids=holdout_ids()))
     (out / "arc_prize_2026.ipynb").write_text(json.dumps(nb))
     box = ASTRA / "experiments/box-full-12"
-    for f in ("run.py", "model-files.json", "draft-files.json"):
+    for f in ("model-files.json", "draft-files.json"):
         shutil.copy2(box / f, out / f)
+    (out / "run.py").write_text(fast_runner((box / "run.py").read_text()))
+    shutil.copy2(Path(__file__).with_name("fast_fetch.py"), out / "fast_fetch.py")
     shutil.copy2(REPO / "data/arc-agi-2_evaluation_challenges.json", out / "data/arc-agi-2_evaluation_challenges.json")
     (out / "box-allocation.json").write_text(json.dumps({"hours": hours, "machine": "l4x4"}))
     (out / "variant.json").write_text(json.dumps({"round": round_name, "name": name, "config": cfg}, indent=1))
     if any("solution" in p.name for p in out.rglob("*")):
         raise ValueError("solutions must not travel to the box")
     return out
+
+
+FAST_MODEL = '''def model():
+    """Parallel ranged per-file fetch from Kaggle's signed storage URLs (astra_sglang/fast_fetch.py)."""
+    sys.path.insert(0,str(ROOT));import fast_fetch
+    dest=INPUT/'models/dfranzen/intel-qwen3.8-flash-next-w4a16-autoround/transformers/default/1'
+    files=json.loads((ROOT/'model-files.json').read_text())['files']
+    fast_fetch.fetch_model(MODEL,files,dest)
+    (WORK/'model-provenance.json').write_text(json.dumps({'kaggle_model':MODEL,'files':files,'fetch':'fast_fetch'},indent=2))
+    draft_id='dfranzen/albucino-qwen3-8-flash-next-drafter/transformers/default/1'
+    fast_fetch.fetch_model(draft_id,json.loads((ROOT/'draft-files.json').read_text()),INPUT/'models'/draft_id,workers=16)
+
+
+'''
+
+
+def fast_runner(src):
+    a = src.index("def model():")
+    b = src.index("def wheelhouse():")
+    return src[:a] + FAST_MODEL + src[b:]
 
 
 def client():
