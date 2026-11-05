@@ -74,6 +74,10 @@ def main():
     swap(11, [("_os.environ['FNX_STACK_LOGIT_BIAS'] = '248046:-3;248044:-3'\n",
                "# Astra client (4-Nov): no server stop bias; tool-call turns must end normally.\n"
                "_os.environ.pop('FNX_STACK_LOGIT_BIAS', None)\n")])
+    # The bundle's s48_config sets the stop bias itself; strip it from the server env the controller builds.
+    swap(11, [('        env.pop("PYTHONHOME", None)\n        site = Path(str(fb.PY)).parents[1] / "lib"',
+               '        env.pop("PYTHONHOME", None)\n        env.pop("ARC2_FNX_LOGIT_BIAS", None)  # Astra client: no stop bias\n'
+               '        site = Path(str(fb.PY)).parents[1] / "lib"')])
     put(11, text(11).rstrip("\n") + OVERRIDE)
     files = {"scripts/astra_arm.py": (HERE / "astra_arm.py").read_text()}
     for p in sorted((HERE / "arcsolver").glob("*.py")):

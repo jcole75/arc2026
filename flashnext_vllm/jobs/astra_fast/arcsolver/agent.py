@@ -125,7 +125,7 @@ def solve_program(task, client, seed, cfg, deadline, workdir):
                 messages = context.trim(messages) if context else trim(messages, cfg.get("context_chars",65000))
                 r = client.chat(messages,
                                 max_tokens=min(turn_cap,remaining), seed=seed+turn,
-                                timeout=max(1,min(1200,deadline-time.time()-3)), tools=TOOLS, force=force,
+                                timeout=max(1,min(5400,deadline-time.time()-3)), tools=TOOLS, force=force,
                                 effort="low" if cuts >= 2 else None,
                                 thinking=not (cfg.get("commit_on_cut",True) and (previous_cut or remaining<turn_cap)))
             except Exception as e:
