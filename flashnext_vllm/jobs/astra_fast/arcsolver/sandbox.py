@@ -20,7 +20,7 @@ class Sandbox:
     def start(self):
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OPENBLAS_NUM_THREADS": "1",
                "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "PYTHONHASHSEED": "0"}
-        self.proc = subprocess.Popen([sys.executable, "-u", str(Path(__file__).with_name("sandbox_worker.py"))],
+        self.proc = subprocess.Popen([os.environ.get("ARCSOLVER_PY") or sys.executable, "-u", str(Path(__file__).with_name("sandbox_worker.py"))],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                      text=True, cwd=self.tmp.name, env=env, start_new_session=True)
         self.proc.stdin.write(json.dumps(self.task) + "\n"); self.proc.stdin.flush()
