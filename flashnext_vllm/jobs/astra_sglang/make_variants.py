@@ -73,6 +73,9 @@ def patch_module(nb, name, old, new):
     cell["source"] = (head + "\n" + f"(PACKAGE_ROOT/\"arcsolver\"/{name!r}).write_text({code!r})\n").splitlines(keepends=True)
 
 ROUNDS["r3"] = dict(ROUNDS["r2"])
+# r4 = r3 without HiCache: SGLang refused it (each of the 4 ranks already holds ~29 GB of host RAM, mostly the
+# offloaded n-gram table; "Requesting 13.81 GB but only have 0.25 GB free"). Two arms to stay under Son's $50/day.
+ROUNDS["r4"] = {k: dict(v, hicache_gb=0) for k, v in ROUNDS["r2"].items() if k in ("c08", "c16")}
 
 
 def holdout_ids():
