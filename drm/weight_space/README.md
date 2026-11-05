@@ -256,6 +256,36 @@ drm569 recipe, seed 0, 52,188 TTT steps, 9 h 58 min on the 3090), compared with 
 - Pooling the two models adds at most one query (32) while raising the pool's coverage to
   40/172. Selection, not generation, now limits the gain from pooling.
 - 2 × 129 is not better than 2 × 65 for the 3-task model (28 vs 31), so 65 views is enough.
+- Against the inference of the 15.69 Kaggle notebook (16 steps × 129 views) on the same 3-task
+  weights: **30/172** top-2 in 212 min of inference, versus **31/172** for 2 × 65 in about 20 min.
+
+### Kaggle v5 candidate (built locally, not pushed)
+
+`dist/kaggle-kernels/drm-g3-1750-pool0-fast2step-v64/` is the 15.69 notebook
+(`jcole75/drm-g3-1750-pool0-airv128-audited` v4) with one settings line changed:
+`arch.diffusion_num_inference_steps=2` is added to `DRM_HYDRA_OVERRIDES`, and AIRV views go from
+128 to 64. TTT, code dataset, checkpoint and seeds are unchanged. The shipped runtime reads the
+inference step count only in evaluation, so TTT is unaffected.
+
+- Local end-to-end smoke on the notebook's own runtime (`dist/drm-verified-runtime-20260907/drm.zip`)
+  with its full settings (compile, deterministic flash SDPA, cleanup, fail-on-partial), one 3-task
+  cohort, output on the NVMe (`~/arc2026-local-runs/wsp_v5_smoke_0907`): exit 0, 1,750 TTT
+  steps in 17m14s, then 260 views of AIRV in 1m07s. The eval metrics record
+  `diffusion_num_inference_steps: 2`, a submission was written, and cleanup left 57 MB. An
+  earlier attempt with output on the 8T drive stalled for minutes at the step-500 recovery
+  checkpoint: `ntfs-3g` was writing at about 0.3 MB/s on the 99%-full volume.
+- The visible (public) run no longer trains. v4's visible branch ran TTT + AIRV on 12 eval tasks
+  (about 32 min of L4×4). v5 sets `VISIBLE_STRUCTURAL_ONLY = True`, so the visible run checks
+  the code-dataset hashes, wheels, checkpoint SHA-256 and runner import, writes a copy-input
+  placeholder submission, and exits. The hidden rerun path is unchanged.
+- On Kaggle L4, v4 spent about 22.5 min of TTT and 7.2 min of 16-step AIRV-128 per cohort. v5
+  should cut the inference share to about 1 min per cohort, roughly 20% off a run that took
+  about 9 h.
+- `torch.compile` gave TTT a 1.33× speedup on the 3090 (16m03s → 12m05s for 1,356 steps). v4
+  already had it on.
+- Inference batch size: one cohort's 2 × 129 inference took 39.5 s at batch 96 and 43.7 s at
+  batch 192, and ran out of memory at 384. Process startup dominates, and peak memory during
+  inference is far above the idle reading.
 
 ## Takeaways
 

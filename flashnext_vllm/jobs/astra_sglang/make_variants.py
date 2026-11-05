@@ -36,11 +36,39 @@ COMMON = {
 }
 ROUNDS = {
     # r1: how far concurrency scales once contexts are short (Astra ran 5 requests, 28 cache slots).
+    # r2 (5th-place lessons): verbatim reasoning keeps SGLang's prefix cache valid, HiCache host prefix cache, their
+    # budgets (<=16 calls, 100k output per task; one call cap ~48k), concurrency 8/12/16 vs r1-c16fast.
+    "r2": {f"c{n:02d}": {"max_num_seqs": n, "concurrency": n, "mamba_cache": 6 * n, "keep_reasoning": True,
+                         "hicache_gb": 32, "context_tokens": 90000, "max_model_len": 131072, "max_turns": 16,
+                         "trajectory_tokens": 100000, "turn_tokens": 49152, "thinking_budget": 45000,
+                         "attempt_configs": [{}] + [{"trajectory_tokens": 100000, "effort": "xhigh", "max_turns": 16}] * 63}
+           for n in (8, 12, 16)},
     "r1": {"c08": {"max_num_seqs": 8, "concurrency": 8, "mamba_cache": 48},
            "c12": {"max_num_seqs": 12, "concurrency": 12, "mamba_cache": 64},
            "c16": {"max_num_seqs": 16, "concurrency": 16, "mamba_cache": 96},
            "c24": {"max_num_seqs": 24, "concurrency": 24, "mamba_cache": 128}},
 }
+
+
+HICACHE_PATCH = ("'--weight-loader-drop-cache-after-load','--enable-metrics']\n",
+                 "'--weight-loader-drop-cache-after-load','--enable-metrics']\n"
+                 "        if cfg.get('hicache_gb'):\n"
+                 "            # 5th-place writeup: host-side prefix cache for multi-turn agents (165 -> 280 tok/s on FN)\n"
+                 "            cmd+=['--enable-hierarchical-cache','--hicache-size',str(cfg['hicache_gb'])]\n")
+
+
+def patch_module(nb, name, old, new):
+    """Edit an embedded arcsolver module: decode its write_text literal, replace, re-encode."""
+    cell = next(c for c in nb["cells"] if "".join(c["source"]).startswith(f"# Embedded source: arcsolver/{name}"))
+    src = "".join(cell["source"])
+    tree = ast.parse(src)
+    lit = next(n for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 1000)
+    if lit.value.count(old) != 1:
+        raise ValueError(f"{name}: patch anchor not unique")
+    code = lit.value.replace(old, new)
+    ast.parse(code)
+    head = src.split("\n", 1)[0]
+    cell["source"] = (head + "\n" + f"(PACKAGE_ROOT/\"arcsolver\"/{name!r}).write_text({code!r})\n").splitlines(keepends=True)
 
 
 def holdout_ids():
@@ -66,6 +94,8 @@ def build(round_name, name, hours):
     src = ASTRA / "experiments/efficient-candidate-03"
     nb = json.loads((src / "arc_prize_2026.ipynb").read_text())
     cfg = patch_config(nb, dict(COMMON, **ROUNDS[round_name][name], task_ids=holdout_ids()))
+    if cfg.get("hicache_gb"):
+        patch_module(nb, "serving.py", *HICACHE_PATCH)
     (out / "arc_prize_2026.ipynb").write_text(json.dumps(nb))
     box = ASTRA / "experiments/box-full-12"
     for f in ("model-files.json", "draft-files.json"):
