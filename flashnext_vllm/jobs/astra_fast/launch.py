@@ -19,16 +19,9 @@ API = "https://arc2-jobs-api-rjpdrh53ia-uc.a.run.app"
 KEY_PREFIX = "astrafast-1104-"
 MASK = "flashnext_vllm/masks/reap_arc2/keep384_reapsum_tau.json"
 
-# Astra's text xhigh policy (configs/flash.json) minus its SGLang serving keys. Jack 11-04: xhigh for every
-# search. Unverified tasks get the second search too (only_verified_retries False): coverage is the limit.
-SOLVER = {
-    "profile": "fnx-r64v2", "attempts": 2, "skip_verified": False, "only_verified_retries": False,
-    "prioritize_unverified": True, "trajectory_tokens": 80000, "turn_tokens": 20480, "thinking_budget": 16384,
-    "max_turns": 40, "effort": "xhigh", "temperature": 0.8, "min_start_seconds": 90, "commit_on_cut": True,
-    "vision": False, "compact_grid": True, "keep_reasoning": True, "context_tokens": 28000,
-    "explore_turns": 5, "warm_start": False, "max_model_len": 98304,
-    "attempt_configs": [{}, {"trajectory_tokens": 40000, "effort": "xhigh", "explore_turns": 3, "max_turns": 30}],
-}
+# The entry's solver policy (astra_arm.SOLVER: xhigh, no retained thinking, 16k history, searches until the clock ends).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from astra_arm import SOLVER  # noqa: E402
 
 
 def git_bytes(ref, path):
