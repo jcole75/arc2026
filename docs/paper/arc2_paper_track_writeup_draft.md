@@ -51,9 +51,9 @@ Experts are ranked by REAP (router-weighted activation on real ARC-2 reasoning t
 |---|---|---|
 | 192 of 512 | 47.78 | 50.83 |
 | 256 of 512 | **56.39** | 50.83 / 53.61* |
-| 384 of 512 | pending | n/a |
+| 384 of 512 | 47.92† | n/a |
 
-\* 53.61 adds the all-reduce gate and 120k context.
+\* 53.61 adds the all-reduce gate and 120k context. † 384 experts fit only 48 lanes (1,030 against 1,317 tokens/s), so it reached fewer attempts.
 
 At 192 experts the damage is mostly in *when the model stops*: a third of replies ended without an answer.
 
