@@ -40,6 +40,22 @@ def astra_client_command(py, bundle, panel, direct, cfg, hidden, now, deadline):
     return argv
 
 
+
+class AstraController(Controller):
+    """First boot with hybrid prefix caching (align mode: the agent re-sends its whole conversation every turn).
+    Any restart, a failed load or a stall, boots the tested configuration without it."""
+
+    def server_argv(self):
+        argv = super().server_argv()
+        if self.watch.restarts == 0:
+            if "--no-enable-prefix-caching" in argv:
+                argv.remove("--no-enable-prefix-caching")
+            argv += ["--enable-prefix-caching", "--mamba-cache-mode", "align"]
+        self.event("astra_prefix_caching", on=self.watch.restarts == 0, restarts=self.watch.restarts)
+        return argv
+
+
+Controller = AstraController
 c25.client_command = astra_client_command
 '''
 

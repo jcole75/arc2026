@@ -31,7 +31,9 @@ SOLVER = {
     "profile": "fnx-r64v2", "attempts": ATTEMPTS, "skip_verified": False, "only_verified_retries": False,
     "prioritize_unverified": True, "trajectory_tokens": 80000, "turn_tokens": 20480, "thinking_budget": 16384,
     "max_turns": 40, "effort": "xhigh", "temperature": 0.8, "min_start_seconds": 90, "commit_on_cut": True,
-    "vision": False, "compact_grid": True, "keep_reasoning": True, "context_tokens": 28000,
+    # Jack 11-04 (speed): earlier thinking is not re-sent (half of what each turn re-read) and history is capped at
+    # 16k tokens, so each turn re-reads far less.
+    "vision": False, "compact_grid": True, "keep_reasoning": False, "context_tokens": 16000,
     "explore_turns": 5, "warm_start": False, "max_model_len": 98304,
     # Searches after the first are shorter (Astra's second-search budget), still xhigh (Jack 11-04).
     "attempt_configs": [{}] + [{"trajectory_tokens": 40000, "effort": "xhigh", "explore_turns": 3, "max_turns": 30}]
