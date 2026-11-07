@@ -1,0 +1,27 @@
+[
+  {
+    "patch": "gptq_marlin_dispatcher_ep_mask",
+    "source_commit": "d00d88efc8d6281b12be4f4073126aec95038c55",
+    "file": "sglang/srt/hardware_backend/gpu/quantization/gptq_kernels.py",
+    "before_sha256": "375085abdd2f4abca3d5831045d5f11d012c1877e0a19f79ebe89593b5568370",
+    "after_sha256": "bb9a7def8ab45c8f7ad31f6c907601b8f84fb689810fa3ec58e704b4b492c363",
+    "reason": "Pass the already-localized dispatcher mask so Marlin skips -1 expert IDs and clears nonlocal output rows."
+  },
+  {
+    "patch": "ada_qsa_triton_decode",
+    "before_sha256": "2ce24d66d6a0bff0e22ff0819291649a4169937f32c5c28241215c6eb119ad54",
+    "after_sha256": "bfb45f4f39ced0844f183d742529e74cd74fd9efd359e20685164a44b72749b9",
+    "helper_sha256": "8e2f8d366547e7ffc6e39e954dfcae1700df86b0422ca3387f3ff41b14820e96",
+    "split_helper_sha256": "4d5caa8c7324618cf78ddc2c2d9e0d471a0985854bf36d488141f3859dbe42ad"
+  },
+  {
+    "patch": "mtp_share_weights_before_cache_profiling",
+    "before_sha256": "1aa7c90b0af517a7bd20c447b679e36e8334e07e220be79cc8d50c682c13e545",
+    "after_sha256": "2985deaae1bfddc4b79059ff3b20344fccecfda5289fcba7a5c17786b0e99340"
+  },
+  {
+    "patch": "forced_tool_full_tool_list",
+    "before_sha256": "f52ae6d856cf407ba40840f71c8de641ba6bffc1b4732d80ef38bc6bd4a51cf7",
+    "after_sha256": "f1e9d69d94390dd46d5d498b95f798669b9185b82a8a888c6cf15145ff5358f8"
+  }
+]

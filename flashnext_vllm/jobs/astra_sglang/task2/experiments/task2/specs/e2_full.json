@@ -1,0 +1,33 @@
+{
+ "comment": "E2: full-length run of the final configuration on all 120 public evaluation tasks (11.5 h deadline after the box downloads), keep map from E1, no fault injection",
+ "keep_map": "expert-keep.json",
+ "keep_map_source": "experiments/task2/expert-keep-k384.json",
+ "calibrate": {
+  "enabled": false
+ },
+ "solve": {
+  "hours": 11.5,
+  "margin_seconds": 600,
+  "pruned": {
+   "max_num_seqs": 16,
+   "concurrency": 16,
+   "mamba_cache": 112,
+   "chunked_prefill_size": 1024,
+   "max_prefill_tokens": 2048,
+   "memory_fraction": 0.91
+  },
+  "pruned_fallbacks": [
+   {
+    "max_num_seqs": 12,
+    "concurrency": 12,
+    "mamba_cache": 84,
+    "chunked_prefill_size": 512,
+    "max_prefill_tokens": 1024,
+    "memory_fraction": 0.89
+   }
+  ],
+  "unpruned": {},
+  "from_driver_start": true
+ },
+ "task_ids": []
+}

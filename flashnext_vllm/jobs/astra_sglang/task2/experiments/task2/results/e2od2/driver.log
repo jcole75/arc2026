@@ -1,0 +1,413 @@
+DRIVER {"t": 1793953668.2, "event": "driver_start", "end_epoch": 1793992337.2562363, "resumed": false, "first_start": 1793953668.1916919, "spec": {"comment": "E2 on-demand: full-length run, all 120 public evaluation tasks, 11.0 h on-demand allocation (solve deadline = driver start + 10.66 h, the $50/day cap does not allow 12 h on demand)", "keep_map": "expert-keep.json", "keep_map_source": "experiments/task2/expert-keep-k384.json", "calibrate": {"enabled": false}, "task_ids": []}}
+Prefetching 208 offline wheel files (6.70 GB)
+Wheel prefetch 4.53/6.70 GB
+Wheel prefetch finished: 6.70 GB in 25.4s
+Applied pinned GPTQ Marlin expert-parallel mask correction.
+Applied pinned QSA Triton decode adaptation for Ada.
+Moved draft weight sharing before cache memory profiling.
+Applied forced-tool full tool-list rendering (prefix reuse).
+L4 FP8 sparse attention passed eager and CUDA graph numerical checks.
+GPTQ expert-parallel masking passed the dense numerical comparison.
+INT4 group32 draft experts passed the dense numerical comparison.
+DRIVER {"t": 1793954173.4, "event": "install_done", "seconds": 505.2}
+DRIVER {"t": 1793954173.4, "event": "keep_map_loaded", "num_experts": 384}
+DRIVER {"t": 1793954173.5, "event": "solve_start", "pruned": true, "deadline_epoch": 1793992037.2562363, "settings": {"max_num_seqs": 16, "concurrency": 16, "mamba_cache": 112, "chunked_prefill_size": 1024, "max_prefill_tokens": 2048, "attempts": 0, "max_model_len": 65536}}
+Applied expert keep-map loader hook.
+Applied draft expert-location identity fallback.
+Serving ready in 716.0s, 1 replica(s)
+Native inference probe passed: {"task_id": "0934a4d8", "vision": true, "usage": {"prompt_tokens": 7300, "total_tokens": 7316, "completion_tokens": 16, "prompt_tokens_details": {"cached_tokens": 0, "image_tokens": 1679}, "reasoning_tokens": 0}, "seconds": 48.23352837562561, "status": "passed"}
+Native tool probe response: {"content": "", "reasoning": "", "calls": [{"id": "call_eb24a83c560b4a068ecc6ec0", "index": 0, "type": "function", "function": {"name": "submit", "arguments": "{\"code\": \"def transform(grid):\\n    return [row[::-1] for row in grid]\"}"}}], "finish": "tool_calls", "usage": {"prompt_tokens": 322, "total_tokens": 364, "completion_tokens": 42, "prompt_tokens_details": null, "reasoning_tokens": 0}, "seconds": 1.9046788279999873, "transport_retries": 0}
+Native submit/tool/sandbox protocol probe passed.
+1ae2feb7 attempt 0: verified, 9981 tokens; completed 1, verified 1/120, elapsed 463s
+b99e7126 attempt 0: verified, 10297 tokens; completed 2, verified 2/120, elapsed 569s
+7ed72f31 attempt 0: verified, 10657 tokens; completed 3, verified 3/120, elapsed 676s
+edb79dae attempt 0: verified, 17246 tokens; completed 4, verified 4/120, elapsed 764s
+c4d067a0 attempt 0: verified, 23106 tokens; completed 5, verified 5/120, elapsed 1146s
+b0039139 attempt 0: verified, 41327 tokens; completed 6, verified 6/120, elapsed 2053s
+3e6067c3 attempt 0: token_limit, 49046 tokens; completed 7, verified 6/120, elapsed 2486s
+9bbf930d attempt 0: token_limit, 49220 tokens; completed 8, verified 6/120, elapsed 2527s
+64efde09 attempt 0: token_limit, 49628 tokens; completed 9, verified 6/120, elapsed 2530s
+abc82100 attempt 0: token_limit, 48956 tokens; completed 10, verified 6/120, elapsed 2533s
+271d71e2 attempt 0: token_limit, 50000 tokens; completed 11, verified 6/120, elapsed 2583s
+446ef5d2 attempt 0: token_limit, 49477 tokens; completed 12, verified 6/120, elapsed 2591s
+e12f9a14 attempt 0: token_limit, 50000 tokens; completed 13, verified 6/120, elapsed 2616s
+a47bf94d attempt 0: token_limit, 50000 tokens; completed 14, verified 6/120, elapsed 2627s
+c7f57c3e attempt 0: token_limit, 49393 tokens; completed 15, verified 6/120, elapsed 2669s
+b9e38dc0 attempt 0: token_limit, 48843 tokens; completed 16, verified 6/120, elapsed 2690s
+195c6913 attempt 0: verified, 27833 tokens; completed 17, verified 7/120, elapsed 2728s
+1818057f attempt 0: verified, 4095 tokens; completed 18, verified 8/120, elapsed 2752s
+a32d8b75 attempt 0: token_limit, 49247 tokens; completed 19, verified 8/120, elapsed 3031s
+9aaea919 attempt 0: verified, 9202 tokens; completed 20, verified 9/120, elapsed 3044s
+6e4f6532 attempt 0: token_limit, 49852 tokens; completed 21, verified 9/120, elapsed 3240s
+cb2d8a2c attempt 0: token_limit, 49523 tokens; completed 22, verified 9/120, elapsed 3263s
+dfadab01 attempt 0: verified, 14667 tokens; completed 23, verified 10/120, elapsed 3300s
+6e453dd6 attempt 0: verified, 11825 tokens; completed 24, verified 11/120, elapsed 3336s
+89565ca0 attempt 0: token_limit, 49178 tokens; completed 25, verified 11/120, elapsed 3554s
+7c66cb00 attempt 0: verified, 26851 tokens; completed 26, verified 12/120, elapsed 3584s
+53fb4810 attempt 0: verified, 10619 tokens; completed 27, verified 13/120, elapsed 3593s
+6ffbe589 attempt 0: verified, 18371 tokens; completed 28, verified 14/120, elapsed 3650s
+135a2760 attempt 0: verified, 20660 tokens; completed 29, verified 15/120, elapsed 3667s
+7b5033c1 attempt 0: verified, 6567 tokens; completed 30, verified 16/120, elapsed 3842s
+88e364bc attempt 0: verified, 19141 tokens; completed 31, verified 17/120, elapsed 4193s
+a251c730 attempt 0: verified, 32669 tokens; completed 32, verified 18/120, elapsed 4300s
+31f7f899 attempt 0: verified, 13877 tokens; completed 33, verified 19/120, elapsed 4945s
+cbebaa4b attempt 0: token_limit, 49188 tokens; completed 34, verified 19/120, elapsed 4989s
+8b7bacbf attempt 0: token_limit, 49774 tokens; completed 35, verified 19/120, elapsed 5130s
+36a08778 attempt 0: token_limit, 49322 tokens; completed 36, verified 19/120, elapsed 5177s
+2c181942 attempt 0: token_limit, 49535 tokens; completed 37, verified 19/120, elapsed 5207s
+581f7754 attempt 0: token_limit, 49115 tokens; completed 38, verified 19/120, elapsed 5363s
+88bcf3b4 attempt 0: token_limit, 49590 tokens; completed 39, verified 19/120, elapsed 5666s
+b5ca7ac4 attempt 0: verified, 7188 tokens; completed 40, verified 20/120, elapsed 5734s
+78332cb0 attempt 0: verified, 11102 tokens; completed 41, verified 21/120, elapsed 5796s
+4a21e3da attempt 0: token_limit, 49648 tokens; completed 42, verified 21/120, elapsed 5800s
+7b80bb43 attempt 0: token_limit, 49907 tokens; completed 43, verified 21/120, elapsed 5840s
+4e34c42c attempt 0: token_limit, 49204 tokens; completed 44, verified 21/120, elapsed 5914s
+800d221b attempt 0: verified, 42598 tokens; completed 45, verified 22/120, elapsed 5927s
+16de56c4 attempt 0: verified, 15878 tokens; completed 46, verified 23/120, elapsed 6038s
+d35bdbdc attempt 0: verified, 21779 tokens; completed 47, verified 24/120, elapsed 6097s
+58490d8a attempt 0: verified, 8178 tokens; completed 48, verified 25/120, elapsed 6232s
+7666fa5d attempt 0: token_limit, 49141 tokens; completed 49, verified 25/120, elapsed 6273s
+97d7923e attempt 0: token_limit, 48841 tokens; completed 50, verified 25/120, elapsed 6289s
+332f06d7 attempt 0: verified, 20413 tokens; completed 51, verified 26/120, elapsed 6309s
+2d0172a1 attempt 0: token_limit, 49506 tokens; completed 52, verified 26/120, elapsed 6315s
+291dc1e1 attempt 0: verified, 13321 tokens; completed 53, verified 27/120, elapsed 6380s
+8698868d attempt 0: token_limit, 49644 tokens; completed 54, verified 27/120, elapsed 6392s
+67e490f4 attempt 0: verified, 18393 tokens; completed 55, verified 28/120, elapsed 6719s
+8f215267 attempt 0: verified, 16045 tokens; completed 56, verified 29/120, elapsed 6795s
+5545f144 attempt 0: token_limit, 49366 tokens; completed 57, verified 29/120, elapsed 6802s
+8f3a5a89 attempt 0: verified, 13016 tokens; completed 58, verified 30/120, elapsed 6915s
+45a5af55 attempt 0: verified, 5549 tokens; completed 59, verified 31/120, elapsed 6967s
+e8686506 attempt 0: verified, 39696 tokens; completed 60, verified 32/120, elapsed 7048s
+5961cc34 attempt 0: verified, 10995 tokens; completed 61, verified 33/120, elapsed 7328s
+8e5c0c38 attempt 0: verified, 31422 tokens; completed 62, verified 34/120, elapsed 7408s
+136b0064 attempt 0: verified, 36464 tokens; completed 63, verified 35/120, elapsed 7654s
+faa9f03d attempt 0: token_limit, 50000 tokens; completed 64, verified 35/120, elapsed 8292s
+db0c5428 attempt 0: token_limit, 48976 tokens; completed 65, verified 35/120, elapsed 8331s
+4c416de3 attempt 0: token_limit, 49552 tokens; completed 66, verified 35/120, elapsed 8678s
+4c7dc4dd attempt 0: verified, 47895 tokens; completed 67, verified 36/120, elapsed 8731s
+62593bfd attempt 0: token_limit, 48966 tokens; completed 68, verified 36/120, elapsed 8853s
+269e22fb attempt 0: token_limit, 49241 tokens; completed 69, verified 36/120, elapsed 8877s
+7b3084d4 attempt 0: token_limit, 48994 tokens; completed 70, verified 36/120, elapsed 8886s
+20270e3b attempt 0: token_limit, 48845 tokens; completed 71, verified 36/120, elapsed 8897s
+fc7cae8d attempt 0: verified, 26297 tokens; completed 72, verified 37/120, elapsed 8899s
+16b78196 attempt 0: token_limit, 49707 tokens; completed 73, verified 37/120, elapsed 8992s
+2ba387bc attempt 0: verified, 3450 tokens; completed 74, verified 38/120, elapsed 9006s
+e3721c99 attempt 0: verified, 35978 tokens; completed 75, verified 39/120, elapsed 9218s
+58f5dbd5 attempt 0: verified, 12899 tokens; completed 76, verified 40/120, elapsed 9390s
+21897d95 attempt 0: token_limit, 48858 tokens; completed 77, verified 40/120, elapsed 9496s
+5dbc8537 attempt 0: token_limit, 49918 tokens; completed 78, verified 40/120, elapsed 9508s
+db695cfb attempt 0: verified, 15602 tokens; completed 79, verified 41/120, elapsed 9630s
+dbff022c attempt 0: verified, 12954 tokens; completed 80, verified 42/120, elapsed 9642s
+d8e07eb2 attempt 0: token_limit, 49063 tokens; completed 81, verified 42/120, elapsed 9689s
+65b59efc attempt 0: token_limit, 49518 tokens; completed 82, verified 42/120, elapsed 9728s
+7b0280bc attempt 0: verified, 22077 tokens; completed 83, verified 43/120, elapsed 10083s
+d59b0160 attempt 0: turn_limit, 48882 tokens; completed 84, verified 43/120, elapsed 10413s
+981571dc attempt 0: verified, 15698 tokens; completed 85, verified 44/120, elapsed 10574s
+8b9c3697 attempt 0: verified, 17278 tokens; completed 86, verified 45/120, elapsed 10582s
+a395ee82 attempt 0: verified, 21844 tokens; completed 87, verified 46/120, elapsed 10629s
+38007db0 attempt 0: verified, 3826 tokens; completed 88, verified 47/120, elapsed 10748s
+a6f40cea attempt 0: token_limit, 48822 tokens; completed 89, verified 47/120, elapsed 11074s
+2b83f449 attempt 0: token_limit, 49214 tokens; completed 90, verified 47/120, elapsed 11079s
+0934a4d8 attempt 0: verified, 40864 tokens; completed 91, verified 48/120, elapsed 11105s
+80a900e0 attempt 0: verified, 25980 tokens; completed 92, verified 49/120, elapsed 11470s
+f931b4a8 attempt 0: verified, 17454 tokens; completed 93, verified 50/120, elapsed 11571s
+eee78d87 attempt 0: token_limit, 48915 tokens; completed 94, verified 50/120, elapsed 11577s
+e87109e9 attempt 0: token_limit, 49376 tokens; completed 95, verified 50/120, elapsed 11599s
+71e489b6 attempt 0: token_limit, 49965 tokens; completed 96, verified 50/120, elapsed 11680s
+35ab12c3 attempt 0: verified, 40597 tokens; completed 97, verified 51/120, elapsed 11751s
+de809cff attempt 0: token_limit, 49734 tokens; completed 98, verified 51/120, elapsed 11977s
+aa4ec2a5 attempt 0: verified, 9144 tokens; completed 99, verified 52/120, elapsed 12008s
+b10624e5 attempt 0: token_limit, 49724 tokens; completed 100, verified 52/120, elapsed 12063s
+b6f77b65 attempt 0: token_limit, 49780 tokens; completed 101, verified 52/120, elapsed 12155s
+da515329 attempt 0: token_limit, 48929 tokens; completed 102, verified 52/120, elapsed 12281s
+e376de54 attempt 0: verified, 15571 tokens; completed 103, verified 53/120, elapsed 12345s
+9385bd28 attempt 0: verified, 28306 tokens; completed 104, verified 54/120, elapsed 12552s
+221dfab4 attempt 0: verified, 21263 tokens; completed 105, verified 55/120, elapsed 12647s
+bf45cf4b attempt 0: verified, 13084 tokens; completed 106, verified 56/120, elapsed 12760s
+4c3d4a41 attempt 0: verified, 17163 tokens; completed 107, verified 57/120, elapsed 12893s
+3dc255db attempt 0: token_limit, 49517 tokens; completed 108, verified 57/120, elapsed 12938s
+dd6b8c4b attempt 0: token_limit, 48815 tokens; completed 109, verified 57/120, elapsed 13122s
+13e47133 attempt 0: verified, 18490 tokens; completed 110, verified 58/120, elapsed 13206s
+142ca369 attempt 0: token_limit, 49168 tokens; completed 111, verified 58/120, elapsed 13217s
+898e7135 attempt 0: verified, 40081 tokens; completed 112, verified 59/120, elapsed 13534s
+7491f3cf attempt 0: token_limit, 49146 tokens; completed 113, verified 59/120, elapsed 13544s
+f560132c attempt 0: verified, 36007 tokens; completed 114, verified 60/120, elapsed 13559s
+20a9e565 attempt 0: token_limit, 49964 tokens; completed 115, verified 60/120, elapsed 13660s
+3e6067c3 attempt 1: verified, 24768 tokens; completed 116, verified 61/120, elapsed 13836s
+28a6681f attempt 0: token_limit, 49185 tokens; completed 117, verified 61/120, elapsed 14422s
+3a25b0d8 attempt 0: token_limit, 49477 tokens; completed 118, verified 61/120, elapsed 14488s
+409aa875 attempt 0: token_limit, 49479 tokens; completed 119, verified 61/120, elapsed 14531s
+9bbf930d attempt 1: turn_limit, 33818 tokens; completed 120, verified 61/120, elapsed 14548s
+247ef758 attempt 0: verified, 46815 tokens; completed 121, verified 62/120, elapsed 14754s
+64efde09 attempt 1: token_limit, 39509 tokens; completed 122, verified 62/120, elapsed 14871s
+abc82100 attempt 1: token_limit, 39494 tokens; completed 123, verified 62/120, elapsed 14971s
+a25697e4 attempt 0: token_limit, 48947 tokens; completed 124, verified 62/120, elapsed 15044s
+271d71e2 attempt 1: token_limit, 40000 tokens; completed 125, verified 62/120, elapsed 15169s
+c7f57c3e attempt 1: verified, 29201 tokens; completed 126, verified 63/120, elapsed 15202s
+446ef5d2 attempt 1: token_limit, 38838 tokens; completed 127, verified 63/120, elapsed 15297s
+e12f9a14 attempt 1: token_limit, 39575 tokens; completed 128, verified 63/120, elapsed 15367s
+a47bf94d attempt 1: token_limit, 39119 tokens; completed 129, verified 63/120, elapsed 15609s
+b9e38dc0 attempt 1: token_limit, 39553 tokens; completed 130, verified 63/120, elapsed 15812s
+a32d8b75 attempt 1: token_limit, 39747 tokens; completed 131, verified 63/120, elapsed 15846s
+6e4f6532 attempt 1: token_limit, 39490 tokens; completed 132, verified 63/120, elapsed 15918s
+89565ca0 attempt 1: turn_limit, 30653 tokens; completed 133, verified 63/120, elapsed 16172s
+97d7923e attempt 1: verified, 11134 tokens; completed 134, verified 64/120, elapsed 16229s
+4a21e3da attempt 1: verified, 24153 tokens; completed 135, verified 65/120, elapsed 16499s
+cb2d8a2c attempt 1: token_limit, 39504 tokens; completed 136, verified 65/120, elapsed 16550s
+8b7bacbf attempt 1: token_limit, 39922 tokens; completed 137, verified 65/120, elapsed 16737s
+cbebaa4b attempt 1: token_limit, 39101 tokens; completed 138, verified 65/120, elapsed 16764s
+2c181942 attempt 1: verified, 34997 tokens; completed 139, verified 66/120, elapsed 16858s
+7666fa5d attempt 1: verified, 25673 tokens; completed 140, verified 67/120, elapsed 16898s
+4e34c42c attempt 1: turn_limit, 29698 tokens; completed 141, verified 67/120, elapsed 16955s
+36a08778 attempt 1: token_limit, 39356 tokens; completed 142, verified 67/120, elapsed 16969s
+88bcf3b4 attempt 1: token_limit, 38916 tokens; completed 143, verified 67/120, elapsed 17187s
+581f7754 attempt 1: token_limit, 39224 tokens; completed 144, verified 67/120, elapsed 17188s
+7b80bb43 attempt 1: token_limit, 40000 tokens; completed 145, verified 67/120, elapsed 17360s
+db0c5428 attempt 1: verified, 23377 tokens; completed 146, verified 68/120, elapsed 17546s
+8698868d attempt 1: token_limit, 39018 tokens; completed 147, verified 68/120, elapsed 17872s
+2d0172a1 attempt 1: token_limit, 40000 tokens; completed 148, verified 68/120, elapsed 17931s
+5545f144 attempt 1: token_limit, 39214 tokens; completed 149, verified 68/120, elapsed 17951s
+5dbc8537 attempt 1: verified, 19098 tokens; completed 150, verified 69/120, elapsed 17991s
+269e22fb attempt 1: verified, 24201 tokens; completed 151, verified 70/120, elapsed 18107s
+faa9f03d attempt 1: token_limit, 39497 tokens; completed 152, verified 70/120, elapsed 18385s
+4c416de3 attempt 1: token_limit, 39133 tokens; completed 153, verified 70/120, elapsed 18659s
+62593bfd attempt 1: token_limit, 38868 tokens; completed 154, verified 70/120, elapsed 18873s
+21897d95 attempt 1: turn_limit, 34944 tokens; completed 155, verified 70/120, elapsed 18953s
+65b59efc attempt 1: verified, 29641 tokens; completed 156, verified 71/120, elapsed 18979s
+7b3084d4 attempt 1: token_limit, 38809 tokens; completed 157, verified 71/120, elapsed 19005s
+20270e3b attempt 1: token_limit, 39753 tokens; completed 158, verified 71/120, elapsed 19193s
+16b78196 attempt 1: token_limit, 39892 tokens; completed 159, verified 71/120, elapsed 19213s
+d59b0160 attempt 1: turn_limit, 32401 tokens; completed 160, verified 71/120, elapsed 19259s
+b10624e5 attempt 1: verified, 15668 tokens; completed 161, verified 72/120, elapsed 19405s
+d8e07eb2 attempt 1: token_limit, 39401 tokens; completed 162, verified 72/120, elapsed 19462s
+a6f40cea attempt 1: token_limit, 40000 tokens; completed 163, verified 72/120, elapsed 19791s
+71e489b6 attempt 1: turn_limit, 35082 tokens; completed 164, verified 72/120, elapsed 20036s
+2b83f449 attempt 1: token_limit, 39300 tokens; completed 165, verified 72/120, elapsed 20185s
+e87109e9 attempt 1: token_limit, 40000 tokens; completed 166, verified 72/120, elapsed 20293s
+eee78d87 attempt 1: token_limit, 39141 tokens; completed 167, verified 72/120, elapsed 20339s
+7491f3cf attempt 1: verified, 22252 tokens; completed 168, verified 73/120, elapsed 20416s
+de809cff attempt 1: token_limit, 38845 tokens; completed 169, verified 73/120, elapsed 20480s
+1ae2feb7 attempt 1: verified, 7448 tokens; completed 170, verified 73/120, elapsed 20536s
+3a25b0d8 attempt 1: turn_limit, 21223 tokens; completed 171, verified 73/120, elapsed 20761s
+da515329 attempt 1: turn_limit, 34188 tokens; completed 172, verified 73/120, elapsed 20904s
+7ed72f31 attempt 1: verified, 8656 tokens; completed 173, verified 73/120, elapsed 20912s
+1818057f attempt 1: verified, 2889 tokens; completed 174, verified 73/120, elapsed 20942s
+b6f77b65 attempt 1: token_limit, 39547 tokens; completed 175, verified 73/120, elapsed 21132s
+3dc255db attempt 1: token_limit, 39515 tokens; completed 176, verified 73/120, elapsed 21227s
+142ca369 attempt 1: token_limit, 39062 tokens; completed 177, verified 73/120, elapsed 21233s
+b99e7126 attempt 1: verified, 15674 tokens; completed 178, verified 73/120, elapsed 21260s
+dd6b8c4b attempt 1: token_limit, 38856 tokens; completed 179, verified 73/120, elapsed 21264s
+28a6681f attempt 1: turn_limit, 33448 tokens; completed 180, verified 73/120, elapsed 21267s
+20a9e565 attempt 1: token_limit, 39420 tokens; completed 181, verified 73/120, elapsed 21425s
+c4d067a0 attempt 1: verified, 18201 tokens; completed 182, verified 73/120, elapsed 21563s
+7b5033c1 attempt 1: verified, 6400 tokens; completed 183, verified 73/120, elapsed 21565s
+9aaea919 attempt 1: verified, 14936 tokens; completed 184, verified 73/120, elapsed 21717s
+409aa875 attempt 1: token_limit, 38833 tokens; completed 185, verified 73/120, elapsed 21777s
+53fb4810 attempt 1: verified, 11769 tokens; completed 186, verified 73/120, elapsed 21847s
+88e364bc attempt 1: verified, 13113 tokens; completed 187, verified 73/120, elapsed 21928s
+b0039139 attempt 1: verified, 26233 tokens; completed 188, verified 73/120, elapsed 22026s
+6e453dd6 attempt 1: verified, 19875 tokens; completed 189, verified 73/120, elapsed 22030s
+7c66cb00 attempt 1: verified, 17375 tokens; completed 190, verified 73/120, elapsed 22050s
+a25697e4 attempt 1: token_limit, 39589 tokens; completed 191, verified 73/120, elapsed 22113s
+31f7f899 attempt 1: verified, 11234 tokens; completed 192, verified 73/120, elapsed 22146s
+a251c730 attempt 1: verified, 15655 tokens; completed 193, verified 73/120, elapsed 22266s
+b5ca7ac4 attempt 1: verified, 14560 tokens; completed 194, verified 73/120, elapsed 22293s
+58490d8a attempt 1: verified, 5482 tokens; completed 195, verified 73/120, elapsed 22306s
+135a2760 attempt 1: verified, 20126 tokens; completed 196, verified 73/120, elapsed 22307s
+8f215267 attempt 1: verified, 5706 tokens; completed 197, verified 73/120, elapsed 22464s
+edb79dae attempt 1: token_limit, 39349 tokens; completed 198, verified 73/120, elapsed 22535s
+45a5af55 attempt 1: verified, 5316 tokens; completed 199, verified 73/120, elapsed 22572s
+195c6913 attempt 1: token_limit, 39461 tokens; completed 200, verified 73/120, elapsed 22677s
+dfadab01 attempt 1: turn_limit, 38214 tokens; completed 201, verified 73/120, elapsed 22815s
+6ffbe589 attempt 1: turn_limit, 33503 tokens; completed 202, verified 73/120, elapsed 22865s
+78332cb0 attempt 1: verified, 21771 tokens; completed 203, verified 73/120, elapsed 22900s
+16de56c4 attempt 1: verified, 20315 tokens; completed 204, verified 73/120, elapsed 22922s
+5961cc34 attempt 1: verified, 13447 tokens; completed 205, verified 73/120, elapsed 23019s
+2ba387bc attempt 1: verified, 5142 tokens; completed 206, verified 73/120, elapsed 23038s
+d35bdbdc attempt 1: verified, 21746 tokens; completed 207, verified 73/120, elapsed 23058s
+291dc1e1 attempt 1: verified, 21300 tokens; completed 208, verified 73/120, elapsed 23155s
+8f3a5a89 attempt 1: verified, 17394 tokens; completed 209, verified 73/120, elapsed 23162s
+8e5c0c38 attempt 1: verified, 14778 tokens; completed 210, verified 73/120, elapsed 23183s
+332f06d7 attempt 1: verified, 23117 tokens; completed 211, verified 73/120, elapsed 23276s
+38007db0 attempt 1: verified, 4452 tokens; completed 212, verified 73/120, elapsed 23402s
+db695cfb attempt 1: verified, 10357 tokens; completed 213, verified 73/120, elapsed 23429s
+58f5dbd5 attempt 1: verified, 11954 tokens; completed 214, verified 73/120, elapsed 23464s
+800d221b attempt 1: token_limit, 38861 tokens; completed 215, verified 73/120, elapsed 23700s
+981571dc attempt 1: verified, 14969 tokens; completed 216, verified 73/120, elapsed 23774s
+e3721c99 attempt 1: verified, 19520 tokens; completed 217, verified 73/120, elapsed 23806s
+a395ee82 attempt 1: verified, 15410 tokens; completed 218, verified 73/120, elapsed 23913s
+dbff022c attempt 1: verified, 19530 tokens; completed 219, verified 73/120, elapsed 23998s
+67e490f4 attempt 1: token_limit, 39071 tokens; completed 220, verified 73/120, elapsed 24026s
+aa4ec2a5 attempt 1: verified, 8531 tokens; completed 221, verified 73/120, elapsed 24156s
+136b0064 attempt 1: verified, 33752 tokens; completed 222, verified 73/120, elapsed 24268s
+bf45cf4b attempt 1: verified, 6259 tokens; completed 223, verified 73/120, elapsed 24338s
+fc7cae8d attempt 1: turn_limit, 33347 tokens; completed 224, verified 73/120, elapsed 24349s
+e8686506 attempt 1: token_limit, 38866 tokens; completed 225, verified 73/120, elapsed 24355s
+f931b4a8 attempt 1: verified, 17755 tokens; completed 226, verified 73/120, elapsed 24373s
+e376de54 attempt 1: verified, 11658 tokens; completed 227, verified 73/120, elapsed 24391s
+80a900e0 attempt 1: verified, 19910 tokens; completed 228, verified 73/120, elapsed 24415s
+4c7dc4dd attempt 1: token_limit, 39856 tokens; completed 229, verified 73/120, elapsed 24506s
+7b0280bc attempt 1: verified, 32410 tokens; completed 230, verified 73/120, elapsed 24749s
+13e47133 attempt 1: verified, 13730 tokens; completed 231, verified 73/120, elapsed 24874s
+4c3d4a41 attempt 1: verified, 18171 tokens; completed 232, verified 73/120, elapsed 25005s
+8b9c3697 attempt 1: token_limit, 39161 tokens; completed 233, verified 73/120, elapsed 25015s
+0934a4d8 attempt 1: token_limit, 39302 tokens; completed 234, verified 73/120, elapsed 25108s
+221dfab4 attempt 1: verified, 24595 tokens; completed 235, verified 73/120, elapsed 25205s
+35ab12c3 attempt 1: token_limit, 39812 tokens; completed 236, verified 73/120, elapsed 25354s
+9385bd28 attempt 1: token_limit, 39197 tokens; completed 237, verified 73/120, elapsed 25779s
+271d71e2 attempt 2: turn_limit, 25116 tokens; completed 238, verified 73/120, elapsed 25779s
+898e7135 attempt 1: token_limit, 39778 tokens; completed 239, verified 73/120, elapsed 26318s
+abc82100 attempt 2: token_limit, 38808 tokens; completed 240, verified 73/120, elapsed 26432s
+f560132c attempt 1: token_limit, 39377 tokens; completed 241, verified 73/120, elapsed 26469s
+247ef758 attempt 1: token_limit, 39550 tokens; completed 242, verified 73/120, elapsed 26489s
+64efde09 attempt 2: token_limit, 39397 tokens; completed 243, verified 73/120, elapsed 26498s
+9bbf930d attempt 2: token_limit, 39832 tokens; completed 244, verified 73/120, elapsed 26524s
+446ef5d2 attempt 2: token_limit, 39801 tokens; completed 245, verified 73/120, elapsed 26760s
+e12f9a14 attempt 2: token_limit, 38921 tokens; completed 246, verified 73/120, elapsed 26972s
+a47bf94d attempt 2: token_limit, 39083 tokens; completed 247, verified 73/120, elapsed 27071s
+a32d8b75 attempt 2: token_limit, 39231 tokens; completed 248, verified 73/120, elapsed 27248s
+6e4f6532 attempt 2: token_limit, 39427 tokens; completed 249, verified 73/120, elapsed 27393s
+b9e38dc0 attempt 2: token_limit, 38814 tokens; completed 250, verified 73/120, elapsed 27401s
+36a08778 attempt 2: verified, 18261 tokens; completed 251, verified 74/120, elapsed 27596s
+89565ca0 attempt 2: token_limit, 39506 tokens; completed 252, verified 74/120, elapsed 27617s
+4e34c42c attempt 2: verified, 21486 tokens; completed 253, verified 75/120, elapsed 27649s
+cb2d8a2c attempt 2: token_limit, 40000 tokens; completed 254, verified 75/120, elapsed 27720s
+8b7bacbf attempt 2: turn_limit, 37279 tokens; completed 255, verified 75/120, elapsed 27937s
+8698868d attempt 2: verified, 24494 tokens; completed 256, verified 76/120, elapsed 27994s
+cbebaa4b attempt 2: token_limit, 38932 tokens; completed 257, verified 76/120, elapsed 28072s
+d59b0160 attempt 2: verified, 14997 tokens; completed 258, verified 77/120, elapsed 28565s
+7b80bb43 attempt 2: token_limit, 38838 tokens; completed 259, verified 77/120, elapsed 28828s
+88bcf3b4 attempt 2: token_limit, 38961 tokens; completed 260, verified 77/120, elapsed 28860s
+5545f144 attempt 2: turn_limit, 32708 tokens; completed 261, verified 77/120, elapsed 28869s
+581f7754 attempt 2: token_limit, 39736 tokens; completed 262, verified 77/120, elapsed 28952s
+2d0172a1 attempt 2: token_limit, 39980 tokens; completed 263, verified 77/120, elapsed 29216s
+21897d95 attempt 2: turn_limit, 29411 tokens; completed 264, verified 77/120, elapsed 29228s
+faa9f03d attempt 2: token_limit, 39317 tokens; completed 265, verified 77/120, elapsed 29415s
+4c416de3 attempt 2: token_limit, 39055 tokens; completed 266, verified 77/120, elapsed 29580s
+62593bfd attempt 2: token_limit, 39650 tokens; completed 267, verified 77/120, elapsed 29704s
+7b3084d4 attempt 2: token_limit, 39502 tokens; completed 268, verified 77/120, elapsed 29823s
+16b78196 attempt 2: token_limit, 39331 tokens; completed 269, verified 77/120, elapsed 29951s
+20270e3b attempt 2: token_limit, 39340 tokens; completed 270, verified 77/120, elapsed 30003s
+71e489b6 attempt 2: token_limit, 38831 tokens; completed 271, verified 77/120, elapsed 30383s
+d8e07eb2 attempt 2: token_limit, 39300 tokens; completed 272, verified 77/120, elapsed 30417s
+a6f40cea attempt 2: token_limit, 39598 tokens; completed 273, verified 77/120, elapsed 30418s
+2b83f449 attempt 2: turn_limit, 39113 tokens; completed 274, verified 77/120, elapsed 31019s
+eee78d87 attempt 2: turn_limit, 38274 tokens; completed 275, verified 77/120, elapsed 31141s
+3a25b0d8 attempt 2: token_limit, 39335 tokens; completed 276, verified 77/120, elapsed 31197s
+e87109e9 attempt 2: token_limit, 38860 tokens; completed 277, verified 77/120, elapsed 31206s
+de809cff attempt 2: token_limit, 40000 tokens; completed 278, verified 77/120, elapsed 31211s
+3e6067c3 attempt 2: verified, 17140 tokens; completed 279, verified 77/120, elapsed 31380s
+142ca369 attempt 2: verified, 30538 tokens; completed 280, verified 78/120, elapsed 31386s
+da515329 attempt 2: turn_limit, 37928 tokens; completed 281, verified 78/120, elapsed 31421s
+b6f77b65 attempt 2: token_limit, 39540 tokens; completed 282, verified 78/120, elapsed 31455s
+97d7923e attempt 2: verified, 11177 tokens; completed 283, verified 78/120, elapsed 31596s
+3dc255db attempt 2: token_limit, 39353 tokens; completed 284, verified 78/120, elapsed 31648s
+28a6681f attempt 2: verified, 31691 tokens; completed 285, verified 79/120, elapsed 31800s
+dd6b8c4b attempt 2: token_limit, 38802 tokens; completed 286, verified 79/120, elapsed 31948s
+db0c5428 attempt 2: verified, 17771 tokens; completed 287, verified 79/120, elapsed 32100s
+20a9e565 attempt 2: token_limit, 39037 tokens; completed 288, verified 79/120, elapsed 32135s
+1ae2feb7 attempt 2: verified, 9858 tokens; completed 289, verified 79/120, elapsed 32184s
+409aa875 attempt 2: token_limit, 39120 tokens; completed 290, verified 79/120, elapsed 32208s
+1818057f attempt 2: verified, 4574 tokens; completed 291, verified 79/120, elapsed 32218s
+7ed72f31 attempt 2: verified, 7878 tokens; completed 292, verified 79/120, elapsed 32235s
+a25697e4 attempt 2: token_limit, 39166 tokens; completed 293, verified 79/120, elapsed 32513s
+7b5033c1 attempt 2: verified, 6532 tokens; completed 294, verified 79/120, elapsed 32587s
+c7f57c3e attempt 2: token_limit, 39113 tokens; completed 295, verified 79/120, elapsed 32640s
+269e22fb attempt 2: turn_limit, 23639 tokens; completed 296, verified 79/120, elapsed 32812s
+53fb4810 attempt 2: verified, 12943 tokens; completed 297, verified 79/120, elapsed 33077s
+9aaea919 attempt 2: verified, 14132 tokens; completed 298, verified 79/120, elapsed 33122s
+4a21e3da attempt 2: verified, 34680 tokens; completed 299, verified 79/120, elapsed 33208s
+b99e7126 attempt 2: verified, 16788 tokens; completed 300, verified 79/120, elapsed 33222s
+7666fa5d attempt 2: turn_limit, 36527 tokens; completed 301, verified 79/120, elapsed 33252s
+2c181942 attempt 2: token_limit, 39078 tokens; completed 302, verified 79/120, elapsed 33312s
+c4d067a0 attempt 2: verified, 18865 tokens; completed 303, verified 79/120, elapsed 33365s
+88e364bc attempt 2: verified, 18648 tokens; completed 304, verified 79/120, elapsed 33388s
+7c66cb00 attempt 2: verified, 13162 tokens; completed 305, verified 79/120, elapsed 33465s
+6e453dd6 attempt 2: verified, 14813 tokens; completed 306, verified 79/120, elapsed 33486s
+31f7f899 attempt 2: verified, 12149 tokens; completed 307, verified 79/120, elapsed 33519s
+65b59efc attempt 2: token_limit, 39125 tokens; completed 308, verified 79/120, elapsed 33541s
+5dbc8537 attempt 2: token_limit, 39386 tokens; completed 309, verified 79/120, elapsed 33560s
+45a5af55 attempt 2: verified, 5017 tokens; completed 310, verified 79/120, elapsed 33629s
+58490d8a attempt 2: verified, 8463 tokens; completed 311, verified 79/120, elapsed 33665s
+b10624e5 attempt 2: token_limit, 39147 tokens; completed 312, verified 79/120, elapsed 33686s
+b0039139 attempt 2: verified, 19580 tokens; completed 313, verified 79/120, elapsed 33691s
+8f215267 attempt 2: verified, 9225 tokens; completed 314, verified 79/120, elapsed 33750s
+7491f3cf attempt 2: token_limit, 38949 tokens; completed 315, verified 79/120, elapsed 33803s
+2ba387bc attempt 2: verified, 5233 tokens; completed 316, verified 79/120, elapsed 33851s
+38007db0 attempt 2: verified, 3354 tokens; completed 317, verified 79/120, elapsed 33988s
+a251c730 attempt 2: verified, 19633 tokens; completed 318, verified 79/120, elapsed 34070s
+b5ca7ac4 attempt 2: verified, 20468 tokens; completed 319, verified 79/120, elapsed 34141s
+8e5c0c38 attempt 2: verified, 12573 tokens; completed 320, verified 79/120, elapsed 34302s
+135a2760 attempt 2: verified, 21315 tokens; completed 321, verified 79/120, elapsed 34319s
+d35bdbdc attempt 2: verified, 15524 tokens; completed 322, verified 79/120, elapsed 34395s
+78332cb0 attempt 2: verified, 18127 tokens; completed 323, verified 79/120, elapsed 34416s
+8f3a5a89 attempt 2: verified, 17040 tokens; completed 324, verified 79/120, elapsed 34497s
+6ffbe589 attempt 2: turn_limit, 23685 tokens; completed 325, verified 79/120, elapsed 34594s
+db695cfb attempt 2: verified, 12736 tokens; completed 326, verified 79/120, elapsed 34626s
+dfadab01 attempt 2: verified, 23727 tokens; completed 327, verified 79/120, elapsed 34628s
+16de56c4 attempt 2: verified, 22723 tokens; completed 328, verified 79/120, elapsed 34690s
+58f5dbd5 attempt 2: verified, 12653 tokens; completed 329, verified 79/120, elapsed 34754s
+981571dc attempt 2: verified, 11743 tokens; completed 330, verified 79/120, elapsed 34967s
+e3721c99 attempt 2: verified, 11777 tokens; completed 331, verified 79/120, elapsed 35038s
+bf45cf4b attempt 2: verified, 6944 tokens; completed 332, verified 79/120, elapsed 35050s
+332f06d7 attempt 2: verified, 24324 tokens; completed 333, verified 79/120, elapsed 35125s
+aa4ec2a5 attempt 2: verified, 10185 tokens; completed 334, verified 79/120, elapsed 35228s
+edb79dae attempt 2: token_limit, 40000 tokens; completed 335, verified 79/120, elapsed 35284s
+dbff022c attempt 2: verified, 15238 tokens; completed 336, verified 79/120, elapsed 35330s
+800d221b attempt 2: verified, 20501 tokens; completed 337, verified 79/120, elapsed 35350s
+a395ee82 attempt 2: verified, 15768 tokens; completed 338, verified 79/120, elapsed 35373s
+195c6913 attempt 2: token_limit, 39133 tokens; completed 339, verified 79/120, elapsed 35455s
+67e490f4 attempt 2: verified, 18881 tokens; completed 340, verified 79/120, elapsed 35571s
+5961cc34 attempt 2: token_limit, 39610 tokens; completed 341, verified 79/120, elapsed 35592s
+e376de54 attempt 2: verified, 11532 tokens; completed 342, verified 79/120, elapsed 35646s
+291dc1e1 attempt 2: token_limit, 38942 tokens; completed 343, verified 79/120, elapsed 35667s
+fc7cae8d attempt 2: verified, 17854 tokens; completed 344, verified 79/120, elapsed 35706s
+f931b4a8 attempt 2: verified, 14183 tokens; completed 345, verified 79/120, elapsed 35751s
+e8686506 attempt 2: verified, 21272 tokens; completed 346, verified 79/120, elapsed 35880s
+136b0064 attempt 2: verified, 23204 tokens; completed 347, verified 79/120, elapsed 35890s
+80a900e0 attempt 2: verified, 19955 tokens; completed 348, verified 79/120, elapsed 36033s
+4c3d4a41 attempt 2: verified, 15482 tokens; completed 349, verified 79/120, elapsed 36065s
+221dfab4 attempt 2: verified, 13829 tokens; completed 350, verified 79/120, elapsed 36084s
+0934a4d8 attempt 2: verified, 20416 tokens; completed 351, verified 79/120, elapsed 36330s
+8b9c3697 attempt 2: verified, 22343 tokens; completed 352, verified 79/120, elapsed 36436s
+898e7135 attempt 2: verified, 23792 tokens; completed 353, verified 79/120, elapsed 36811s
+4c7dc4dd attempt 2: turn_limit, 35635 tokens; completed 354, verified 79/120, elapsed 36913s
+6e4f6532 attempt 3: deadline, 4669 tokens; completed 355, verified 79/120, elapsed 37080s
+7b0280bc attempt 2: deadline, 36589 tokens; completed 356, verified 79/120, elapsed 37081s
+35ab12c3 attempt 2: model_error, 16751 tokens; completed 357, verified 79/120, elapsed 37081s
+446ef5d2 attempt 3: model_error, 18298 tokens; completed 358, verified 79/120, elapsed 37081s
+9385bd28 attempt 2: model_error, 29599 tokens; completed 359, verified 79/120, elapsed 37081s
+271d71e2 attempt 3: model_error, 14840 tokens; completed 360, verified 79/120, elapsed 37081s
+247ef758 attempt 2: model_error, 27065 tokens; completed 361, verified 79/120, elapsed 37081s
+b9e38dc0 attempt 3: model_error, 0 tokens; completed 362, verified 79/120, elapsed 37081s
+e12f9a14 attempt 3: model_error, 18117 tokens; completed 363, verified 79/120, elapsed 37081s
+abc82100 attempt 3: model_error, 13513 tokens; completed 364, verified 79/120, elapsed 37081s
+9bbf930d attempt 3: model_error, 19805 tokens; completed 365, verified 79/120, elapsed 37081s
+13e47133 attempt 2: model_error, 35705 tokens; completed 366, verified 79/120, elapsed 37081s
+f560132c attempt 2: model_error, 27317 tokens; completed 367, verified 79/120, elapsed 37081s
+64efde09 attempt 3: model_error, 18220 tokens; completed 368, verified 79/120, elapsed 37081s
+a32d8b75 attempt 3: model_error, 0 tokens; completed 369, verified 79/120, elapsed 37081s
+a47bf94d attempt 3: model_error, 11550 tokens; completed 370, verified 79/120, elapsed 37081s
+{
+  "tasks": 120,
+  "outputs": 172,
+  "first_pass_seconds": 15043.647184371948,
+  "seconds": 37081.060512304306,
+  "generated_tokens": 10865882,
+  "resumed_tokens": 0,
+  "aggregate_tokens_per_second": 293.0305080242908,
+  "verified_tasks": 79,
+  "attempts": 370,
+  "tasks_started": 120,
+  "unstarted_tasks": [],
+  "tasks_with_candidates": 120,
+  "status_counts": {
+    "deadline": 2,
+    "model_error": 14,
+    "token_limit": 153,
+    "turn_limit": 24,
+    "verified": 177
+  }
+}
+Program symmetry postprocessing: {"seconds": 19.023733615875244, "tasks": 120, "checked": 2516, "accepted": 1548, "changed_guesses": 6, "source_sha256": "e42f8223aa35f1a12622dae01f81317039238e63d1c37ecb805b15a20c43f69e", "deadline_epoch": 1793992214.6261346, "workers": 4, "scope": "CPU-derived second guesses, each exact-verified on all training examples."}
+DRIVER {"t": 1793992057.8, "event": "solve_done", "status": "complete", "restarts": [], "setup_seconds": 780.0045292377472, "error": "", "summary": {"tasks": 120, "outputs": 172, "first_pass_seconds": 15043.647184371948, "seconds": 37081.060512304306, "generated_tokens": 10865882, "resumed_tokens": 0, "aggregate_tokens_per_second": 293.0305080242908, "verified_tasks": 79, "attempts": 370, "tasks_started": 120, "unstarted_tasks": [], "tasks_with_candidates": 120, "status_counts": {"deadline": 2, "model_error": 14, "token_limit": 153, "turn_limit": 24, "verified": 177}}}

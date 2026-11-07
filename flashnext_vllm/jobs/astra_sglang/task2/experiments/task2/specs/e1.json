@@ -1,0 +1,49 @@
+{
+ "comment": "E1: page-cache warm-up + install timing; expert calibration on non-holdout native traces; keep-384 solve of holdout28 at 16 requests with one injected TP2 crash",
+ "calibrate": {
+  "enabled": true,
+  "replay": "replay/conversations.json",
+  "max_seconds": 720,
+  "keep": 384,
+  "replay_concurrency": 2,
+  "server": {
+   "max_num_seqs": 2,
+   "concurrency": 2,
+   "mamba_cache": 10,
+   "chunked_prefill_size": 1024,
+   "max_prefill_tokens": 2048
+  }
+ },
+ "solve": {
+  "hours": 2.0,
+  "margin_seconds": 600,
+  "kill_after_seconds": 2400,
+  "pruned": {
+   "max_num_seqs": 16,
+   "concurrency": 16,
+   "mamba_cache": 112,
+   "chunked_prefill_size": 1024,
+   "max_prefill_tokens": 2048,
+   "server_env": {
+    "CUDA_ENABLE_COREDUMP_ON_EXCEPTION": "1",
+    "CUDA_COREDUMP_GENERATION_FLAGS": "skip_nonrelocated_elf_images,skip_global_memory,skip_shared_memory,skip_local_memory",
+    "CUDA_COREDUMP_FILE": "/kaggle/working/cuda-core.%h.%p"
+   }
+  },
+  "unpruned": {},
+  "pruned_fallbacks": [
+   {
+    "max_num_seqs": 12,
+    "concurrency": 12,
+    "mamba_cache": 84,
+    "chunked_prefill_size": 512,
+    "max_prefill_tokens": 1024,
+    "server_env": {
+     "CUDA_ENABLE_COREDUMP_ON_EXCEPTION": "1",
+     "CUDA_COREDUMP_GENERATION_FLAGS": "skip_nonrelocated_elf_images,skip_global_memory,skip_shared_memory,skip_local_memory",
+     "CUDA_COREDUMP_FILE": "/kaggle/working/cuda-core.%h.%p"
+    }
+   }
+  ]
+ }
+}

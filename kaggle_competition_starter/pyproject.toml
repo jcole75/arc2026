@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kaggle-competition-starter"
+version = "0.1.0"
+description = "Generic Kaggle Competition Starter Kit with Team GCP GPU Box API"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "kaggle>=1.6.0",
+    "pyyaml>=6.0",
+    "requests>=2.28.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
+    "tqdm>=4.65.0",
+]
+
+[project.scripts]
+kg-starter = "run:main"

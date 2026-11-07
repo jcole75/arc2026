@@ -1,0 +1,49 @@
+# Git Ignore for Kaggle Competition
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*~
+
+# Data & Models (never commit competition data or large weights directly to git)
+data/
+*.ckpt
+*.pt
+*.bin
+*.safetensors
+*.onnx
+*.tar.gz
+*.zip
+
+# Kaggle credentials & local configs
+.env
+.env.*
+!.env.example
+kaggle.json
+kaggle_credentials.json
+.arc2jobs/
+
+# Outputs, Logs & Kernel Bundles
+dist/
+logs/
+*.log
+runs/
+out/
+results/
+submission.json
+submission.csv
+
+# Jupyter Checkpoints
+.ipynb_checkpoints/

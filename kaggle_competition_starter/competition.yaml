@@ -1,0 +1,56 @@
+# Competition Configuration
+# Fill in your competition details below or override via environment variables.
+
+competition:
+  # Kaggle competition URL slug (e.g. 'arc-prize-2026-arc-agi-2' or 'titanic')
+  name: "competition-slug"
+  description: "Generic Competition Starter"
+
+kaggle:
+  # Kaggle username (defaults to KAGGLE_USERNAME env var or kaggle.json username)
+  username: "jcole75"
+
+  # Code dataset: the repository will be packaged and uploaded here so kernels can import it
+  code_dataset:
+    id: "jcole75/competition-solution-code"
+    title: "Competition Solution Code"
+    is_private: true
+
+  # Primary submission kernel settings
+  kernel:
+    id: "jcole75/competition-baseline-submission"
+    title: "Competition Baseline Submission"
+    notebook: "notebooks/baseline_submission.ipynb"
+    language: "python"
+    kernel_type: "notebook"
+    is_private: true
+    enable_gpu: true
+    enable_internet: false
+    # Accelerator: 'l4x4', 'l4', 't4', 'p100', 'a100', or 'none'
+    accelerator: "l4x4"
+
+  # Additional datasets to attach to the Kaggle kernel (e.g. weights, wheelhouses)
+  dataset_sources:
+    - "jcole75/competition-solution-code"
+
+  # Models from Kaggle Models to attach (e.g. 'owner/model-name/framework/variant/version')
+  model_sources: []
+
+team_gcp:
+  # The ARC-2 / team GPU box service endpoint (Cloud Run)
+  api_url: "https://arc2-jobs-api-rjpdrh53ia-uc.a.run.app"
+  
+  # Path to private API key (single line file)
+  key_file: "~/.arc2jobs/key"
+  
+  # Default box profile: 'l4x4' (4x L4), 'rtx6000x1' (1x RTX 6000 96GB), or 'rtx6000x4' (4x RTX 6000 96GB)
+  default_machine: "l4x4"
+  
+  # Try US zones first on launch and restart
+  prefer_us: true
+  
+  # Use On-Demand rather than Spot (one active VM at a time for team, costs ~1.7x Spot)
+  on_demand: false
+  
+  # Default run time limit in hours (maximum 24)
+  default_hours: 2.0

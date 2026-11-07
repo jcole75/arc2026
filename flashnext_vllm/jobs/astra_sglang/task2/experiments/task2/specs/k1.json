@@ -1,0 +1,42 @@
+{
+ "comment": "K1: Kaggle private validation of the E1d configuration (keep-384, 16 requests) on holdout28, one injected TP2 kill 30 min into solving",
+ "calibrate": {
+  "enabled": false
+ },
+ "solve": {
+  "hours": 1.0,
+  "margin_seconds": 300,
+  "kill_after_seconds": 1800,
+  "pruned": {
+   "max_num_seqs": 16,
+   "concurrency": 16,
+   "mamba_cache": 112,
+   "chunked_prefill_size": 1024,
+   "max_prefill_tokens": 2048,
+   "server_env": {
+    "CUDA_ENABLE_COREDUMP_ON_EXCEPTION": "1",
+    "CUDA_COREDUMP_GENERATION_FLAGS": "skip_nonrelocated_elf_images,skip_global_memory,skip_shared_memory,skip_local_memory",
+    "CUDA_COREDUMP_FILE": "/kaggle/working/cuda-core.%h.%p"
+   },
+   "memory_fraction": 0.91
+  },
+  "unpruned": {},
+  "pruned_fallbacks": [
+   {
+    "max_num_seqs": 12,
+    "concurrency": 12,
+    "mamba_cache": 84,
+    "chunked_prefill_size": 512,
+    "max_prefill_tokens": 1024,
+    "server_env": {
+     "CUDA_ENABLE_COREDUMP_ON_EXCEPTION": "1",
+     "CUDA_COREDUMP_GENERATION_FLAGS": "skip_nonrelocated_elf_images,skip_global_memory,skip_shared_memory,skip_local_memory",
+     "CUDA_COREDUMP_FILE": "/kaggle/working/cuda-core.%h.%p"
+    },
+    "memory_fraction": 0.89
+   }
+  ]
+ },
+ "keep_map": "expert-keep.json",
+ "keep_map_source": "experiments/task2/expert-keep-k384.json"
+}

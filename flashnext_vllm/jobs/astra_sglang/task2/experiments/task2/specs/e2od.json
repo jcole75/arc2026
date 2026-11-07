@@ -1,0 +1,33 @@
+{
+ "comment": "E2 on-demand: full-length run, all 120 public evaluation tasks, 11.0 h on-demand allocation (solve deadline = driver start + 10.66 h, the $50/day cap does not allow 12 h on demand)",
+ "keep_map": "expert-keep.json",
+ "keep_map_source": "experiments/task2/expert-keep-k384.json",
+ "calibrate": {
+  "enabled": false
+ },
+ "solve": {
+  "hours": 11.5,
+  "margin_seconds": 300,
+  "pruned": {
+   "max_num_seqs": 16,
+   "concurrency": 16,
+   "mamba_cache": 112,
+   "chunked_prefill_size": 1024,
+   "max_prefill_tokens": 2048,
+   "memory_fraction": 0.91
+  },
+  "pruned_fallbacks": [
+   {
+    "max_num_seqs": 12,
+    "concurrency": 12,
+    "mamba_cache": 84,
+    "chunked_prefill_size": 512,
+    "max_prefill_tokens": 1024,
+    "memory_fraction": 0.89
+   }
+  ],
+  "unpruned": {},
+  "from_driver_start": true
+ },
+ "task_ids": []
+}
