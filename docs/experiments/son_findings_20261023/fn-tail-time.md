@@ -126,3 +126,31 @@ If no time is left, they never launch and cost nothing. That makes the change sa
    `--repair-on-eos`. Rehearse it on Kaggle and submit only on Son's go.
 3. The idle tail exists only if NVARC finishes in ~5 h and the hidden set is the size of eval120; neither is
    confirmed by a hidden receipt.
+
+## Result: continue-then-force on the h2h's 75 capped outputs (`arc2fnx-cc-h2h75-1022`, 23-Oct, 12:00–2:19 AM ET)
+
+**Setup:** stack48 config, 24 lanes. Each output continues from its saved reasoning up to the 98,304-token context;
+if it caps again, the answer is forced with "…</think>\n\nFinal answer:\n" and 2,048 tokens. Scored against eval120
+truth.
+
+**Rescue: 17 of 75 correct (23%).** That matches the earlier pooled 22%.
+- **Kept thinking and stopped on its own (32):** 30 answered, **15 correct (47%)**.
+- **Capped again, answer forced (43):** 32 answered, only **2 correct (5%)**. The force guarantees an answer, but it
+  is rarely right.
+- **Extra tokens the correct ones needed:** from 0.8k to 28.5k (11 of the 17 within 12k).
+- **Head-to-head total:** 30 → 47 solved of the 121 completed outputs, +57%.
+
+**Cost:**
+- **Re-read:** 5.35M tokens (prompt plus first-pass reasoning).
+- **Newly generated:** 1.47M (mean 19.6k per output).
+- **Wall time:** 113 min of client time plus a 12-min boot, at 24 lanes (peak 24 running, mean 20.4).
+- **Throughput:** prefill 1,406 tok/s and decode 218 tok/s. Most of the time was spent re-reading.
+- **Health:** 0 preemptions; KV peaked at 79% per engine.
+- **Box cost:** $5.50.
+
+**Slot merge (modeled; we have no NVARC eval120 answers):** a rescue lands in slot 1 with NVARC's top answer in slot
+2. It adds score only where NVARC was wrong on both attempts. With Jack's calibration (NVARC is right on ~25% of the
+outputs the LLM misses), about 13 of the 17 add score.
+
+**Implication:** an in-place extension (the adaptive cap) skips the 5.35M-token re-read, so it should reach the same
+rescues in about half the time.
