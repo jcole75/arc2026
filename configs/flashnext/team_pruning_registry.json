@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "author": "GPT-6 (Codex)",
+  "note": "Source formats are retained. Loader-compatible means target counts are uniform and divisible by EP4; keep-list formats still require an explicit, reviewed conversion and separate MTP policy. It is not deployment or quality qualification.",
+  "masks": [
+    {
+      "id": "jack-public-prune12",
+      "path": "configs/flashnext/prune12_csaky_20260928.json",
+      "sha256": "e625b8b6b54e23d311b3a46a7d4573231569db4b8011da1beefe08babd093193",
+      "format": "c23-pruned",
+      "calibration_domain": "external ARC usage; see mask source_doc",
+      "status": "reference",
+      "current_c23_loader_compatible": true,
+      "evidence": "docs/experiments/task_c23_20261015.md"
+    },
+    {
+      "id": "jack-prune25",
+      "path": "configs/flashnext/prune25_arc2_capture_20261016.json",
+      "sha256": "036eb8cf380355ccbcf9cb5353e5266e4cd2852f44f99ce221cd4a0b678c86ce",
+      "format": "c23-pruned",
+      "calibration_domain": "ARC2 training60: 48 ranking / 12 held out",
+      "status": "ARC2 quality tested; L4 throughput below replacement target",
+      "current_c23_loader_compatible": true,
+      "evidence": "docs/HANDOFF_FLASHNEXT_20261019.md",
+      "mtp_policy": "C27 physically prunes draft using target layer-47 keep-list; GH200 router masking leaves draft unchanged"
+    },
+    {
+      "id": "jack-prune375",
+      "path": "configs/flashnext/prune375_arc2_capture_20261016.json",
+      "sha256": "af6f07e7e09e80365f659e0dcbd20f30f9b37b30bd8a0c00dfe85d1c117ccc63",
+      "format": "c23-pruned",
+      "calibration_domain": "ARC2 training60: 48 ranking / 12 held out",
+      "status": "ARC2 dev40 regression under current recipe",
+      "current_c23_loader_compatible": true,
+      "evidence": "docs/HANDOFF_FLASHNEXT_20261019.md",
+      "mtp_policy": "C27 physically prunes draft using target layer-47 keep-list; GH200 router masking leaves draft unchanged"
+    },
+    {
+      "id": "jack-prune50",
+      "path": "configs/flashnext/prune50_arc2_capture_20261016.json",
+      "sha256": "09b2b4c83f829ddae0c317bc5a7be5d36d9a692ccb8ef62bd4de66449b79fb5a",
+      "format": "c23-pruned",
+      "calibration_domain": "ARC2 training60: 48 ranking / 12 held out",
+      "status": "ARC2 dev40 reasoning collapse under current recipe",
+      "current_c23_loader_compatible": true,
+      "evidence": "docs/HANDOFF_FLASHNEXT_20261019.md",
+      "mtp_policy": "C27 physically prunes draft using target layer-47 keep-list; GH200 router masking leaves draft unchanged"
+    },
+    {
+      "id": "son-384",
+      "path": "research/bubba/arc3-kaggle/expert_usage/son_prune384_kept.json",
+      "sha256": "0db0a229ff187ed199fb956f05b1085868928815a7ed749f1e3718253a762df3",
+      "format": "kept",
+      "calibration_domain": "original selection traffic not established here; analyzed on ARC3 game transcripts",
+      "status": "recovered deployed ARC3 mask; ARC2 unqualified",
+      "current_c23_loader_compatible": true,
+      "evidence": "research/bubba/docs/2026-09-28-arc-expert-usage.md",
+      "mtp_policy": "explicit recovered mtp keep-list"
+    },
+    {
+      "id": "son-336g",
+      "path": "research/bubba/arc3-kaggle/expert_usage/son_prune336g_kept.json",
+      "sha256": "870767846a50cbfc09cb4cc9a02abc608d4d7d12e8ac6c279519f9df19fc2d08",
+      "format": "kept",
+      "calibration_domain": "original selection traffic not established here; analyzed on ARC3 game transcripts",
+      "status": "recovered deployed ARC3 nonuniform mask; ARC2 unqualified",
+      "current_c23_loader_compatible": false,
+      "evidence": "research/bubba/docs/2026-10-01-son-336g-mask-scored.md",
+      "mtp_policy": "explicit recovered mtp keep-list"
+    },
+    {
+      "id": "bubba-arc3-384",
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep384_full.json",
+      "sha256": "5d746393d8dbd05f59f4f4b90a8f81dd8fedcd00f772c7ea4b4ce936bcf952f8",
+      "format": "keep",
+      "calibration_domain": "ARC3 training-game transcripts, 7.07M prefill tokens, full 512-expert model",
+      "status": "full-model contribution ranking; ARC2 unqualified",
+      "current_c23_loader_compatible": true,
+      "evidence": "research/bubba/docs/2026-09-28-arc-expert-usage.md",
+      "mtp_policy": "48 target layers only; drafter unmeasured; policy needed before deployment"
+    },
+    {
+      "id": "bubba-arc3-320",
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep320_full.json",
+      "sha256": "bcadc750e0bb87661c07694bbb6710a8ca7c48fa8dacd4574445ff2eedaab5f5",
+      "format": "keep",
+      "calibration_domain": "ARC3 training-game transcripts, 7.07M prefill tokens, full 512-expert model",
+      "status": "full-model contribution ranking; ARC2 unqualified",
+      "current_c23_loader_compatible": true,
+      "evidence": "research/bubba/docs/2026-09-28-arc-expert-usage.md",
+      "mtp_policy": "48 target layers only; drafter unmeasured; policy needed before deployment"
+    },
+    {
+      "id": "bubba-arc3-384-reapmean",
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep384_full_reapmean.json",
+      "sha256": "d7592b193b2936d95662c860f0836bf199859ce2f1c673e89bc2eb08e439b190",
+      "format": "keep",
+      "calibration_domain": "ARC3 training-game transcripts, 7.07M prefill tokens, full 512-expert model",
+      "status": "plain REAP alternative; ARC2 unqualified",
+      "current_c23_loader_compatible": true,
+      "evidence": "research/bubba/docs/2026-09-28-arc-expert-usage.md",
+      "mtp_policy": "48 target layers only; drafter unmeasured; policy needed before deployment"
+    },
+    {
+      "id": "bubba-arc3-320-reapmean",
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_keep320_full_reapmean.json",
+      "sha256": "676253875dd5491cfe0e784cb1401ab677f7e6c46972a4eaf9919580ad34dedd",
+      "format": "keep",
+      "calibration_domain": "ARC3 training-game transcripts, 7.07M prefill tokens, full 512-expert model",
+      "status": "plain REAP alternative; ARC2 unqualified",
+      "current_c23_loader_compatible": true,
+      "evidence": "research/bubba/docs/2026-09-28-arc-expert-usage.md",
+      "mtp_policy": "48 target layers only; drafter unmeasured; policy needed before deployment"
+    },
+    {
+      "id": "bubba-arc3-alloc336",
+      "path": "research/bubba/arc3-kaggle/expert_usage/arc_alloc336_full.json",
+      "sha256": "6484d51c9f009ceb9f6c5497f7680859958e834e6fe7d7efe21dd47ce0ff8e9f",
+      "format": "keep",
+      "calibration_domain": "ARC3 training-game transcripts, 7.07M prefill tokens, full 512-expert model",
+      "status": "routing-objective optimum; not measured quality; ARC2 unqualified",
+      "current_c23_loader_compatible": false,
+      "evidence": "research/bubba/docs/2026-10-01-son-336g-mask-scored.md",
+      "mtp_policy": "48 target layers only; drafter unmeasured; policy needed before deployment"
+    },
+    {
+      "id": "son-vllm-jack384",
+      "path": "flashnext_vllm/masks/keep384_jack.json",
+      "sha256": "64fe858c3e4ca7eac2cb84be454d511b361bf88cc95c9ed0e73295e4f112ee74",
+      "format": "keep",
+      "calibration_domain": "Same ARC2 training-task selection as jack-prune25; reformatted by Son",
+      "status": "Fast-load measured; new INT4 stack ARC2 quality/throughput qualification pending",
+      "current_c23_loader_compatible": true,
+      "evidence": "docs/experiments/flash_next_kaggle_fast_load_20261020.md",
+      "mtp_policy": "New vLLM expert pruner leaves MTP tensors untouched; do not assume C27 draft policy",
+      "same_experts_as": "jack-prune25"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "markbarney/arc2-flashnext",
+  "title": "arc2-flashnext",
+  "code_file": "arc2-flashnext.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "keithtyser/qwen38-flash-next-vllm-nvfp4-runtime-v1",
+    "sonphamorg/arc3-sglang-giant336g-kit-v1",
+    "sonphamorg/arc3-flashnext-serving-part-a-v1",
+    "sonphamorg/arc3-flashnext-serving-part-b-v1",
+    "sonphamorg/arc3-flashnext-serving-part-c-v1",
+    "sonphamorg/arc3-flashnext-ple-fp8-v1",
+    "sonphamorg/arc3-flashnext-prune336g-a-v1",
+    "sonphamorg/arc3-flashnext-prune336g-b-v1"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [
+    "arc-prize-2026-arc-agi-2"
+  ],
+  "model_sources": [],
+  "machine_shape": "NvidiaL4",
+  "keywords": [],
+  "docker_image": "gcr.io/kaggle-private-byod/python@sha256:57e612b484cf3df5026ee4dcc3cb176974b22b2bc0937fb1e16132a8be4cb13c"
+}

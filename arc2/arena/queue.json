@@ -1,0 +1,53 @@
+{
+ "_about": "ARC-2 research loop queue. Each cycle runs the first entry whose status is 'queued'. Entries are pre-registered: the hypothesis and the reading that decides it are written before the run. The cycle agent may append new entries (status 'queued', proposed_by 'cycle') but never edits the hypothesis or decision of an entry after it starts. Results go to ledger.jsonl and IMPROVEMENT_LOG.md.",
+ "experiments": [
+  {
+   "id": "X2-untrained-27b-train10",
+   "status": "done",
+   "proposed_by": "session 6-Oct",
+   "hypothesis": "On 10 random ARC-AGI-2 TRAINING puzzles (easier, many recycled from ARC-AGI-1) the same setup solves several; this checks the harness itself, so a zero on X1 can be read as the model, not the plumbing.",
+   "args": "--split train --n 10 --rounds 3 --max-tokens 16000 --temperature 0.6 --parallel 2",
+   "decision": "At least 2 of 10 solved means the harness works. Zero means look for a harness fault before reading X1.",
+   "started": "2026-10-06 17:54 UTC",
+   "verdict": "Harness works: 6 of 10 training puzzles solved (bar was 2), all 6 accepted programs were right. Two puzzles timed out at 0 tokens (a stall at the start, not the model)."
+  },
+  {
+   "id": "X1-untrained-27b-eval20",
+   "status": "parked",
+   "proposed_by": "session 6-Oct",
+   "hypothesis": "Untrained qwen/qwen3.8-27b (4-bit, LM Studio on the Mac Mini) writing transform(grid) with NVIDIA's prompt and checker solves a few of 20 random ARC-AGI-2 evaluation puzzles, and nearly every program that passes all training pairs is right on the test.",
+   "args": "--split eval --n 20 --rounds 3 --max-tokens 16000 --temperature 0.6 --parallel 2",
+   "decision": "Report solved (task score out of 20), accepted count, precision of accepted. Any solve at all, or precision of accepted at least 0.8, supports the hybrid notebook (code agent first, NVARC for the rest) and the fine-tune (E2). Zero solves AND fewer than 2 accepted programs means the untrained model is not useful; then the fine-tune is the only route.",
+   "parked_reason": "6-Oct: superseded by the Qwen3.8-27B xhigh Kaggle entry (arc2/kaggle_kernel_q38); a 4-bit Mac run cannot reproduce xhigh thinking at useful speed. X2 finishes as the harness check."
+  },
+  {
+   "id": "X3-five-rounds-eval20",
+   "status": "parked",
+   "proposed_by": "session 6-Oct",
+   "hypothesis": "Allowing 5 checker rounds (NVIDIA's traces use up to 5) instead of 3 raises solves on the same 20 evaluation puzzles, because failing programs get more chances to be fixed from the checker's feedback.",
+   "args": "--split eval --n 20 --rounds 5 --max-tokens 16000 --temperature 0.6 --parallel 2",
+   "decision": "Compare with X1 puzzle by puzzle. Report solves gained and lost and the extra time per puzzle. One or two puzzles either way is noise at this size; say so.",
+   "parked_reason": "6-Oct: superseded by the Qwen3.8-27B xhigh Kaggle entry (arc2/kaggle_kernel_q38); a 4-bit Mac run cannot reproduce xhigh thinking at useful speed. X2 finishes as the harness check."
+  },
+  {
+   "id": "X4-untrained-27b-eval10",
+   "status": "failed",
+   "proposed_by": "cycle",
+   "hypothesis": "The same untrained 27B setup that solved 6 of 10 training puzzles solves at least one of 10 random ARC-AGI-2 evaluation puzzles, and programs that pass all training pairs are right on the test.",
+   "args": "--split eval --n 10 --rounds 3 --max-tokens 16000 --temperature 0.6 --parallel 2",
+   "decision": "Report solved, accepted count, precision of accepted, and timeouts. Any solve, or precision of accepted at least 0.8 with at least 2 accepted, supports the hybrid notebook and the fine-tune. Zero solves and fewer than 2 accepted means the untrained 4-bit model is not useful on evaluation puzzles. If 2 or more puzzles time out at zero tokens, report it as a stall and do not read the result as the model. Ten puzzles is small: one or two either way is noise.",
+   "started": "2026-10-07 03:56 UTC",
+   "restarts": 4
+  },
+  {
+   "id": "X5-untrained-27b-eval10-rounds5",
+   "status": "failed",
+   "proposed_by": "cycle",
+   "hypothesis": "On the same 10 evaluation puzzles as X4, allowing 5 checker rounds instead of 3 solves more, because failing programs get more repair chances.",
+   "args": "--split eval --n 10 --rounds 5 --max-tokens 16000 --temperature 0.6 --parallel 2",
+   "decision": "Compare with X4 puzzle by puzzle (same seed). Report solves gained and lost and extra time per puzzle. A gain of two or more solves supports more rounds; a gain of one or zero is noise at this size and means rounds are not the lever.",
+   "started": "2026-10-07 11:56 UTC",
+   "restarts": 4
+  }
+ ]
+}

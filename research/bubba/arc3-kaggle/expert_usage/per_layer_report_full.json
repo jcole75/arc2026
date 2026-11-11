@@ -1,0 +1,3778 @@
+{
+ "0": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004061825467802937,
+  "never_routed": 6,
+  "weight_lost": {
+   "son384": 0.035247282874312384,
+   "reap_public384": 0.06188713444487748,
+   "arc384": 0.03696365621008973,
+   "arc320": 0.0904277251234986,
+   "reapmean384": 0.08431700296126136,
+   "reapmean320": 0.16571646790696531,
+   "contrib384_noprot": 0.03696365621008973,
+   "reapmean384_noprot": 0.08431700296126136
+  },
+  "contribution_lost": {
+   "son384": 0.027933415255320764,
+   "reap_public384": 0.035079048113290136,
+   "arc384": 0.019541351313587897,
+   "arc320": 0.0577126638947226,
+   "reapmean384": 0.042205839075732006,
+   "reapmean320": 0.09901622104934084,
+   "contrib384_noprot": 0.019541351313587897,
+   "reapmean384_noprot": 0.042205839075732006
+  },
+  "arc320_overlap_son_subset": 316,
+  "arc384_overlap": {
+   "son": 360,
+   "reap_public": 357
+  },
+  "arc320_outside_son": [
+   55,
+   114,
+   120,
+   439
+  ],
+  "son_cut_in_reap_top256": [
+   2,
+   26,
+   38,
+   51,
+   55,
+   72,
+   104,
+   105,
+   114,
+   120,
+   136,
+   137,
+   163,
+   306,
+   328,
+   387,
+   396,
+   439,
+   477,
+   478,
+   492,
+   511
+  ],
+  "workaround_vs_true_weight_spearman": 1.0,
+  "workaround_mass_on_son_cut": 0.03524755983940892,
+  "reap_vs_weight_spearman": 0.6316246345029239,
+  "reap_vs_contribution_top384_overlap": 344,
+  "protected": {
+   "all": [
+    155
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 155
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 3.34375,
+  "median_peak_norm": 4.622514963150024
+ },
+ "1": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004420873089952278,
+  "never_routed": 1,
+  "weight_lost": {
+   "son384": 0.02134554043712392,
+   "reap_public384": 0.0730293154607156,
+   "arc384": 0.02071457932123173,
+   "arc320": 0.057153511106840686,
+   "reapmean384": 0.05079878356198278,
+   "reapmean320": 0.10858464234613388,
+   "contrib384_noprot": 0.02071457932123173,
+   "reapmean384_noprot": 0.05079878356198278
+  },
+  "contribution_lost": {
+   "son384": 0.016421346032464663,
+   "reap_public384": 0.05950340925241849,
+   "arc384": 0.014987886725754226,
+   "arc320": 0.04333615483232895,
+   "reapmean384": 0.03421218191652832,
+   "reapmean320": 0.08159498264534673,
+   "contrib384_noprot": 0.014987886725754226,
+   "reapmean384_noprot": 0.03421218191652832
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 374,
+   "reap_public": 336
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   20,
+   25,
+   38,
+   93,
+   180,
+   201,
+   214,
+   233,
+   256,
+   307,
+   341,
+   351,
+   358,
+   379,
+   412,
+   436,
+   467,
+   472,
+   506
+  ],
+  "workaround_vs_true_weight_spearman": 0.9999530611631819,
+  "workaround_mass_on_son_cut": 0.021515079331864747,
+  "reap_vs_weight_spearman": 0.7151328485311452,
+  "reap_vs_contribution_top384_overlap": 343,
+  "protected": {
+   "all": [
+    155
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 155
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.609375,
+  "median_peak_norm": 3.0634512901306152
+ },
+ "2": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004360581512530719,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.031211417537101858,
+   "reap_public384": 0.10127240892370705,
+   "arc384": 0.029693581767362733,
+   "arc320": 0.07673977701404597,
+   "reapmean384": 0.08659086887117462,
+   "reapmean320": 0.15602125746103895,
+   "contrib384_noprot": 0.029693581767362733,
+   "reapmean384_noprot": 0.08659086887117462
+  },
+  "contribution_lost": {
+   "son384": 0.025634306969798376,
+   "reap_public384": 0.07371162114295242,
+   "arc384": 0.02141373183673083,
+   "arc320": 0.05687034619377029,
+   "reapmean384": 0.0561543148774473,
+   "reapmean320": 0.1080636571304748,
+   "contrib384_noprot": 0.02141373183673083,
+   "reapmean384_noprot": 0.0561543148774473
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 371,
+   "reap_public": 327
+  },
+  "arc320_outside_son": [
+   362
+  ],
+  "son_cut_in_reap_top256": [
+   8,
+   16,
+   18,
+   41,
+   53,
+   92,
+   102,
+   123,
+   145,
+   179,
+   180,
+   192,
+   204,
+   213,
+   223,
+   267,
+   362,
+   375,
+   422,
+   440,
+   445,
+   447,
+   450
+  ],
+  "workaround_vs_true_weight_spearman": 0.9994751791007198,
+  "workaround_mass_on_son_cut": 0.0320631154171591,
+  "reap_vs_weight_spearman": 0.5998252265938819,
+  "reap_vs_contribution_top384_overlap": 333,
+  "protected": {
+   "all": [
+    333
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 333
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.515625,
+  "median_peak_norm": 2.8557918071746826
+ },
+ "3": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004615478353909239,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.018323522004203178,
+   "reap_public384": 0.10842572588513189,
+   "arc384": 0.016823287866510557,
+   "arc320": 0.04547834311427682,
+   "reapmean384": 0.0913971429393313,
+   "reapmean320": 0.12884210125224127,
+   "contrib384_noprot": 0.016823287866510557,
+   "reapmean384_noprot": 0.0913971429393313
+  },
+  "contribution_lost": {
+   "son384": 0.01435573927427551,
+   "reap_public384": 0.07465042854048463,
+   "arc384": 0.012135413112954789,
+   "arc320": 0.03243502987023318,
+   "reapmean384": 0.05878143889671917,
+   "reapmean320": 0.08642460015158654,
+   "contrib384_noprot": 0.012135413112954789,
+   "reapmean384_noprot": 0.05878143889671917
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 371,
+   "reap_public": 296
+  },
+  "arc320_outside_son": [
+   331,
+   406
+  ],
+  "son_cut_in_reap_top256": [
+   9,
+   17,
+   58,
+   59,
+   62,
+   69,
+   141,
+   142,
+   151,
+   154,
+   164,
+   173,
+   208,
+   228,
+   235,
+   239,
+   245,
+   250,
+   273,
+   289,
+   324,
+   325,
+   331,
+   343,
+   356,
+   363,
+   379,
+   406,
+   411,
+   413,
+   415,
+   420,
+   422,
+   433,
+   469,
+   485
+  ],
+  "workaround_vs_true_weight_spearman": 0.9992805393907143,
+  "workaround_mass_on_son_cut": 0.018543119571950827,
+  "reap_vs_weight_spearman": 0.5186281914832744,
+  "reap_vs_contribution_top384_overlap": 307,
+  "protected": {
+   "all": [
+    370
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 370
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.482421875,
+  "median_peak_norm": 2.9477535486221313
+ },
+ "4": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004580962703497752,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.017513249456749615,
+   "reap_public384": 0.09819908230460271,
+   "arc384": 0.015739811270450738,
+   "arc320": 0.04379202231031513,
+   "reapmean384": 0.07001823367841879,
+   "reapmean320": 0.12976522631353557,
+   "contrib384_noprot": 0.015739811270450738,
+   "reapmean384_noprot": 0.07001823367841879
+  },
+  "contribution_lost": {
+   "son384": 0.014440194218144551,
+   "reap_public384": 0.07141338766238076,
+   "arc384": 0.011490678033484487,
+   "arc320": 0.031930509805685625,
+   "reapmean384": 0.04654314467129065,
+   "reapmean320": 0.08964974615226277,
+   "contrib384_noprot": 0.011490678033484487,
+   "reapmean384_noprot": 0.04654314467129065
+  },
+  "arc320_overlap_son_subset": 315,
+  "arc384_overlap": {
+   "son": 366,
+   "reap_public": 306
+  },
+  "arc320_outside_son": [
+   60,
+   82,
+   98,
+   299,
+   309
+  ],
+  "son_cut_in_reap_top256": [
+   38,
+   45,
+   60,
+   64,
+   68,
+   82,
+   93,
+   98,
+   101,
+   123,
+   178,
+   201,
+   253,
+   278,
+   293,
+   299,
+   334,
+   343,
+   348,
+   376,
+   402,
+   408,
+   421,
+   484,
+   487,
+   505
+  ],
+  "workaround_vs_true_weight_spearman": 0.9993549262711573,
+  "workaround_mass_on_son_cut": 0.0176729304556095,
+  "reap_vs_weight_spearman": 0.5923739321191106,
+  "reap_vs_contribution_top384_overlap": 320,
+  "protected": {
+   "all": [
+    59,
+    60,
+    82,
+    91,
+    108,
+    120,
+    139,
+    162,
+    236,
+    309,
+    373
+   ],
+   "outlier_position": [
+    59,
+    60,
+    82,
+    108,
+    120,
+    139,
+    162,
+    236,
+    309,
+    373
+   ],
+   "peak_norm": [],
+   "top_weight": 91
+  },
+  "outlier_tokens": 140.0,
+  "layer_out_amax": 1.359375,
+  "median_peak_norm": 3.285542368888855
+ },
+ "5": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004570014870748354,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.019864233217936657,
+   "reap_public384": 0.11873120053138923,
+   "arc384": 0.01822695376129398,
+   "arc320": 0.04910500697320247,
+   "reapmean384": 0.07264740928608525,
+   "reapmean320": 0.134421271961417,
+   "contrib384_noprot": 0.01822695376129398,
+   "reapmean384_noprot": 0.07264740928608525
+  },
+  "contribution_lost": {
+   "son384": 0.015575005814459529,
+   "reap_public384": 0.08883007221843275,
+   "arc384": 0.012689710312085998,
+   "arc320": 0.03591182352142754,
+   "reapmean384": 0.049784441682387895,
+   "reapmean320": 0.0976400745299284,
+   "contrib384_noprot": 0.012689710312085998,
+   "reapmean384_noprot": 0.049784441682387895
+  },
+  "arc320_overlap_son_subset": 316,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 310
+  },
+  "arc320_outside_son": [
+   163,
+   229,
+   286,
+   421
+  ],
+  "son_cut_in_reap_top256": [
+   34,
+   57,
+   91,
+   102,
+   155,
+   163,
+   179,
+   223,
+   229,
+   286,
+   306,
+   319,
+   417,
+   421,
+   444,
+   451,
+   452,
+   460,
+   476,
+   494,
+   506,
+   507
+  ],
+  "workaround_vs_true_weight_spearman": 0.9995624406335474,
+  "workaround_mass_on_son_cut": 0.020287522827727465,
+  "reap_vs_weight_spearman": 0.6425963417390508,
+  "reap_vs_contribution_top384_overlap": 330,
+  "protected": {
+   "all": [
+    351
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 351
+  },
+  "outlier_tokens": 3.0,
+  "layer_out_amax": 1.40625,
+  "median_peak_norm": 2.459141731262207
+ },
+ "6": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.0045432034412075835,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.021263769933434335,
+   "reap_public384": 0.08158308823749817,
+   "arc384": 0.019557636623549538,
+   "arc320": 0.05324752571948428,
+   "reapmean384": 0.05805682010767394,
+   "reapmean320": 0.11283315335796347,
+   "contrib384_noprot": 0.019557636623549538,
+   "reapmean384_noprot": 0.05805682010767394
+  },
+  "contribution_lost": {
+   "son384": 0.016624719477636243,
+   "reap_public384": 0.06558086040584797,
+   "arc384": 0.01471805704209959,
+   "arc320": 0.042654982545184024,
+   "reapmean384": 0.040842987839869,
+   "reapmean320": 0.08527784366823642,
+   "contrib384_noprot": 0.01471805704209959,
+   "reapmean384_noprot": 0.040842987839869
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 374,
+   "reap_public": 329
+  },
+  "arc320_outside_son": [
+   507
+  ],
+  "son_cut_in_reap_top256": [
+   116,
+   124,
+   227,
+   238,
+   289,
+   295,
+   335,
+   365,
+   507
+  ],
+  "workaround_vs_true_weight_spearman": 0.9998719687346219,
+  "workaround_mass_on_son_cut": 0.021474324057863956,
+  "reap_vs_weight_spearman": 0.7093667924091049,
+  "reap_vs_contribution_top384_overlap": 339,
+  "protected": {
+   "all": [
+    33,
+    60,
+    97,
+    198,
+    219,
+    223,
+    256,
+    283,
+    306,
+    330,
+    395
+   ],
+   "outlier_position": [
+    33,
+    60,
+    97,
+    198,
+    223,
+    256,
+    283,
+    306,
+    330,
+    395
+   ],
+   "peak_norm": [],
+   "top_weight": 219
+  },
+  "outlier_tokens": 591.0,
+  "layer_out_amax": 3.734375,
+  "median_peak_norm": 3.965265154838562
+ },
+ "7": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004521713229631012,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.022069214815524863,
+   "reap_public384": 0.08262756204589122,
+   "arc384": 0.02040677055144109,
+   "arc320": 0.06044334255572219,
+   "reapmean384": 0.0581032825408295,
+   "reapmean320": 0.1212344382015874,
+   "contrib384_noprot": 0.02040677055144109,
+   "reapmean384_noprot": 0.0581032825408295
+  },
+  "contribution_lost": {
+   "son384": 0.01840820048674344,
+   "reap_public384": 0.07210785683939455,
+   "arc384": 0.016253994632388007,
+   "arc320": 0.05073977767067556,
+   "reapmean384": 0.043770513563355276,
+   "reapmean320": 0.09612073669573515,
+   "contrib384_noprot": 0.016253994632388007,
+   "reapmean384_noprot": 0.043770513563355276
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 374,
+   "reap_public": 338
+  },
+  "arc320_outside_son": [
+   464
+  ],
+  "son_cut_in_reap_top256": [
+   131,
+   152,
+   213,
+   251,
+   301,
+   330,
+   368,
+   448,
+   463,
+   464,
+   498
+  ],
+  "workaround_vs_true_weight_spearman": 0.9997594049335667,
+  "workaround_mass_on_son_cut": 0.022228331581481665,
+  "reap_vs_weight_spearman": 0.6783697256840733,
+  "reap_vs_contribution_top384_overlap": 341,
+  "protected": {
+   "all": [
+    385
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 385
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.484375,
+  "median_peak_norm": 3.2631099224090576
+ },
+ "8": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.0046288735911378985,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.0193312425816768,
+   "reap_public384": 0.12767837144890595,
+   "arc384": 0.017253288855530895,
+   "arc320": 0.04909356146513923,
+   "reapmean384": 0.07398790005280653,
+   "reapmean320": 0.1477808764038922,
+   "contrib384_noprot": 0.017253288855530895,
+   "reapmean384_noprot": 0.07398790005280653
+  },
+  "contribution_lost": {
+   "son384": 0.0173912119078098,
+   "reap_public384": 0.10757958989837335,
+   "arc384": 0.015037426093252343,
+   "arc320": 0.04359494405320955,
+   "reapmean384": 0.05773180592496521,
+   "reapmean320": 0.12078811831636972,
+   "contrib384_noprot": 0.015037426093252343,
+   "reapmean384_noprot": 0.05773180592496521
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 372,
+   "reap_public": 315
+  },
+  "arc320_outside_son": [
+   147
+  ],
+  "son_cut_in_reap_top256": [
+   1,
+   2,
+   43,
+   50,
+   65,
+   72,
+   107,
+   125,
+   147,
+   163,
+   208,
+   255,
+   279,
+   284,
+   287,
+   351,
+   367,
+   384,
+   433,
+   457,
+   475,
+   477,
+   488,
+   511
+  ],
+  "workaround_vs_true_weight_spearman": 0.9996718751788146,
+  "workaround_mass_on_son_cut": 0.01926130438051051,
+  "reap_vs_weight_spearman": 0.5739117700072098,
+  "reap_vs_contribution_top384_overlap": 331,
+  "protected": {
+   "all": [
+    429
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 429
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.7421875,
+  "median_peak_norm": 3.221817135810852
+ },
+ "9": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004615775992891354,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.01674262051745074,
+   "reap_public384": 0.1021157024030821,
+   "arc384": 0.014557735255004287,
+   "arc320": 0.038185453222965134,
+   "reapmean384": 0.062185401482946955,
+   "reapmean320": 0.11403328130263164,
+   "contrib384_noprot": 0.014557735255004287,
+   "reapmean384_noprot": 0.062185401482946955
+  },
+  "contribution_lost": {
+   "son384": 0.015278924780237032,
+   "reap_public384": 0.08778557694342522,
+   "arc384": 0.012229694949743039,
+   "arc320": 0.033138824183332666,
+   "reapmean384": 0.048486565455781824,
+   "reapmean320": 0.0936956555523088,
+   "contrib384_noprot": 0.012229694949743039,
+   "reapmean384_noprot": 0.048486565455781824
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 367,
+   "reap_public": 324
+  },
+  "arc320_outside_son": [
+   144,
+   455
+  ],
+  "son_cut_in_reap_top256": [
+   20,
+   25,
+   69,
+   73,
+   84,
+   90,
+   105,
+   126,
+   129,
+   144,
+   172,
+   186,
+   205,
+   259,
+   274,
+   283,
+   289,
+   294,
+   306,
+   309,
+   313,
+   317,
+   377,
+   398,
+   402,
+   432,
+   435,
+   437,
+   473,
+   477
+  ],
+  "workaround_vs_true_weight_spearman": 0.9988635437051533,
+  "workaround_mass_on_son_cut": 0.017031945930125893,
+  "reap_vs_weight_spearman": 0.5853273845286733,
+  "reap_vs_contribution_top384_overlap": 325,
+  "protected": {
+   "all": [
+    474
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 474
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.4921875,
+  "median_peak_norm": 3.064948320388794
+ },
+ "10": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004683617510017896,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.022241328886073098,
+   "reap_public384": 0.12683300292449792,
+   "arc384": 0.02012093562155279,
+   "arc320": 0.05273390449856996,
+   "reapmean384": 0.06830115865210336,
+   "reapmean320": 0.14647913521273606,
+   "contrib384_noprot": 0.019847294490172755,
+   "reapmean384_noprot": 0.06709730767861612
+  },
+  "contribution_lost": {
+   "son384": 0.020215852672795236,
+   "reap_public384": 0.10728024776703714,
+   "arc384": 0.017793576164350296,
+   "arc320": 0.046305458169228375,
+   "reapmean384": 0.05608715272231782,
+   "reapmean320": 0.12339839839001952,
+   "contrib384_noprot": 0.017564737246097684,
+   "reapmean384_noprot": 0.055054795836306285
+  },
+  "arc320_overlap_son_subset": 316,
+  "arc384_overlap": {
+   "son": 372,
+   "reap_public": 322
+  },
+  "arc320_outside_son": [
+   164,
+   224,
+   325,
+   461
+  ],
+  "son_cut_in_reap_top256": [
+   27,
+   32,
+   52,
+   119,
+   121,
+   128,
+   143,
+   204,
+   206,
+   224,
+   230,
+   259,
+   267,
+   276,
+   292,
+   307,
+   325,
+   372,
+   383,
+   431,
+   458,
+   461,
+   477
+  ],
+  "workaround_vs_true_weight_spearman": 0.9988427118023369,
+  "workaround_mass_on_son_cut": 0.022061804671821846,
+  "reap_vs_weight_spearman": 0.6171683668360399,
+  "reap_vs_contribution_top384_overlap": 333,
+  "protected": {
+   "all": [
+    107,
+    148,
+    164,
+    243,
+    278,
+    322,
+    325,
+    353,
+    379,
+    461,
+    508
+   ],
+   "outlier_position": [
+    107,
+    148,
+    164,
+    243,
+    278,
+    322,
+    325,
+    379,
+    461,
+    508
+   ],
+   "peak_norm": [],
+   "top_weight": 353
+  },
+  "outlier_tokens": 143.0,
+  "layer_out_amax": 1.078125,
+  "median_peak_norm": 2.750190019607544
+ },
+ "11": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004655674449824682,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.019389657222701816,
+   "reap_public384": 0.12188278084327951,
+   "arc384": 0.01702053162662743,
+   "arc320": 0.04166248171100636,
+   "reapmean384": 0.0733832669944027,
+   "reapmean320": 0.11873484638755956,
+   "contrib384_noprot": 0.01702053162662743,
+   "reapmean384_noprot": 0.0733832669944027
+  },
+  "contribution_lost": {
+   "son384": 0.017181695140570493,
+   "reap_public384": 0.10521733800291826,
+   "arc384": 0.014728639057897133,
+   "arc320": 0.03725695851715437,
+   "reapmean384": 0.059463239709068035,
+   "reapmean320": 0.09960969359591842,
+   "contrib384_noprot": 0.014728639057897133,
+   "reapmean384_noprot": 0.059463239709068035
+  },
+  "arc320_overlap_son_subset": 316,
+  "arc384_overlap": {
+   "son": 367,
+   "reap_public": 315
+  },
+  "arc320_outside_son": [
+   89,
+   90,
+   166,
+   178
+  ],
+  "son_cut_in_reap_top256": [
+   38,
+   61,
+   86,
+   88,
+   89,
+   90,
+   116,
+   137,
+   138,
+   147,
+   167,
+   178,
+   192,
+   208,
+   219,
+   260,
+   265,
+   289,
+   374,
+   382,
+   405,
+   418,
+   455,
+   492
+  ],
+  "workaround_vs_true_weight_spearman": 0.9977422866527048,
+  "workaround_mass_on_son_cut": 0.0197453800914394,
+  "reap_vs_weight_spearman": 0.5952993392442293,
+  "reap_vs_contribution_top384_overlap": 326,
+  "protected": {
+   "all": [
+    403
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 403
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.6640625,
+  "median_peak_norm": 2.3943891525268555
+ },
+ "12": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.0045594407577003795,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.019890789893951658,
+   "reap_public384": 0.11432491392481128,
+   "arc384": 0.017719944596879252,
+   "arc320": 0.05370102660344236,
+   "reapmean384": 0.06826133650782987,
+   "reapmean320": 0.1323428331667535,
+   "contrib384_noprot": 0.017719944596879252,
+   "reapmean384_noprot": 0.06826133650782987
+  },
+  "contribution_lost": {
+   "son384": 0.016875622007249045,
+   "reap_public384": 0.09979755655663067,
+   "arc384": 0.014685048623201044,
+   "arc320": 0.04718863985796306,
+   "reapmean384": 0.055919580510800794,
+   "reapmean320": 0.11209140309353467,
+   "contrib384_noprot": 0.014685048623201044,
+   "reapmean384_noprot": 0.055919580510800794
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 375,
+   "reap_public": 329
+  },
+  "arc320_outside_son": [
+   139
+  ],
+  "son_cut_in_reap_top256": [
+   23,
+   54,
+   70,
+   125,
+   139,
+   146,
+   189,
+   192,
+   216,
+   283,
+   288,
+   302,
+   361,
+   449,
+   468
+  ],
+  "workaround_vs_true_weight_spearman": 0.9985236171192822,
+  "workaround_mass_on_son_cut": 0.021224934777137987,
+  "reap_vs_weight_spearman": 0.6436977503690734,
+  "reap_vs_contribution_top384_overlap": 339,
+  "protected": {
+   "all": [
+    430
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 430
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.96484375,
+  "median_peak_norm": 2.5117825269699097
+ },
+ "13": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004614446188192897,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.024288163560322283,
+   "reap_public384": 0.15178468834496406,
+   "arc384": 0.022171842628885198,
+   "arc320": 0.05872173299535965,
+   "reapmean384": 0.06693198801726248,
+   "reapmean320": 0.15644100989648282,
+   "contrib384_noprot": 0.022171842628885198,
+   "reapmean384_noprot": 0.06693198801726248
+  },
+  "contribution_lost": {
+   "son384": 0.0228331413005251,
+   "reap_public384": 0.13091095921463375,
+   "arc384": 0.020068815906557683,
+   "arc320": 0.053668532862654716,
+   "reapmean384": 0.05447058645222667,
+   "reapmean320": 0.13213560335617539,
+   "contrib384_noprot": 0.020068815906557683,
+   "reapmean384_noprot": 0.05447058645222667
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 375,
+   "reap_public": 322
+  },
+  "arc320_outside_son": [
+   181,
+   240
+  ],
+  "son_cut_in_reap_top256": [
+   30,
+   60,
+   80,
+   86,
+   156,
+   181,
+   185,
+   224,
+   240,
+   315,
+   317,
+   325,
+   327,
+   402,
+   437,
+   474,
+   485,
+   492,
+   496,
+   508
+  ],
+  "workaround_vs_true_weight_spearman": 0.9987273763747267,
+  "workaround_mass_on_son_cut": 0.025054399090753406,
+  "reap_vs_weight_spearman": 0.5472167147320356,
+  "reap_vs_contribution_top384_overlap": 340,
+  "protected": {
+   "all": [
+    234
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 234
+  },
+  "outlier_tokens": 5.0,
+  "layer_out_amax": 1.109375,
+  "median_peak_norm": 2.424836039543152
+ },
+ "14": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004590279158730138,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.016830755285812245,
+   "reap_public384": 0.06602859759622359,
+   "arc384": 0.015035408262081799,
+   "arc320": 0.03696674314057984,
+   "reapmean384": 0.045377284268749526,
+   "reapmean320": 0.11133517330439496,
+   "contrib384_noprot": 0.015035408262081799,
+   "reapmean384_noprot": 0.04637194620450508
+  },
+  "contribution_lost": {
+   "son384": 0.014101089049286322,
+   "reap_public384": 0.05484561383629522,
+   "arc384": 0.012404370565126983,
+   "arc320": 0.03187159795123101,
+   "reapmean384": 0.036185150682861364,
+   "reapmean320": 0.09273825698138286,
+   "contrib384_noprot": 0.012404370565126983,
+   "reapmean384_noprot": 0.03704876872086318
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 369,
+   "reap_public": 326
+  },
+  "arc320_outside_son": [
+   353,
+   398
+  ],
+  "son_cut_in_reap_top256": [
+   47,
+   54,
+   84,
+   87,
+   97,
+   110,
+   121,
+   128,
+   144,
+   152,
+   154,
+   185,
+   187,
+   259,
+   281,
+   318,
+   341,
+   348,
+   408,
+   496,
+   499
+  ],
+  "workaround_vs_true_weight_spearman": 0.9980785475389387,
+  "workaround_mass_on_son_cut": 0.01780410837818549,
+  "reap_vs_weight_spearman": 0.5843214629038349,
+  "reap_vs_contribution_top384_overlap": 332,
+  "protected": {
+   "all": [
+    17,
+    169,
+    234,
+    398,
+    417,
+    453
+   ],
+   "outlier_position": [
+    17,
+    169,
+    234,
+    398,
+    417
+   ],
+   "peak_norm": [],
+   "top_weight": 453
+  },
+  "outlier_tokens": 1413.0,
+  "layer_out_amax": 2.953125,
+  "median_peak_norm": 2.776181697845459
+ },
+ "15": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004728385038593761,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.006429147870449122,
+   "reap_public384": 0.11658967670723719,
+   "arc384": 0.0055165460697601705,
+   "arc320": 0.014091467499525041,
+   "reapmean384": 0.05105293110941259,
+   "reapmean320": 0.08654738899413693,
+   "contrib384_noprot": 0.0055165460697601705,
+   "reapmean384_noprot": 0.05105293110941259
+  },
+  "contribution_lost": {
+   "son384": 0.005451384345309021,
+   "reap_public384": 0.09763098580175696,
+   "arc384": 0.004613504663337737,
+   "arc320": 0.011919434814470104,
+   "reapmean384": 0.03833582172090948,
+   "reapmean320": 0.06719636085834604,
+   "contrib384_noprot": 0.004613504663337737,
+   "reapmean384_noprot": 0.03833582172090948
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 367,
+   "reap_public": 285
+  },
+  "arc320_outside_son": [
+   40,
+   421
+  ],
+  "son_cut_in_reap_top256": [
+   4,
+   9,
+   13,
+   32,
+   33,
+   37,
+   48,
+   59,
+   76,
+   81,
+   84,
+   99,
+   109,
+   119,
+   124,
+   126,
+   130,
+   134,
+   155,
+   159,
+   168,
+   169,
+   171,
+   213,
+   219,
+   221,
+   238,
+   248,
+   250,
+   268,
+   269,
+   270,
+   287,
+   293,
+   302,
+   307,
+   313,
+   314,
+   320,
+   323,
+   337,
+   347,
+   365,
+   367,
+   379,
+   387,
+   396,
+   402,
+   404,
+   412,
+   437,
+   463,
+   470,
+   480,
+   484,
+   488,
+   491,
+   511
+  ],
+  "workaround_vs_true_weight_spearman": 0.9967826780135269,
+  "workaround_mass_on_son_cut": 0.00648261084743821,
+  "reap_vs_weight_spearman": 0.34560600631144067,
+  "reap_vs_contribution_top384_overlap": 291,
+  "protected": {
+   "all": [
+    335
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 335
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.6640625,
+  "median_peak_norm": 3.014293909072876
+ },
+ "16": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004834258885668295,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.009770107484320584,
+   "reap_public384": 0.1160121760500124,
+   "arc384": 0.0083506645727973,
+   "arc320": 0.021056804219398515,
+   "reapmean384": 0.04580283931329626,
+   "reapmean320": 0.080108374294025,
+   "contrib384_noprot": 0.0083506645727973,
+   "reapmean384_noprot": 0.04580283931329626
+  },
+  "contribution_lost": {
+   "son384": 0.008331080556675126,
+   "reap_public384": 0.09495640979840615,
+   "arc384": 0.006476409059205148,
+   "arc320": 0.01607721503403388,
+   "reapmean384": 0.03243764278846539,
+   "reapmean320": 0.060117550222835846,
+   "contrib384_noprot": 0.006476409059205148,
+   "reapmean384_noprot": 0.03243764278846539
+  },
+  "arc320_overlap_son_subset": 317,
+  "arc384_overlap": {
+   "son": 365,
+   "reap_public": 299
+  },
+  "arc320_outside_son": [
+   272,
+   391,
+   474
+  ],
+  "son_cut_in_reap_top256": [
+   4,
+   14,
+   84,
+   91,
+   110,
+   118,
+   169,
+   181,
+   185,
+   186,
+   187,
+   193,
+   236,
+   251,
+   258,
+   283,
+   291,
+   318,
+   321,
+   343,
+   344,
+   365,
+   387,
+   391,
+   401,
+   404,
+   424,
+   447,
+   456,
+   468,
+   500,
+   503,
+   505,
+   511
+  ],
+  "workaround_vs_true_weight_spearman": 0.9958358546194253,
+  "workaround_mass_on_son_cut": 0.010584700500937865,
+  "reap_vs_weight_spearman": 0.5576645845492727,
+  "reap_vs_contribution_top384_overlap": 311,
+  "protected": {
+   "all": [
+    65,
+    132,
+    142,
+    228,
+    243,
+    272,
+    487
+   ],
+   "outlier_position": [
+    132,
+    142,
+    228,
+    243,
+    272,
+    487
+   ],
+   "peak_norm": [],
+   "top_weight": 65
+  },
+  "outlier_tokens": 437.0,
+  "layer_out_amax": 1.3515625,
+  "median_peak_norm": 2.6697741746902466
+ },
+ "17": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004749260189641167,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.016673412566435585,
+   "reap_public384": 0.06704801283331066,
+   "arc384": 0.01459744038629839,
+   "arc320": 0.03491989022378444,
+   "reapmean384": 0.04037535010428842,
+   "reapmean320": 0.09273126184992632,
+   "contrib384_noprot": 0.01459744038629839,
+   "reapmean384_noprot": 0.04037535010428842
+  },
+  "contribution_lost": {
+   "son384": 0.01357565432941677,
+   "reap_public384": 0.05561120224765657,
+   "arc384": 0.01187759458445901,
+   "arc320": 0.029031747147195596,
+   "reapmean384": 0.030770314498794343,
+   "reapmean320": 0.07608073939842523,
+   "contrib384_noprot": 0.01187759458445901,
+   "reapmean384_noprot": 0.030770314498794343
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 366,
+   "reap_public": 320
+  },
+  "arc320_outside_son": [
+   3,
+   504
+  ],
+  "son_cut_in_reap_top256": [
+   3,
+   53,
+   63,
+   71,
+   85,
+   121,
+   144,
+   235,
+   259,
+   294,
+   303,
+   304,
+   320,
+   325,
+   331,
+   398,
+   480,
+   486,
+   494,
+   501,
+   502
+  ],
+  "workaround_vs_true_weight_spearman": 0.9952546177086552,
+  "workaround_mass_on_son_cut": 0.017718143576329736,
+  "reap_vs_weight_spearman": 0.6476386457010106,
+  "reap_vs_contribution_top384_overlap": 336,
+  "protected": {
+   "all": [
+    300
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 300
+  },
+  "outlier_tokens": 1.0,
+  "layer_out_amax": 0.890625,
+  "median_peak_norm": 2.587031364440918
+ },
+ "18": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004665398629878296,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.02416906933550373,
+   "reap_public384": 0.08942632657081595,
+   "arc384": 0.02176947146441642,
+   "arc320": 0.05966841215817506,
+   "reapmean384": 0.0588102906178284,
+   "reapmean320": 0.11556071807010133,
+   "contrib384_noprot": 0.02176947146441642,
+   "reapmean384_noprot": 0.0588102906178284
+  },
+  "contribution_lost": {
+   "son384": 0.01949879823751701,
+   "reap_public384": 0.0770171763815395,
+   "arc384": 0.017466814217261713,
+   "arc320": 0.049280719193218275,
+   "reapmean384": 0.045292100794706934,
+   "reapmean320": 0.0940925498421988,
+   "contrib384_noprot": 0.017466814217261713,
+   "reapmean384_noprot": 0.045292100794706934
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 373,
+   "reap_public": 335
+  },
+  "arc320_outside_son": [
+   0
+  ],
+  "son_cut_in_reap_top256": [
+   1,
+   7,
+   155,
+   201,
+   222,
+   231,
+   257,
+   297,
+   351,
+   422,
+   436,
+   452,
+   479
+  ],
+  "workaround_vs_true_weight_spearman": 0.9983393486570307,
+  "workaround_mass_on_son_cut": 0.02459481567710376,
+  "reap_vs_weight_spearman": 0.6662306272244538,
+  "reap_vs_contribution_top384_overlap": 338,
+  "protected": {
+   "all": [
+    214
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 214
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.4765625,
+  "median_peak_norm": 2.573857545852661
+ },
+ "19": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004766680741791788,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.017134194559752864,
+   "reap_public384": 0.09301920690888511,
+   "arc384": 0.01493978048714898,
+   "arc320": 0.035212720393403625,
+   "reapmean384": 0.04700442496653785,
+   "reapmean320": 0.07532705989028672,
+   "contrib384_noprot": 0.01493978048714898,
+   "reapmean384_noprot": 0.04700442496653785
+  },
+  "contribution_lost": {
+   "son384": 0.014774768669970604,
+   "reap_public384": 0.07726760966805296,
+   "arc384": 0.011984385845645693,
+   "arc320": 0.029130988364792394,
+   "reapmean384": 0.03679686753059015,
+   "reapmean320": 0.060409259608391996,
+   "contrib384_noprot": 0.011984385845645693,
+   "reapmean384_noprot": 0.03679686753059015
+  },
+  "arc320_overlap_son_subset": 313,
+  "arc384_overlap": {
+   "son": 366,
+   "reap_public": 314
+  },
+  "arc320_outside_son": [
+   101,
+   205,
+   228,
+   271,
+   309,
+   342,
+   357
+  ],
+  "son_cut_in_reap_top256": [
+   101,
+   144,
+   203,
+   228,
+   245,
+   271,
+   278,
+   302,
+   309,
+   310,
+   313,
+   342,
+   357,
+   439,
+   457,
+   458,
+   469
+  ],
+  "workaround_vs_true_weight_spearman": 0.9971479962749339,
+  "workaround_mass_on_son_cut": 0.01825266332396389,
+  "reap_vs_weight_spearman": 0.6988949614332636,
+  "reap_vs_contribution_top384_overlap": 326,
+  "protected": {
+   "all": [
+    391
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 391
+  },
+  "outlier_tokens": 1.0,
+  "layer_out_amax": 0.953125,
+  "median_peak_norm": 2.7551846504211426
+ },
+ "20": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004883852619937641,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.014717411769022425,
+   "reap_public384": 0.10396301481798127,
+   "arc384": 0.013841609644364402,
+   "arc320": 0.03650240669898792,
+   "reapmean384": 0.046218482073802115,
+   "reapmean320": 0.09333513097797415,
+   "contrib384_noprot": 0.013841609644364402,
+   "reapmean384_noprot": 0.046218482073802115
+  },
+  "contribution_lost": {
+   "son384": 0.011565807500631138,
+   "reap_public384": 0.08111849563621021,
+   "arc384": 0.010585536480619133,
+   "arc320": 0.02812620239268917,
+   "reapmean384": 0.0324672033187381,
+   "reapmean320": 0.06822033771975873,
+   "contrib384_noprot": 0.010585536480619133,
+   "reapmean384_noprot": 0.0324672033187381
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 371,
+   "reap_public": 302
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   39,
+   105,
+   114,
+   137,
+   160,
+   202,
+   230,
+   235,
+   288,
+   331,
+   349,
+   354,
+   388,
+   453,
+   471,
+   478,
+   488,
+   508
+  ],
+  "workaround_vs_true_weight_spearman": 0.9985681419587782,
+  "workaround_mass_on_son_cut": 0.015567773937192412,
+  "reap_vs_weight_spearman": 0.6808323605818198,
+  "reap_vs_contribution_top384_overlap": 331,
+  "protected": {
+   "all": [
+    129
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 129
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.46875,
+  "median_peak_norm": 4.00783109664917
+ },
+ "21": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004772101995064995,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.020476318670809478,
+   "reap_public384": 0.09637603032898272,
+   "arc384": 0.019597597386702036,
+   "arc320": 0.052565047138776355,
+   "reapmean384": 0.07064342323267925,
+   "reapmean320": 0.13259989266271432,
+   "contrib384_noprot": 0.019597597386702036,
+   "reapmean384_noprot": 0.07064342323267925
+  },
+  "contribution_lost": {
+   "son384": 0.016370534579559868,
+   "reap_public384": 0.0763523471828464,
+   "arc384": 0.015163494571403842,
+   "arc320": 0.04243016559674828,
+   "reapmean384": 0.05244821366777989,
+   "reapmean320": 0.10235579120257196,
+   "contrib384_noprot": 0.015163494571403842,
+   "reapmean384_noprot": 0.05244821366777989
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 375,
+   "reap_public": 320
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   64,
+   69,
+   71,
+   134,
+   314,
+   359,
+   362,
+   386,
+   433,
+   451,
+   455,
+   478,
+   479,
+   490
+  ],
+  "workaround_vs_true_weight_spearman": 0.9986839244229295,
+  "workaround_mass_on_son_cut": 0.021431233485040224,
+  "reap_vs_weight_spearman": 0.6788791685263387,
+  "reap_vs_contribution_top384_overlap": 336,
+  "protected": {
+   "all": [
+    288
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 288
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.53125,
+  "median_peak_norm": 3.366505742073059
+ },
+ "22": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004778606004074707,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.021906898388051557,
+   "reap_public384": 0.11282766799692888,
+   "arc384": 0.021360452693538777,
+   "arc320": 0.061810725936727026,
+   "reapmean384": 0.07723335045964333,
+   "reapmean320": 0.16440724495430867,
+   "contrib384_noprot": 0.021360452693538777,
+   "reapmean384_noprot": 0.07723335045964333
+  },
+  "contribution_lost": {
+   "son384": 0.017770376957600243,
+   "reap_public384": 0.08172708229013748,
+   "arc384": 0.016388746832649022,
+   "arc320": 0.04848136736879215,
+   "reapmean384": 0.052640419017696366,
+   "reapmean320": 0.11629892001798028,
+   "contrib384_noprot": 0.016388746832649022,
+   "reapmean384_noprot": 0.052640419017696366
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 374,
+   "reap_public": 332
+  },
+  "arc320_outside_son": [
+   199
+  ],
+  "son_cut_in_reap_top256": [
+   83,
+   90,
+   106,
+   113,
+   135,
+   199,
+   222,
+   285,
+   399,
+   443
+  ],
+  "workaround_vs_true_weight_spearman": 0.9991499153133977,
+  "workaround_mass_on_son_cut": 0.02271184577318,
+  "reap_vs_weight_spearman": 0.6598556179260937,
+  "reap_vs_contribution_top384_overlap": 339,
+  "protected": {
+   "all": [
+    6
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 6
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.87109375,
+  "median_peak_norm": 3.3545823097229004
+ },
+ "23": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004856560844427137,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.014155372236056894,
+   "reap_public384": 0.14448176944380248,
+   "arc384": 0.013111172292973742,
+   "arc320": 0.036441295669715254,
+   "reapmean384": 0.07706835089205134,
+   "reapmean320": 0.12680526706813283,
+   "contrib384_noprot": 0.013111172292973742,
+   "reapmean384_noprot": 0.07706835089205134
+  },
+  "contribution_lost": {
+   "son384": 0.01184502226231992,
+   "reap_public384": 0.1096083711985474,
+   "arc384": 0.0102764437721622,
+   "arc320": 0.02909739986830641,
+   "reapmean384": 0.05562356317196251,
+   "reapmean320": 0.09417865449461103,
+   "contrib384_noprot": 0.0102764437721622,
+   "reapmean384_noprot": 0.05562356317196251
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 372,
+   "reap_public": 293
+  },
+  "arc320_outside_son": [
+   167
+  ],
+  "son_cut_in_reap_top256": [
+   16,
+   45,
+   53,
+   73,
+   83,
+   97,
+   103,
+   107,
+   160,
+   167,
+   202,
+   229,
+   238,
+   248,
+   270,
+   282,
+   285,
+   299,
+   306,
+   313,
+   342,
+   348,
+   353,
+   354,
+   359,
+   388,
+   397,
+   400,
+   431,
+   464,
+   468,
+   469,
+   498,
+   505,
+   508
+  ],
+  "workaround_vs_true_weight_spearman": 0.9981268274853801,
+  "workaround_mass_on_son_cut": 0.014652676884545218,
+  "reap_vs_weight_spearman": 0.5648980828212082,
+  "reap_vs_contribution_top384_overlap": 320,
+  "protected": {
+   "all": [
+    63
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 63
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.8359375,
+  "median_peak_norm": 3.5754234790802
+ },
+ "24": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.0047243545285537755,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.012330574733424185,
+   "reap_public384": 0.11203937360407526,
+   "arc384": 0.011329847182150948,
+   "arc320": 0.033890626053768455,
+   "reapmean384": 0.05653441128490683,
+   "reapmean320": 0.10477082531666529,
+   "contrib384_noprot": 0.011020055305061734,
+   "reapmean384_noprot": 0.055785729990656674
+  },
+  "contribution_lost": {
+   "son384": 0.011389430569391727,
+   "reap_public384": 0.09955744635245767,
+   "arc384": 0.00986259959436552,
+   "arc320": 0.029922811691033006,
+   "reapmean384": 0.04607579745585058,
+   "reapmean320": 0.08966251256990902,
+   "contrib384_noprot": 0.009563938980944032,
+   "reapmean384_noprot": 0.045453857080752204
+  },
+  "arc320_overlap_son_subset": 313,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 314
+  },
+  "arc320_outside_son": [
+   12,
+   263,
+   269,
+   279,
+   308,
+   439,
+   473
+  ],
+  "son_cut_in_reap_top256": [
+   50,
+   65,
+   163,
+   172,
+   192,
+   199,
+   269,
+   279,
+   283,
+   351,
+   367,
+   431,
+   433,
+   439,
+   441,
+   457,
+   488,
+   508
+  ],
+  "workaround_vs_true_weight_spearman": 0.9983391698424142,
+  "workaround_mass_on_son_cut": 0.012803271042952969,
+  "reap_vs_weight_spearman": 0.6079522615042172,
+  "reap_vs_contribution_top384_overlap": 334,
+  "protected": {
+   "all": [
+    46,
+    175,
+    181,
+    263,
+    269,
+    279,
+    308,
+    429,
+    439,
+    456,
+    473
+   ],
+   "outlier_position": [
+    46,
+    175,
+    181,
+    263,
+    269,
+    279,
+    308,
+    439,
+    456,
+    473
+   ],
+   "peak_norm": [],
+   "top_weight": 429
+  },
+  "outlier_tokens": 288.0,
+  "layer_out_amax": 1.3046875,
+  "median_peak_norm": 2.1632872819900513
+ },
+ "25": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004762666553829405,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.007095256781931471,
+   "reap_public384": 0.0910829033658272,
+   "arc384": 0.006020260041572018,
+   "arc320": 0.019331149157933696,
+   "reapmean384": 0.030379444689161775,
+   "reapmean320": 0.07499262134284838,
+   "contrib384_noprot": 0.006020260041572018,
+   "reapmean384_noprot": 0.030379444689161775
+  },
+  "contribution_lost": {
+   "son384": 0.006491046508797663,
+   "reap_public384": 0.07802405752233967,
+   "arc384": 0.005032081439336219,
+   "arc320": 0.016538605968170795,
+   "reapmean384": 0.023176514983359073,
+   "reapmean320": 0.06170101464349708,
+   "contrib384_noprot": 0.005032081439336219,
+   "reapmean384_noprot": 0.023176514983359073
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 367,
+   "reap_public": 309
+  },
+  "arc320_outside_son": [
+   301,
+   446
+  ],
+  "son_cut_in_reap_top256": [
+   11,
+   20,
+   79,
+   90,
+   109,
+   126,
+   150,
+   183,
+   267,
+   289,
+   291,
+   301,
+   309,
+   317,
+   398,
+   414,
+   426,
+   436,
+   446,
+   501,
+   508
+  ],
+  "workaround_vs_true_weight_spearman": 0.9962709105812476,
+  "workaround_mass_on_son_cut": 0.008393258881116385,
+  "reap_vs_weight_spearman": 0.6497659137856056,
+  "reap_vs_contribution_top384_overlap": 331,
+  "protected": {
+   "all": [
+    474
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 474
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.396484375,
+  "median_peak_norm": 2.1523596048355103
+ },
+ "26": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004749971528479647,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.01467412643385589,
+   "reap_public384": 0.12396898202748617,
+   "arc384": 0.012433610222729242,
+   "arc320": 0.03452947056080104,
+   "reapmean384": 0.04740049578146635,
+   "reapmean320": 0.12784805664154808,
+   "contrib384_noprot": 0.01223133408938086,
+   "reapmean384_noprot": 0.04723552547731351
+  },
+  "contribution_lost": {
+   "son384": 0.014781937476133857,
+   "reap_public384": 0.11015985149736844,
+   "arc384": 0.010813425461238885,
+   "arc320": 0.030692706102182478,
+   "reapmean384": 0.038394741006436355,
+   "reapmean320": 0.10962710770139608,
+   "contrib384_noprot": 0.010677298274190606,
+   "reapmean384_noprot": 0.03824188122023537
+  },
+  "arc320_overlap_son_subset": 314,
+  "arc384_overlap": {
+   "son": 366,
+   "reap_public": 318
+  },
+  "arc320_outside_son": [
+   96,
+   204,
+   264,
+   325,
+   379,
+   461
+  ],
+  "son_cut_in_reap_top256": [
+   64,
+   73,
+   135,
+   140,
+   143,
+   145,
+   162,
+   165,
+   206,
+   214,
+   296,
+   307,
+   316,
+   321,
+   325,
+   367,
+   383,
+   414,
+   455,
+   457,
+   461
+  ],
+  "workaround_vs_true_weight_spearman": 0.9978932061889885,
+  "workaround_mass_on_son_cut": 0.015401674109582179,
+  "reap_vs_weight_spearman": 0.5797407688742404,
+  "reap_vs_contribution_top384_overlap": 333,
+  "protected": {
+   "all": [
+    107,
+    204,
+    264,
+    325,
+    353,
+    379,
+    461,
+    495,
+    508
+   ],
+   "outlier_position": [
+    107,
+    204,
+    264,
+    325,
+    379,
+    461,
+    495,
+    508
+   ],
+   "peak_norm": [],
+   "top_weight": 353
+  },
+  "outlier_tokens": 1576.0,
+  "layer_out_amax": 1.0546875,
+  "median_peak_norm": 1.907555341720581
+ },
+ "27": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004735387127779296,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.012547663902057131,
+   "reap_public384": 0.10130208869027738,
+   "arc384": 0.009763903604404366,
+   "arc320": 0.024553618729276843,
+   "reapmean384": 0.04336915447895656,
+   "reapmean320": 0.09947407163736217,
+   "contrib384_noprot": 0.009763903604404366,
+   "reapmean384_noprot": 0.04336915447895656
+  },
+  "contribution_lost": {
+   "son384": 0.012224795070730298,
+   "reap_public384": 0.0879018258234044,
+   "arc384": 0.008540299513574498,
+   "arc320": 0.022147474583963957,
+   "reapmean384": 0.034871729986888304,
+   "reapmean320": 0.08242692142206463,
+   "contrib384_noprot": 0.008540299513574498,
+   "reapmean384_noprot": 0.034871729986888304
+  },
+  "arc320_overlap_son_subset": 315,
+  "arc384_overlap": {
+   "son": 362,
+   "reap_public": 318
+  },
+  "arc320_outside_son": [
+   78,
+   89,
+   221,
+   323,
+   398
+  ],
+  "son_cut_in_reap_top256": [
+   7,
+   13,
+   78,
+   89,
+   137,
+   138,
+   170,
+   177,
+   178,
+   187,
+   215,
+   221,
+   247,
+   310,
+   323,
+   328,
+   331,
+   332,
+   341,
+   347,
+   370,
+   382,
+   384,
+   386,
+   398,
+   452,
+   492
+  ],
+  "workaround_vs_true_weight_spearman": 0.9963939350373651,
+  "workaround_mass_on_son_cut": 0.013358735638046309,
+  "reap_vs_weight_spearman": 0.5888273230164452,
+  "reap_vs_contribution_top384_overlap": 333,
+  "protected": {
+   "all": [
+    403
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 403
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.326171875,
+  "median_peak_norm": 1.8585549592971802
+ },
+ "28": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004735337154323793,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.015764852071396367,
+   "reap_public384": 0.14049431475505825,
+   "arc384": 0.01504342217450595,
+   "arc320": 0.04212164413030898,
+   "reapmean384": 0.05257029496390831,
+   "reapmean320": 0.13835817321870514,
+   "contrib384_noprot": 0.01504342217450595,
+   "reapmean384_noprot": 0.05257029496390831
+  },
+  "contribution_lost": {
+   "son384": 0.014080144887315136,
+   "reap_public384": 0.12459983317518025,
+   "arc384": 0.012880854819285782,
+   "arc320": 0.037192888298991304,
+   "reapmean384": 0.04157662308755131,
+   "reapmean320": 0.1169604859200495,
+   "contrib384_noprot": 0.012880854819285782,
+   "reapmean384_noprot": 0.04157662308755131
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 373,
+   "reap_public": 324
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   0,
+   23,
+   66,
+   130,
+   176,
+   185,
+   189,
+   216,
+   274,
+   288,
+   300,
+   318,
+   411,
+   449,
+   451,
+   468,
+   469
+  ],
+  "workaround_vs_true_weight_spearman": 0.9981790413533834,
+  "workaround_mass_on_son_cut": 0.016741038640257378,
+  "reap_vs_weight_spearman": 0.5735401038269189,
+  "reap_vs_contribution_top384_overlap": 336,
+  "protected": {
+   "all": [
+    273
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 273
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.322265625,
+  "median_peak_norm": 1.9675938487052917
+ },
+ "29": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004685972162815618,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.01577634786160426,
+   "reap_public384": 0.1320638917378193,
+   "arc384": 0.013960870932630171,
+   "arc320": 0.03812919135381461,
+   "reapmean384": 0.044398052732136734,
+   "reapmean320": 0.11215994718578362,
+   "contrib384_noprot": 0.013960870932630171,
+   "reapmean384_noprot": 0.044398052732136734
+  },
+  "contribution_lost": {
+   "son384": 0.01490311738207404,
+   "reap_public384": 0.11736313553461147,
+   "arc384": 0.012233927982472267,
+   "arc320": 0.03492289208711403,
+   "reapmean384": 0.035498308933322516,
+   "reapmean320": 0.09390117907932696,
+   "contrib384_noprot": 0.012233927982472267,
+   "reapmean384_noprot": 0.035498308933322516
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 325
+  },
+  "arc320_outside_son": [
+   181,
+   240
+  ],
+  "son_cut_in_reap_top256": [
+   2,
+   19,
+   44,
+   130,
+   173,
+   185,
+   240,
+   259,
+   269,
+   274,
+   326,
+   349,
+   366,
+   374,
+   395,
+   403,
+   428,
+   443,
+   478,
+   485,
+   496
+  ],
+  "workaround_vs_true_weight_spearman": 0.998379581945732,
+  "workaround_mass_on_son_cut": 0.01674106580662603,
+  "reap_vs_weight_spearman": 0.5986905584451998,
+  "reap_vs_contribution_top384_overlap": 343,
+  "protected": {
+   "all": [
+    375
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 375
+  },
+  "outlier_tokens": 1.0,
+  "layer_out_amax": 0.40234375,
+  "median_peak_norm": 2.37061607837677
+ },
+ "30": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004700940508993632,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.011200439187816732,
+   "reap_public384": 0.0622164362434772,
+   "arc384": 0.009902082892820987,
+   "arc320": 0.027373942633613608,
+   "reapmean384": 0.027557667659907328,
+   "reapmean320": 0.06808008277154254,
+   "contrib384_noprot": 0.009197163034404977,
+   "reapmean384_noprot": 0.027096269283954942
+  },
+  "contribution_lost": {
+   "son384": 0.009911352275970026,
+   "reap_public384": 0.048256423680768136,
+   "arc384": 0.007533402932251196,
+   "arc320": 0.021645814738421316,
+   "reapmean384": 0.018561383379767833,
+   "reapmean320": 0.05177089681641971,
+   "contrib384_noprot": 0.007035266696295914,
+   "reapmean384_noprot": 0.018103641966086256
+  },
+  "arc320_overlap_son_subset": 311,
+  "arc384_overlap": {
+   "son": 365,
+   "reap_public": 326
+  },
+  "arc320_outside_son": [
+   84,
+   232,
+   246,
+   265,
+   385,
+   396,
+   418,
+   426,
+   430
+  ],
+  "son_cut_in_reap_top256": [
+   1,
+   6,
+   47,
+   54,
+   84,
+   95,
+   117,
+   119,
+   187,
+   250,
+   268,
+   269,
+   281,
+   300,
+   341,
+   357,
+   396,
+   414,
+   426,
+   439
+  ],
+  "workaround_vs_true_weight_spearman": 0.9971760701697165,
+  "workaround_mass_on_son_cut": 0.012005859703057701,
+  "reap_vs_weight_spearman": 0.6417968615889038,
+  "reap_vs_contribution_top384_overlap": 344,
+  "protected": {
+   "all": [
+    169,
+    224,
+    232,
+    234,
+    265,
+    296,
+    343,
+    385,
+    418,
+    430,
+    473
+   ],
+   "outlier_position": [
+    169,
+    224,
+    232,
+    234,
+    265,
+    296,
+    385,
+    418,
+    430,
+    473
+   ],
+   "peak_norm": [],
+   "top_weight": 343
+  },
+  "outlier_tokens": 292.0,
+  "layer_out_amax": 4.125,
+  "median_peak_norm": 3.2262810468673706
+ },
+ "31": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.0047999846663247326,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.004516423188604924,
+   "reap_public384": 0.09230545144592386,
+   "arc384": 0.003861392624184313,
+   "arc320": 0.010045851203926322,
+   "reapmean384": 0.036344620323341834,
+   "reapmean320": 0.058284318905661325,
+   "contrib384_noprot": 0.003861392624184313,
+   "reapmean384_noprot": 0.036344620323341834
+  },
+  "contribution_lost": {
+   "son384": 0.0034358924855163253,
+   "reap_public384": 0.07135016595924168,
+   "arc384": 0.002728432398852521,
+   "arc320": 0.007362496786786209,
+   "reapmean384": 0.024628656829046306,
+   "reapmean320": 0.04068391855831838,
+   "contrib384_noprot": 0.002728432398852521,
+   "reapmean384_noprot": 0.024628656829046306
+  },
+  "arc320_overlap_son_subset": 316,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 282
+  },
+  "arc320_outside_son": [
+   81,
+   89,
+   417,
+   491
+  ],
+  "son_cut_in_reap_top256": [
+   9,
+   13,
+   30,
+   32,
+   37,
+   39,
+   76,
+   81,
+   89,
+   134,
+   155,
+   159,
+   169,
+   185,
+   213,
+   216,
+   218,
+   240,
+   241,
+   248,
+   267,
+   296,
+   301,
+   302,
+   314,
+   320,
+   327,
+   337,
+   358,
+   365,
+   396,
+   402,
+   404,
+   412,
+   417,
+   425,
+   427,
+   437,
+   486,
+   488,
+   491,
+   493
+  ],
+  "workaround_vs_true_weight_spearman": 0.9945771785342351,
+  "workaround_mass_on_son_cut": 0.004972589529646637,
+  "reap_vs_weight_spearman": 0.5163720874675273,
+  "reap_vs_contribution_top384_overlap": 309,
+  "protected": {
+   "all": [
+    335
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 335
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.419921875,
+  "median_peak_norm": 3.1778993606567383
+ },
+ "32": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004829810343356623,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.0051019025136975924,
+   "reap_public384": 0.09451312718650459,
+   "arc384": 0.0046508261539218365,
+   "arc320": 0.013599869917608,
+   "reapmean384": 0.028459709740279577,
+   "reapmean320": 0.05038134163798427,
+   "contrib384_noprot": 0.0046508261539218365,
+   "reapmean384_noprot": 0.028459709740279577
+  },
+  "contribution_lost": {
+   "son384": 0.004521465724133626,
+   "reap_public384": 0.07079951887302982,
+   "arc384": 0.0032970393197734264,
+   "arc320": 0.009919863252384148,
+   "reapmean384": 0.018532097179755534,
+   "reapmean320": 0.03393118926348456,
+   "contrib384_noprot": 0.0032970393197734264,
+   "reapmean384_noprot": 0.018532097179755534
+  },
+  "arc320_overlap_son_subset": 317,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 306
+  },
+  "arc320_outside_son": [
+   45,
+   243,
+   391
+  ],
+  "son_cut_in_reap_top256": [
+   45,
+   84,
+   91,
+   126,
+   155,
+   169,
+   181,
+   182,
+   187,
+   196,
+   217,
+   219,
+   236,
+   283,
+   321,
+   344,
+   369,
+   391,
+   401,
+   408,
+   424,
+   505
+  ],
+  "workaround_vs_true_weight_spearman": 0.9980641529623144,
+  "workaround_mass_on_son_cut": 0.005586621643137916,
+  "reap_vs_weight_spearman": 0.6765942753573431,
+  "reap_vs_contribution_top384_overlap": 328,
+  "protected": {
+   "all": [
+    65
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 65
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.91796875,
+  "median_peak_norm": 3.350448727607727
+ },
+ "33": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004733020515062954,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.011415345100815403,
+   "reap_public384": 0.059528753788101504,
+   "arc384": 0.009966502075065584,
+   "arc320": 0.029137722315388005,
+   "reapmean384": 0.040851770252600415,
+   "reapmean320": 0.07206950733132757,
+   "contrib384_noprot": 0.009966502075065584,
+   "reapmean384_noprot": 0.040851770252600415
+  },
+  "contribution_lost": {
+   "son384": 0.009415387468125012,
+   "reap_public384": 0.04638631879629002,
+   "arc384": 0.007610256484886999,
+   "arc320": 0.02345942290260884,
+   "reapmean384": 0.029002883134700307,
+   "reapmean320": 0.05482441312459155,
+   "contrib384_noprot": 0.007610256484886999,
+   "reapmean384_noprot": 0.029002883134700307
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 367,
+   "reap_public": 326
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   63,
+   91,
+   127,
+   144,
+   151,
+   190,
+   207,
+   250,
+   259,
+   296,
+   299,
+   304,
+   331,
+   398,
+   480,
+   494
+  ],
+  "workaround_vs_true_weight_spearman": 0.9995792492074936,
+  "workaround_mass_on_son_cut": 0.011651034919115288,
+  "reap_vs_weight_spearman": 0.684433776364427,
+  "reap_vs_contribution_top384_overlap": 337,
+  "protected": {
+   "all": [
+    300
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 300
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.125,
+  "median_peak_norm": 3.4943385124206543
+ },
+ "34": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.0046503758221945,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.01701324358746066,
+   "reap_public384": 0.08716551231001367,
+   "arc384": 0.016203436572397253,
+   "arc320": 0.050599352791722646,
+   "reapmean384": 0.054603882907012444,
+   "reapmean320": 0.1324308847316438,
+   "contrib384_noprot": 0.016203436572397253,
+   "reapmean384_noprot": 0.054603882907012444
+  },
+  "contribution_lost": {
+   "son384": 0.013766321573684846,
+   "reap_public384": 0.06356536516052416,
+   "arc384": 0.012394788460135704,
+   "arc320": 0.04044469641850148,
+   "reapmean384": 0.03767609692436117,
+   "reapmean320": 0.09940026510475583,
+   "contrib384_noprot": 0.012394788460135704,
+   "reapmean384_noprot": 0.03767609692436117
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 375,
+   "reap_public": 334
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   33,
+   157,
+   210,
+   228,
+   257,
+   290,
+   297,
+   302,
+   351,
+   355,
+   394,
+   442,
+   484
+  ],
+  "workaround_vs_true_weight_spearman": 0.9994034744395235,
+  "workaround_mass_on_son_cut": 0.017324578484289754,
+  "reap_vs_weight_spearman": 0.598699052139481,
+  "reap_vs_contribution_top384_overlap": 347,
+  "protected": {
+   "all": [
+    57
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 57
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.86328125,
+  "median_peak_norm": 3.4100362062454224
+ },
+ "35": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004715035470471982,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.011223656066185129,
+   "reap_public384": 0.09783286312216276,
+   "arc384": 0.009682890962515475,
+   "arc320": 0.027328535521836086,
+   "reapmean384": 0.048970514508734804,
+   "reapmean320": 0.0867176346440118,
+   "contrib384_noprot": 0.009682890962515475,
+   "reapmean384_noprot": 0.048970514508734804
+  },
+  "contribution_lost": {
+   "son384": 0.009002542288398393,
+   "reap_public384": 0.07424081320967502,
+   "arc384": 0.007173047264901451,
+   "arc320": 0.021500476926280595,
+   "reapmean384": 0.033031932468097804,
+   "reapmean320": 0.06199983413083888,
+   "contrib384_noprot": 0.007173047264901451,
+   "reapmean384_noprot": 0.033031932468097804
+  },
+  "arc320_overlap_son_subset": 318,
+  "arc384_overlap": {
+   "son": 368,
+   "reap_public": 316
+  },
+  "arc320_outside_son": [
+   100,
+   505
+  ],
+  "son_cut_in_reap_top256": [
+   18,
+   100,
+   170,
+   260,
+   302,
+   309,
+   310,
+   313,
+   357,
+   457,
+   469,
+   489,
+   505
+  ],
+  "workaround_vs_true_weight_spearman": 0.9991897015655578,
+  "workaround_mass_on_son_cut": 0.011679165724582921,
+  "reap_vs_weight_spearman": 0.6889575179386823,
+  "reap_vs_contribution_top384_overlap": 332,
+  "protected": {
+   "all": [
+    391
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 391
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.63671875,
+  "median_peak_norm": 4.48999810218811
+ },
+ "36": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004771064035210989,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.006123760611580767,
+   "reap_public384": 0.11310276454075144,
+   "arc384": 0.005158085399059269,
+   "arc320": 0.016622455068946232,
+   "reapmean384": 0.07135983360982191,
+   "reapmean320": 0.11608528164594531,
+   "contrib384_noprot": 0.005158085399059269,
+   "reapmean384_noprot": 0.07135983360982191
+  },
+  "contribution_lost": {
+   "son384": 0.00458276942312186,
+   "reap_public384": 0.06760780363180917,
+   "arc384": 0.00337716098421488,
+   "arc320": 0.01122391550922724,
+   "reapmean384": 0.03774979582362119,
+   "reapmean320": 0.06464812427892211,
+   "contrib384_noprot": 0.00337716098421488,
+   "reapmean384_noprot": 0.03774979582362119
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 368,
+   "reap_public": 303
+  },
+  "arc320_outside_son": [
+   157
+  ],
+  "son_cut_in_reap_top256": [
+   39,
+   64,
+   105,
+   109,
+   137,
+   157,
+   195,
+   202,
+   255,
+   287,
+   302,
+   336,
+   354,
+   453,
+   491,
+   501,
+   508
+  ],
+  "workaround_vs_true_weight_spearman": 0.9987551820475847,
+  "workaround_mass_on_son_cut": 0.006423945411590953,
+  "reap_vs_weight_spearman": 0.6307419161488195,
+  "reap_vs_contribution_top384_overlap": 326,
+  "protected": {
+   "all": [
+    82
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 82
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.046875,
+  "median_peak_norm": 7.639128923416138
+ },
+ "37": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.00469012025420717,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.005934301451489261,
+   "reap_public384": 0.09812930208149159,
+   "arc384": 0.005496823899776169,
+   "arc320": 0.025225122643708003,
+   "reapmean384": 0.05516542452542288,
+   "reapmean320": 0.10443468856194103,
+   "contrib384_noprot": 0.005496823899776169,
+   "reapmean384_noprot": 0.05516542452542288
+  },
+  "contribution_lost": {
+   "son384": 0.004262012809016125,
+   "reap_public384": 0.06028504602804144,
+   "arc384": 0.003531684462391013,
+   "arc320": 0.017726327213450674,
+   "reapmean384": 0.03185317516543742,
+   "reapmean320": 0.06358880122553694,
+   "contrib384_noprot": 0.003531684462391013,
+   "reapmean384_noprot": 0.03185317516543742
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 376,
+   "reap_public": 322
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   71,
+   90,
+   134,
+   222,
+   314,
+   359,
+   362,
+   386,
+   406,
+   479,
+   487,
+   507
+  ],
+  "workaround_vs_true_weight_spearman": 0.9991415110264245,
+  "workaround_mass_on_son_cut": 0.006575772625787192,
+  "reap_vs_weight_spearman": 0.6496959078632655,
+  "reap_vs_contribution_top384_overlap": 338,
+  "protected": {
+   "all": [
+    288
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 288
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 0.9140625,
+  "median_peak_norm": 6.587082386016846
+ },
+ "38": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004762739039829577,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.008117336817320174,
+   "reap_public384": 0.10370429035721324,
+   "arc384": 0.008147473862992456,
+   "arc320": 0.03188708857099763,
+   "reapmean384": 0.05031346844763245,
+   "reapmean320": 0.14728379065942906,
+   "contrib384_noprot": 0.008147473862992456,
+   "reapmean384_noprot": 0.05031346844763245
+  },
+  "contribution_lost": {
+   "son384": 0.005245337708430617,
+   "reap_public384": 0.05898150805637575,
+   "arc384": 0.00485394743895036,
+   "arc320": 0.020514922773887136,
+   "reapmean384": 0.026729057766931533,
+   "reapmean320": 0.08538295952596818,
+   "contrib384_noprot": 0.00485394743895036,
+   "reapmean384_noprot": 0.026729057766931533
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 375,
+   "reap_public": 336
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   83,
+   90,
+   182,
+   232,
+   285,
+   397,
+   399
+  ],
+  "workaround_vs_true_weight_spearman": 0.9988715009555853,
+  "workaround_mass_on_son_cut": 0.008679903001716666,
+  "reap_vs_weight_spearman": 0.6510855656550051,
+  "reap_vs_contribution_top384_overlap": 344,
+  "protected": {
+   "all": [
+    6
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 6
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.859375,
+  "median_peak_norm": 8.536677837371826
+ },
+ "39": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004774491965301963,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.006088212468053078,
+   "reap_public384": 0.19276859113375475,
+   "arc384": 0.005404661330079903,
+   "arc320": 0.017019790351880056,
+   "reapmean384": 0.1402453292741011,
+   "reapmean320": 0.1717094125988122,
+   "contrib384_noprot": 0.005404661330079903,
+   "reapmean384_noprot": 0.1402453292741011
+  },
+  "contribution_lost": {
+   "son384": 0.00416798251648492,
+   "reap_public384": 0.09632469899987248,
+   "arc384": 0.003237038781371648,
+   "arc320": 0.010399737670904359,
+   "reapmean384": 0.06555504127501326,
+   "reapmean320": 0.0837140546801572,
+   "contrib384_noprot": 0.003237038781371648,
+   "reapmean384_noprot": 0.06555504127501326
+  },
+  "arc320_overlap_son_subset": 316,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 272
+  },
+  "arc320_outside_son": [
+   45,
+   83,
+   193,
+   262
+  ],
+  "son_cut_in_reap_top256": [
+   16,
+   42,
+   45,
+   83,
+   97,
+   123,
+   160,
+   164,
+   188,
+   193,
+   200,
+   205,
+   212,
+   231,
+   238,
+   241,
+   248,
+   262,
+   268,
+   285,
+   296,
+   306,
+   313,
+   314,
+   317,
+   340,
+   343,
+   354,
+   355,
+   371,
+   375,
+   376,
+   384,
+   418,
+   420,
+   423,
+   426,
+   434,
+   440,
+   444,
+   456,
+   469,
+   498,
+   503,
+   505
+  ],
+  "workaround_vs_true_weight_spearman": 0.9975998608107025,
+  "workaround_mass_on_son_cut": 0.006278628974896194,
+  "reap_vs_weight_spearman": 0.3684625376225953,
+  "reap_vs_contribution_top384_overlap": 294,
+  "protected": {
+   "all": [
+    294
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 294
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 2.3125,
+  "median_peak_norm": 7.231995582580566
+ },
+ "40": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004805940018248121,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.007912701277961265,
+   "reap_public384": 0.14825286464233178,
+   "arc384": 0.007032898536953328,
+   "arc320": 0.019202111052313987,
+   "reapmean384": 0.07541815817997045,
+   "reapmean320": 0.1319778325214035,
+   "contrib384_noprot": 0.007032898536953328,
+   "reapmean384_noprot": 0.07541815817997045
+  },
+  "contribution_lost": {
+   "son384": 0.005989432618926542,
+   "reap_public384": 0.10127746821222104,
+   "arc384": 0.005032112478266398,
+   "arc320": 0.014161121092565447,
+   "reapmean384": 0.04989110720804666,
+   "reapmean320": 0.08907836058755107,
+   "contrib384_noprot": 0.005032112478266398,
+   "reapmean384_noprot": 0.04989110720804666
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 369,
+   "reap_public": 283
+  },
+  "arc320_outside_son": [
+   223
+  ],
+  "son_cut_in_reap_top256": [
+   16,
+   50,
+   55,
+   76,
+   81,
+   95,
+   98,
+   106,
+   122,
+   130,
+   132,
+   139,
+   151,
+   196,
+   200,
+   223,
+   236,
+   256,
+   260,
+   261,
+   273,
+   276,
+   281,
+   290,
+   297,
+   336,
+   349,
+   364,
+   370,
+   401,
+   428,
+   448,
+   482,
+   495
+  ],
+  "workaround_vs_true_weight_spearman": 0.9976746947276868,
+  "workaround_mass_on_son_cut": 0.00833864382689203,
+  "reap_vs_weight_spearman": 0.512311475749877,
+  "reap_vs_contribution_top384_overlap": 312,
+  "protected": {
+   "all": [
+    189
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 189
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 2.03125,
+  "median_peak_norm": 6.185255527496338
+ },
+ "41": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004782732156167824,
+  "never_routed": 0,
+  "weight_lost": {
+   "son384": 0.005946736236980704,
+   "reap_public384": 0.10772273743998809,
+   "arc384": 0.005466191736136822,
+   "arc320": 0.016612209107745315,
+   "reapmean384": 0.07130338042338473,
+   "reapmean320": 0.1200981485491495,
+   "contrib384_noprot": 0.005466191736136822,
+   "reapmean384_noprot": 0.07130338042338473
+  },
+  "contribution_lost": {
+   "son384": 0.004302346955734259,
+   "reap_public384": 0.06785000550505443,
+   "arc384": 0.003933359511760517,
+   "arc320": 0.011631738461830677,
+   "reapmean384": 0.04359346749763504,
+   "reapmean320": 0.07628803303870943,
+   "contrib384_noprot": 0.003933359511760517,
+   "reapmean384_noprot": 0.04359346749763504
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 372,
+   "reap_public": 289
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   10,
+   22,
+   45,
+   47,
+   48,
+   74,
+   79,
+   106,
+   111,
+   112,
+   114,
+   119,
+   135,
+   137,
+   148,
+   153,
+   178,
+   207,
+   212,
+   241,
+   254,
+   256,
+   262,
+   285,
+   303,
+   310,
+   314,
+   318,
+   321,
+   357,
+   382,
+   403,
+   428,
+   466,
+   470,
+   486,
+   494,
+   511
+  ],
+  "workaround_vs_true_weight_spearman": 0.9987904979343335,
+  "workaround_mass_on_son_cut": 0.00648095156823365,
+  "reap_vs_weight_spearman": 0.5579256538892894,
+  "reap_vs_contribution_top384_overlap": 305,
+  "protected": {
+   "all": [
+    261
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 261
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 2.03125,
+  "median_peak_norm": 7.704857349395752
+ },
+ "42": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004729664395016821,
+  "never_routed": 4,
+  "weight_lost": {
+   "son384": 0.004017145263582414,
+   "reap_public384": 0.10444003295542562,
+   "arc384": 0.0037449071784105524,
+   "arc320": 0.015611493479191524,
+   "reapmean384": 0.07977204928377496,
+   "reapmean320": 0.11419861937324263,
+   "contrib384_noprot": 0.0037449071784105524,
+   "reapmean384_noprot": 0.07977204928377496
+  },
+  "contribution_lost": {
+   "son384": 0.003129411769391629,
+   "reap_public384": 0.06026735977596703,
+   "arc384": 0.0024634404889710025,
+   "arc320": 0.01030767802529456,
+   "reapmean384": 0.04516131286689483,
+   "reapmean320": 0.0661568683489466,
+   "contrib384_noprot": 0.0024634404889710025,
+   "reapmean384_noprot": 0.04516131286689483
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 373,
+   "reap_public": 306
+  },
+  "arc320_outside_son": [
+   263
+  ],
+  "son_cut_in_reap_top256": [
+   31,
+   39,
+   52,
+   125,
+   145,
+   198,
+   211,
+   213,
+   242,
+   244,
+   254,
+   259,
+   263,
+   284,
+   298,
+   309,
+   320,
+   374,
+   384,
+   399,
+   415,
+   454,
+   463,
+   475,
+   481,
+   506,
+   511
+  ],
+  "workaround_vs_true_weight_spearman": 0.999277678356851,
+  "workaround_mass_on_son_cut": 0.004361474322200781,
+  "reap_vs_weight_spearman": 0.5881640996040329,
+  "reap_vs_contribution_top384_overlap": 312,
+  "protected": {
+   "all": [
+    299
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 299
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 2.0625,
+  "median_peak_norm": 9.52083158493042
+ },
+ "43": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004869362302026931,
+  "never_routed": 3,
+  "weight_lost": {
+   "son384": 0.0057558650911859275,
+   "reap_public384": 0.1132340910434987,
+   "arc384": 0.005661299336609717,
+   "arc320": 0.015348610612001658,
+   "reapmean384": 0.09043591661093996,
+   "reapmean320": 0.12158936787418248,
+   "contrib384_noprot": 0.005661299336609717,
+   "reapmean384_noprot": 0.09043591661093996
+  },
+  "contribution_lost": {
+   "son384": 0.004569761739218038,
+   "reap_public384": 0.07335310807963959,
+   "arc384": 0.004017399784656601,
+   "arc320": 0.011057086167861037,
+   "reapmean384": 0.05692680103685451,
+   "reapmean320": 0.07832184304991838,
+   "contrib384_noprot": 0.004017399784656601,
+   "reapmean384_noprot": 0.05692680103685451
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 370,
+   "reap_public": 287
+  },
+  "arc320_outside_son": [
+   322
+  ],
+  "son_cut_in_reap_top256": [
+   16,
+   33,
+   52,
+   59,
+   66,
+   70,
+   74,
+   90,
+   96,
+   108,
+   117,
+   122,
+   126,
+   136,
+   140,
+   141,
+   143,
+   174,
+   177,
+   182,
+   183,
+   186,
+   189,
+   199,
+   235,
+   247,
+   258,
+   261,
+   271,
+   286,
+   322,
+   333,
+   341,
+   358,
+   360,
+   402,
+   409,
+   417,
+   434,
+   439,
+   453,
+   469,
+   472,
+   478,
+   497
+  ],
+  "workaround_vs_true_weight_spearman": 0.9988554076401048,
+  "workaround_mass_on_son_cut": 0.006192915165637971,
+  "reap_vs_weight_spearman": 0.47731432605486324,
+  "reap_vs_contribution_top384_overlap": 304,
+  "protected": {
+   "all": [
+    17
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 17
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.359375,
+  "median_peak_norm": 5.718242168426514
+ },
+ "44": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004670567357935296,
+  "never_routed": 5,
+  "weight_lost": {
+   "son384": 0.0035853394293923835,
+   "reap_public384": 0.10970947665536061,
+   "arc384": 0.0032667773962643852,
+   "arc320": 0.010906799437966656,
+   "reapmean384": 0.050505851452951986,
+   "reapmean320": 0.09256427992416097,
+   "contrib384_noprot": 0.0032667773962643852,
+   "reapmean384_noprot": 0.050505851452951986
+  },
+  "contribution_lost": {
+   "son384": 0.0027753928380568954,
+   "reap_public384": 0.06566857540292145,
+   "arc384": 0.0022806772190745823,
+   "arc320": 0.007346785886598777,
+   "reapmean384": 0.0296682679891977,
+   "reapmean320": 0.055118056729398984,
+   "contrib384_noprot": 0.0022806772190745823,
+   "reapmean384_noprot": 0.0296682679891977
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 374,
+   "reap_public": 294
+  },
+  "arc320_outside_son": [
+   77
+  ],
+  "son_cut_in_reap_top256": [
+   17,
+   72,
+   77,
+   123,
+   151,
+   153,
+   181,
+   193,
+   194,
+   218,
+   233,
+   259,
+   264,
+   279,
+   282,
+   284,
+   285,
+   296,
+   331,
+   336,
+   377,
+   406,
+   421,
+   423,
+   425,
+   459,
+   463,
+   475,
+   480
+  ],
+  "workaround_vs_true_weight_spearman": 0.9993097755805038,
+  "workaround_mass_on_son_cut": 0.0039016904406149453,
+  "reap_vs_weight_spearman": 0.6005112488698916,
+  "reap_vs_contribution_top384_overlap": 302,
+  "protected": {
+   "all": [
+    350
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 350
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 1.4453125,
+  "median_peak_norm": 7.461094617843628
+ },
+ "45": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004473221035064928,
+  "never_routed": 8,
+  "weight_lost": {
+   "son384": 0.00332822515219773,
+   "reap_public384": 0.0807194187223494,
+   "arc384": 0.0031560141062403862,
+   "arc320": 0.009883765557331512,
+   "reapmean384": 0.05043759392191892,
+   "reapmean320": 0.10894445684706743,
+   "contrib384_noprot": 0.0031560141062403862,
+   "reapmean384_noprot": 0.05043759392191892
+  },
+  "contribution_lost": {
+   "son384": 0.0027060037052339648,
+   "reap_public384": 0.05087388224336778,
+   "arc384": 0.002290660252828124,
+   "arc320": 0.007285711172602372,
+   "reapmean384": 0.030105127573979373,
+   "reapmean320": 0.06780995182144713,
+   "contrib384_noprot": 0.002290660252828124,
+   "reapmean384_noprot": 0.030105127573979373
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 371,
+   "reap_public": 312
+  },
+  "arc320_outside_son": [
+   320
+  ],
+  "son_cut_in_reap_top256": [
+   12,
+   23,
+   123,
+   134,
+   142,
+   143,
+   144,
+   156,
+   256,
+   306,
+   320,
+   378,
+   382,
+   399,
+   400,
+   403,
+   410,
+   422,
+   424,
+   469,
+   490,
+   498
+  ],
+  "workaround_vs_true_weight_spearman": 0.9995912297867957,
+  "workaround_mass_on_son_cut": 0.0035474421292252967,
+  "reap_vs_weight_spearman": 0.6481954744166352,
+  "reap_vs_contribution_top384_overlap": 321,
+  "protected": {
+   "all": [
+    168
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 168
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 2.125,
+  "median_peak_norm": 10.334264755249023
+ },
+ "46": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004602182829549074,
+  "never_routed": 7,
+  "weight_lost": {
+   "son384": 0.00547678733505835,
+   "reap_public384": 0.05750575157738627,
+   "arc384": 0.005362621019111535,
+   "arc320": 0.014898235945081646,
+   "reapmean384": 0.050749178629158766,
+   "reapmean320": 0.07067576112671677,
+   "contrib384_noprot": 0.005362621019111535,
+   "reapmean384_noprot": 0.050749178629158766
+  },
+  "contribution_lost": {
+   "son384": 0.0038048658746294302,
+   "reap_public384": 0.032823750555481986,
+   "arc384": 0.003487462630904758,
+   "arc320": 0.009816280731212833,
+   "reapmean384": 0.028697276132472506,
+   "reapmean320": 0.040809813135233464,
+   "contrib384_noprot": 0.003487462630904758,
+   "reapmean384_noprot": 0.028697276132472506
+  },
+  "arc320_overlap_son_subset": 320,
+  "arc384_overlap": {
+   "son": 373,
+   "reap_public": 322
+  },
+  "arc320_outside_son": [],
+  "son_cut_in_reap_top256": [
+   38,
+   40,
+   59,
+   92,
+   108,
+   136,
+   157,
+   178,
+   185,
+   200,
+   207,
+   236,
+   254,
+   315,
+   326,
+   328,
+   366,
+   427,
+   480
+  ],
+  "workaround_vs_true_weight_spearman": 0.9993861294217279,
+  "workaround_mass_on_son_cut": 0.005932850816488674,
+  "reap_vs_weight_spearman": 0.6433267994472482,
+  "reap_vs_contribution_top384_overlap": 313,
+  "protected": {
+   "all": [
+    357
+   ],
+   "outlier_position": [],
+   "peak_norm": [],
+   "top_weight": 357
+  },
+  "outlier_tokens": 0.0,
+  "layer_out_amax": 2.359375,
+  "median_peak_norm": 8.394177436828613
+ },
+ "47": {
+  "tokens": 7074487.0,
+  "saliency_tokens": 884379.0,
+  "recon_rel_err": 0.004641003623311762,
+  "never_routed": 8,
+  "weight_lost": {
+   "son384": 0.008766388146763797,
+   "reap_public384": 0.10416776950307428,
+   "arc384": 0.00825098636905307,
+   "arc320": 0.023461422373274685,
+   "reapmean384": 0.04612587993792135,
+   "reapmean320": 0.06351133164715891,
+   "contrib384_noprot": 0.00825098636905307,
+   "reapmean384_noprot": 0.04612587993792135
+  },
+  "contribution_lost": {
+   "son384": 0.00445508274967366,
+   "reap_public384": 0.039949985869187084,
+   "arc384": 0.0037037214202678237,
+   "arc320": 0.010776529722170055,
+   "reapmean384": 0.017469004571567193,
+   "reapmean320": 0.0255471585133364,
+   "contrib384_noprot": 0.0037037214202678237,
+   "reapmean384_noprot": 0.017469004571567193
+  },
+  "arc320_overlap_son_subset": 319,
+  "arc384_overlap": {
+   "son": 373,
+   "reap_public": 315
+  },
+  "arc320_outside_son": [
+   40
+  ],
+  "son_cut_in_reap_top256": [
+   10,
+   23,
+   28,
+   40,
+   44,
+   57,
+   118,
+   182,
+   211,
+   246,
+   271,
+   288,
+   316,
+   322,
+   339,
+   341,
+   352,
+   422,
+   428,
+   430,
+   493,
+   499,
+   503
+  ],
+  "workaround_vs_true_weight_spearman": 0.9996137604284684,
+  "workaround_mass_on_son_cut": 0.009030328785132252,
+  "reap_vs_weight_spearman": 0.6177102645311909,
+  "reap_vs_contribution_top384_overlap": 323,
+  "protected": {
+   "all": [
+    55,
+    60,
+    77,
+    79,
+    95,
+    122,
+    143,
+    157,
+    186,
+    242,
+    301,
+    478
+   ],
+   "outlier_position": [
+    55,
+    60,
+    77,
+    79,
+    95,
+    122,
+    157,
+    186,
+    301,
+    478
+   ],
+   "peak_norm": [
+    143
+   ],
+   "top_weight": 242
+  },
+  "outlier_tokens": 13.0,
+  "layer_out_amax": 15.9375,
+  "median_peak_norm": 8.438848495483398
+ }
+}

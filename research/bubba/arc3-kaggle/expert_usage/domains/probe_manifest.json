@@ -1,0 +1,248 @@
+{
+ "lang_en": {
+  "source": "en Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 111,
+  "chars": 520122,
+  "sha256": "64519b0dc75be473284ad1da5bc0fb61a20a4e715001c212ab52b62259a34197"
+ },
+ "lang_zh": {
+  "source": "zh Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 110,
+  "chars": 228882,
+  "sha256": "aaed040a3c99c2cbc2a0e9418fe59ba7088e95094269938c06d6a06782f2c373"
+ },
+ "lang_ja": {
+  "source": "ja Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 120,
+  "chars": 249967,
+  "sha256": "b5543b73857a5cb16b194e00e0170a349576e0cc30d04b690af7630e3e2bbdeb"
+ },
+ "lang_ko": {
+  "source": "ko Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 138,
+  "chars": 305202,
+  "sha256": "e110736411e5d56978dd977403cb811c745a828146938790b52be05025353ac5"
+ },
+ "lang_ar": {
+  "source": "ar Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 116,
+  "chars": 426480,
+  "sha256": "a32f2e136479187df53573b9728a438a5700a8a7182c75ddd724cd3a9de2ecc4"
+ },
+ "lang_ru": {
+  "source": "ru Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 126,
+  "chars": 485906,
+  "sha256": "0409b4aa8b579af36d798f022c83a282340867a354b4ff50b67fca3b58633855"
+ },
+ "lang_de": {
+  "source": "de Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 111,
+  "chars": 520992,
+  "sha256": "4a16ab0db9a6b0b32a1539e5bc760bb358fd415aa76ad1ede77f4a4ae0a5dddf"
+ },
+ "lang_es": {
+  "source": "es Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 112,
+  "chars": 523560,
+  "sha256": "d6685bb5ef3bd285fe1b7a8c57e48b31295080dc6806b298e9c0b577271a7a60"
+ },
+ "lang_hi": {
+  "source": "hi Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 124,
+  "chars": 380972,
+  "sha256": "7a9b8e656e2b0a93e20ca5bf9ccb97f8d75f521f55ce933d08c1bba6026b7b99"
+ },
+ "lang_fr": {
+  "source": "fr Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 54,
+  "chars": 261391,
+  "sha256": "8b7038620a88f3c648257d730a8a7287dc68c2a025160a193f0de0604b98491a"
+ },
+ "lang_th": {
+  "source": "th Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 72,
+  "chars": 172116,
+  "sha256": "677593fff02a5be7699c1e7e4fda22536404f017f0ed5256dc59d2ccb0ac264a"
+ },
+ "lang_he": {
+  "source": "he Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 71,
+  "chars": 226039,
+  "sha256": "701ff2f50cb7c86e1875c5b66069828ce1e22cce14356eef3f9e0516c574d733"
+ },
+ "lang_el": {
+  "source": "el Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 76,
+  "chars": 227301,
+  "sha256": "8867390095ad8e6da39db1b93fb8464cfda21a1db86210a18d75007c11c91899"
+ },
+ "lang_vi": {
+  "source": "vi Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 64,
+  "chars": 240743,
+  "sha256": "1ff8a9c3abcf1205601fa734beac002d17dc8fb0ad3ef19ea6c95ae3b34f249d"
+ },
+ "lang_tr": {
+  "source": "tr Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 68,
+  "chars": 240885,
+  "sha256": "8491528ee4713d5a9be4633f62787868e8f048448bd84ec35587d27b9d942fc2"
+ },
+ "lang_fa": {
+  "source": "fa Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 77,
+  "chars": 224615,
+  "sha256": "e9ff55f844c112333343ecfe2ba30c4211aa3a4503b0d0d72f96cae0a5ddaf10"
+ },
+ "lang_bn": {
+  "source": "bn Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 69,
+  "chars": 182483,
+  "sha256": "889c2320df880745591a0986fd853e1bf42d86df3606d194a897677ed5c8c045"
+ },
+ "lang_ta": {
+  "source": "ta Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 70,
+  "chars": 164612,
+  "sha256": "e9257a90e8bab4406f2f637658210d316ff9fcb6fbdab469a97a2a8114ae71e7"
+ },
+ "lang_sw": {
+  "source": "sw Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 69,
+  "chars": 235791,
+  "sha256": "417f64796809f2be0a5af91bcb21b58850b88d3888ba1982f2fba2ec59401a7a"
+ },
+ "lang_pl": {
+  "source": "pl Wikipedia articles (wikimedia/wikipedia 20231101 dump on Hugging Face, random sample of one row group)",
+  "lines": 71,
+  "chars": 257087,
+  "sha256": "2a862e62b0d4e77da2df697e184d1b78554587c2d9fafa44f10bc6ed9ea81d8b"
+ },
+ "code_python": {
+  "source": "CPython 3.9 standard library (local)",
+  "lines": 67,
+  "chars": 267530,
+  "sha256": "c9fc5e5622996efee86d4c9b1c72dd2e97c8645793f44f8edf31ae9494ef27eb"
+ },
+ "code_js_ts": {
+  "source": "JavaScript/TypeScript from global node_modules (local)",
+  "lines": 90,
+  "chars": 261392,
+  "sha256": "61ba1f28678b7822d134fb9195a78d63db438b6d417c9031fa330e3d7e27a3d5"
+ },
+ "code_c_cpp": {
+  "source": "C sources bundled in cargo crates + Abseil C++ (local)",
+  "lines": 70,
+  "chars": 267237,
+  "sha256": "26871cb12c7861816d12af1d0697cbf1f127673daac0bff30bb27031df37d8e8"
+ },
+ "code_rust": {
+  "source": "Rust crate sources in ~/.cargo registry (local)",
+  "lines": 73,
+  "chars": 261924,
+  "sha256": "7d66e17e606a513cb00697e5614e7159e207fc20925fa567b3d978754889282b"
+ },
+ "code_go": {
+  "source": "golang/go standard library (GitHub raw)",
+  "lines": 68,
+  "chars": 260875,
+  "sha256": "bd4e5168f8dfc3b4e12f69b4e275adabaf72c735630273f12ac84456d35e12ec"
+ },
+ "code_java": {
+  "source": "google/guava Java sources (GitHub raw)",
+  "lines": 70,
+  "chars": 261570,
+  "sha256": "101e5a0f89cb372f7922d7465d18cc7ea8a0382dc26ea136c21519fbe2ff26dc"
+ },
+ "code_shell_sql": {
+  "source": "shell scripts (local Homebrew/node_modules) + SQL (jOOQ/sakila, chinook; GitHub raw)",
+  "lines": 102,
+  "chars": 216556,
+  "sha256": "7b494bbece560e4120a3d492ce277a06ca95e8ce50ab50c9152dc5950633e11a"
+ },
+ "math_latex": {
+  "source": "arXiv LaTeX sources, recent papers in math.* and hep-th",
+  "lines": 43,
+  "chars": 187438,
+  "sha256": "5070dc5e2441969a414dc97ee8cb6b7c19503adf48615e4c2eb3274794995af9"
+ },
+ "chem_smiles": {
+  "source": "PubChem compound properties (formula, SMILES, IUPAC name, InChI) for random CIDs",
+  "lines": 120,
+  "chars": 783757,
+  "sha256": "62c7df86e11ef5cb041e51d0759a4ab93d3b3bd4a75be4ef2e8915c89c278c36"
+ },
+ "poetry": {
+  "source": "Project Gutenberg poetry: Leaves of Grass, Shakespeare's Sonnets, Dickinson, Keats-era anthologies, Blake, others",
+  "lines": 108,
+  "chars": 388585,
+  "sha256": "09cd352805b6090c5d2edd01e6b342b1082af469dac7e4aeb8476b7aced124dd"
+ },
+ "fiction": {
+  "source": "Project Gutenberg English novels (Austen, Doyle, Melville, Shelley, Dickens, Carroll, Wilde), middle sections",
+  "lines": 79,
+  "chars": 419374,
+  "sha256": "3dbb544c8707091888e8464fa93efce17a83808face5db1eef16dd12e0b3a0be"
+ },
+ "legal": {
+  "source": "Project Gutenberg: Blackstone's Commentaries + US Constitution (EUR-Lex GDPR/AI Act fetch returned nothing; the original note listed it wrongly)",
+  "lines": 35,
+  "chars": 177576,
+  "sha256": "2950d19b4e1cc82dbc952f0452fa0b3b330db9420494b80df9e3281041d9b146"
+ },
+ "medical": {
+  "source": "PubMed abstracts (trials, case reports, pharmacology, oncology reviews)",
+  "lines": 356,
+  "chars": 1876256,
+  "sha256": "a03df74da52768efef931f7c33795958783318f50f00fee525080000ba31a645"
+ },
+ "casual_chat": {
+  "source": "DailyDialog (everyday English conversations), several dialogues per request, chat template",
+  "lines": 400,
+  "chars": 1833744,
+  "sha256": "e5e1233ae11b348a8de5def6c966b012216ac8dfffc40a09915ca2c5aff6cb1b"
+ },
+ "json_data": {
+  "source": "JSON files from global node_modules (schemas, manifests, data)",
+  "lines": 147,
+  "chars": 320402,
+  "sha256": "e72b21c43070935e436ef9c9425264159715344d3f02a6f4ba0e470849afb644"
+ },
+ "markup": {
+  "source": "Markdown, HTML, YAML, XML from local node_modules / Homebrew docs",
+  "lines": 83,
+  "chars": 320165,
+  "sha256": "260317c5f3b98cf065580e1748427e9b72ff59841716f3064429dabee3e659e7"
+ },
+ "social_emoji": {
+  "source": "Mastodon public timelines (posts with at least one emoji, links stripped)",
+  "lines": 15,
+  "chars": 112184,
+  "sha256": "daf5a7d900afa80e1c3ffd8ef95ecbe6e5c4c864a0c99e4c8e3eda432d389c39"
+ },
+ "numeric_tables": {
+  "source": "public CSVs (datasets/* on GitHub: CO2, GDP, population, temperature, S&P 500) + generated numeric tables",
+  "lines": 96,
+  "chars": 466120,
+  "sha256": "91ec46746dc47482c168d9fa30b41f976d2fe6d84751736c3e345b2824cbbde2"
+ },
+ "grids_coords": {
+  "source": "generated here: digit grids, coordinate lists, spatial sentences (not from any ARC game)",
+  "lines": 160,
+  "chars": 267539,
+  "sha256": "2100b020dce77f6edc1da7bfb025a14a1a5c57d864063392f85a49cf9a95cd97"
+ },
+ "image_photos": {
+  "source": "farm camera / phone photos from farm-2026 site (birds, coop, yard), resized to 768px",
+  "lines": 60,
+  "chars": 1440,
+  "sha256": "868df23055f3ec8629ee88b8a7b7884f5f18949c0208fab713e71ca2da495993"
+ },
+ "image_text": {
+  "source": "generated here: fiction paragraphs rendered as 768px page images",
+  "lines": 50,
+  "chars": 1500,
+  "sha256": "6636d3c6ed227dbe9e247f05978f04856ac5ead3e411df1b1add85aac9d743f9"
+ }
+}
